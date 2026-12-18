@@ -1,11 +1,13 @@
-# Arsitektur Sistem — LabaPasti (nama kerja)
+# Arsitektur Sistem — Athena
 
-**System design & technical architecture untuk Tech League 2026/27 — Software Development**
+**AI yang membantu memahami data bisnis, menemukan masalah, dan menyiapkan keputusan yang tetap dikendalikan manusia.**
+
+System design & technical architecture untuk Tech League 2026/27 — Software Development
 
 | Field | Isi |
 |---|---|
-| Produk | LabaPasti (nama kerja) |
-| Versi | 0.2 — Keputusan: seluruh stack TypeScript, LangGraph versi TS |
+| Produk | **Athena** |
+| Versi | 0.3 — Nama produk: Athena; seluruh stack TypeScript, LangGraph versi TS |
 | Tanggal | 18 Desember 2026 |
 | Dokumen terkait | `docs/PRD.md`, `docs/MEKANISME-SISTEM.md` (penjelasan lengkap cara kerja + contoh angka) |
 | Status | Usulan arsitektur MVP; detail dapat disesuaikan selama P0 tidak berubah |
@@ -46,7 +48,7 @@
 
 ```mermaid
 flowchart LR
-    Seller["Penjual Online<br/>(pengguna)"] -->|"pakai browser"| App["LabaPasti<br/>Aplikasi web agentik"]
+    Seller["Penjual Online<br/>(pengguna)"] -->|"pakai browser"| App["Athena<br/>Aplikasi web agentik"]
     App -->|"upload file CSV/XLSX"| Seller
     App -->|"panggil LLM + tool calling"| DeepSeek["DeepSeek API<br/>(deepseek-chat)"]
     App -->|"simpan data, file, checkpoint"| Supa["Supabase<br/>Postgres + Auth + Storage"]

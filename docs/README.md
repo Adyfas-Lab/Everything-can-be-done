@@ -1,16 +1,18 @@
-# Dokumen Produk & Teknis — LabaPasti
+# Dokumen Produk & Teknis — Athena
+
+**Athena** — AI yang membantu memahami data bisnis, menemukan masalah, dan menyiapkan keputusan yang tetap dikendalikan manusia.
 
 Folder ini berisi dokumen hasil olahan diskusi ide (17 Des 2026) dan guidebook Tech League 2026:
 
 | Dokumen | Isi | Untuk siapa |
 |---|---|---|
-| [PRD.md](./PRD.md) | Masalah, target pengguna, ruang lingkup MVP, kebutuhan fungsional, aturan HITL, metrik, timeline, risiko, deliverable, **pilihan nama produk (§10.3)** | Semua anggota tim, bahan proposal bagian B–C & F |
+| [PRD.md](./PRD.md) | Masalah, target pengguna, ruang lingkup MVP, kebutuhan fungsional, aturan HITL, metrik, timeline, risiko, deliverable, **identitas produk: Athena (§10.3)** | Semua anggota tim, bahan proposal bagian B–C & F |
 | [MEKANISME-SISTEM.md](./MEKANISME-SISTEM.md) | **Cara kerja lengkap dari unggah sampai selesai**: 18 tahap, mekanisme tiap tahap, cara kerja agen AI & interrupt/resume, contoh angka utuh (estimasi → rekonsiliasi → usulan → approval → undo), self-check, kasus khusus | Semua anggota tim, bahan presentasi & tanya jawab teknis, acuan implementasi |
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Diagram sistem & alur, tech stack (**TypeScript end-to-end + LangGraph versi TS**; alternatif library TS di §4), desain agen LangGraph, daftar tool, protokol kanvas, data model, API/SSE, keamanan, deployment, testing | Tim teknis, bahan proposal bagian D–E & lampiran |
 
 ## Ringkasan satu menit
 
-**LabaPasti** membantu penjual online tahu keuntungan sebenarnya dari file penjualan dan file income yang diunggah. Agen AI (LangGraph + DeepSeek) memecah tugas, memetakan kolom, bertanya bila HPP/kolom ambigu, menghitung laba lewat tool, mencocokkan dengan uang yang benar-benar cair, menyelidiki selisih dengan bukti, lalu mengusulkan tindakan yang baru dijalankan setelah penjual menekan **Setuju**. Semua angka dihitung tool (bukan AI), ada jejak audit dan undo.
+**Athena** membantu penjual online tahu keuntungan sebenarnya dari file penjualan dan file income yang diunggah. Agen AI (LangGraph + DeepSeek) memecah tugas, memetakan kolom, bertanya bila HPP/kolom ambigu, menghitung laba lewat tool, mencocokkan dengan uang yang benar-benar cair, menyelidiki selisih dengan bukti, lalu mengusulkan tindakan yang baru dijalankan setelah penjual menekan **Setuju**. Semua angka dihitung tool (bukan AI), ada jejak audit dan undo.
 
 - **Stack:** TypeScript di seluruh repo — Next.js/React · Node.js + Fastify · LangGraph versi TS (`@langchain/langgraph`) · DeepSeek API (`@langchain/openai`) · Zod · Drizzle + Postgres/Supabase + Storage + Auth · `decimal.js` · Recharts · Vercel + Railway/Render. Detail & alternatif library ada di `ARCHITECTURE.md` §4.
 - **Layout:** chat agen di kiri, kanvas 3 bagian (Estimasi / Sudah Pasti / Perlu Ditindak) di kanan.
@@ -18,7 +20,7 @@ Folder ini berisi dokumen hasil olahan diskusi ide (17 Des 2026) dan guidebook T
 
 ## Yang perlu dikonfirmasi sebelum coding (lihat PRD §10.2)
 
-1. **Nama produk final** — pilih salah satu di PRD §10.3 (LabaPasti, LabaNyata, LabaTuntas, LabaCair, UntungNyata, LabaTerang).
+1. **Nama produk:** **Athena** (diputuskan 18 Des 2026) — cek ketersediaan merek (DJKI) dan daftarkan domain produk.
 2. Nama kolom asli file penjualan & income kakak + marketplace (tanya kakak, jangan pakai data asli).
 3. Bagian kode aplikasi lama yang dipakai ulang & deklarasinya di proposal.
 4. Tanya narahubung soal batas penggunaan AI untuk menulis kode inti.
@@ -29,6 +31,6 @@ Folder ini berisi dokumen hasil olahan diskusi ide (17 Des 2026) dan guidebook T
 
 ## Langkah berikutnya
 
-- Putuskan pertanyaan di atas → perbarui versi dokumen (0.1 → 0.2).
+- Putuskan pertanyaan di atas → perbarui versi dokumen (0.3 → 1.0 saat final).
 - Buat repo publik + `.env.example` + seed data sintetis.
 - Mulai tulang punggung alur: upload → parse → mapping → HPP → `hitung_estimasi_laba` → 1 kartu & 1 tabel di kanvas (target 22 Des).

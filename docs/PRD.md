@@ -1,15 +1,15 @@
-# PRD — LabaPasti (nama kerja)
+# PRD — Athena
 
-**Agen AI yang menjaga estimasi laba penjual online tetap akurat, dari pesanan masuk sampai dana benar-benar cair.**
+**AI yang membantu memahami data bisnis, menemukan masalah, dan menyiapkan keputusan yang tetap dikendalikan manusia.**
 
 | Field | Isi |
 |---|---|
-| Produk | LabaPasti (nama kerja, bisa diganti) |
+| Produk | **Athena** — AI yang membantu memahami data bisnis, menemukan masalah, dan menyiapkan keputusan yang tetap dikendalikan manusia |
 | Kompetisi | Tech League 2026/27 — Cabang Software Development |
 | Tema | Agentic Era: Human-AI Collaboration in the Digital Economy |
 | Tim | Adyfas, Akbar, Ridhan, Satria (4 orang) |
 | Tanggal | 18 Desember 2026 |
-| Versi | 0.2 — Keputusan: seluruh stack TypeScript, LangGraph versi TS |
+| Versi | 0.3 — Nama produk ditetapkan: Athena; stack TypeScript + LangGraph TS |
 | Batas submit Preliminary | 6 Januari 2027, 23.59 WIB (target internal submit: **5 Januari 2027**) |
 | Dokumen terkait | `docs/ARCHITECTURE.md` (arsitektur), `docs/MEKANISME-SISTEM.md` (cara kerja lengkap) |
 | Catatan tech stack | **Keputusan 18 Des 2026: seluruh arsitektur memakai TypeScript, termasuk LangGraph versi TS.** Pilihan library pendukung di dalam ekosistem TS masih dapat diedit; yang mengikat adalah perilaku & aturan di PRD dan `MEKANISME-SISTEM.md` |
@@ -20,8 +20,9 @@
 
 Penjual online kecil di marketplace sering sudah ramai berjualan tetapi belum tahu keuntungan sebenarnya. Penyebabnya: harga jual dipotong admin, komisi, dan biaya promo platform; uangnya pun baru pasti setelah pesanan selesai dan dana cair. Aplikasi yang ada (Metseller, Labaku, SalesMetriX, Rekapin, Jurnal) sudah bisa menampilkan dashboard laba dari file unggahan, tetapi berhenti di sana: mereka melaporkan angka, bukan menyelidiki selisih dan menyiapkan tindakan.
 
-**LabaPasti** adalah aplikasi web dengan dua area: **chat agen di kiri** dan **kanvas analisis di kanan**. Penjual mengunggah file penjualan dan file income. Agen AI menyusun rencana yang terlihat, memetakan kolom, menanyakan informasi yang kurang (misalnya HPP atau kolom harga yang ambigu), menghitung estimasi laba lewat tool, mencocokkan estimasi dengan uang yang benar-benar masuk, menyelidiki selisih dengan bukti per pesanan, lalu mengusulkan tindakan. **Semua angka dihitung oleh tool, bukan dikarang AI. Semua perubahan data baru dijalankan setelah penjual menyetujui.**
+**Athena** adalah aplikasi web dengan dua area: **chat agen di kiri** dan **kanvas analisis di kanan**. Penjual mengunggah file penjualan dan file income. Agen AI menyusun rencana yang terlihat, memetakan kolom, menanyakan informasi yang kurang (misalnya HPP atau kolom harga yang ambigu), menghitung estimasi laba lewat tool, mencocokkan estimasi dengan uang yang benar-benar masuk, menyelidiki selisih dengan bukti per pesanan, lalu mengusulkan tindakan. **Semua angka dihitung oleh tool, bukan dikarang AI. Semua perubahan data baru dijalankan setelah penjual menyetujui.**
 
+- **Deskripsi:** AI yang membantu memahami data bisnis, menemukan masalah, dan menyiapkan keputusan yang tetap dikendalikan manusia.
 - **Misi:** Membantu penjual online tahu keuntungan yang sebenarnya, kenapa bisa meleset, dan apa yang harus dilakukan.
 - **Slogan:** "Omzet bisa ramai, untung harus pasti."
 - **Kalimat penutup untuk juri:** "AI yang bekerja, Anda yang memutuskan."
@@ -67,7 +68,7 @@ Rangkaian kejadian nyata pada penjual online (divalidasi dari pengalaman kakak A
 | Rekapin | Potongan, dana tertahan, laba rugi, arus kas, retur, stok | Tidak ada loop agen "selidiki → usulkan → setujui → jalankan → perbaiki estimasi" |
 | Jurnal | Akuntansi lengkap, rekonsiliasi, analisis AI | Berat untuk penjual kecil; bukan agen yang memecah tugas dan meminta persetujuan |
 
-**Pembeda LabaPasti:**
+**Pembeda Athena:**
 
 1. Menyelidiki kenapa estimasi meleset **per pesanan dengan bukti**, bukan hanya memberi dashboard.
 2. Menyiapkan **tindakan konkret** (perbarui tarif potongan, usulkan harga baru, draf komplain) yang baru dijalankan setelah disetujui manusia.
@@ -165,7 +166,7 @@ Ekstraksi PDF, canvas bebas drag-and-drop seperti Figma, integrasi API langsung 
 
 | Bagian | Status |
 |---|---|
-| Unggah file penjualan & income, estimasi laba dasar, pencocokan sederhana | **Sudah ada** di aplikasi lama untuk kakak (dasar, belum bernama LabaPasti) |
+| Unggah file penjualan & income, estimasi laba dasar, pencocokan sederhana | **Sudah ada** di aplikasi lama untuk kakak (dasar, belum bernama Athena) |
 | Arsitektur agen LangGraph, tool calling, rencana terlihat, tanya pengguna, self-check | **Baru** (dikembangkan 7 Des 2026–6 Jan 2027) |
 | Investigasi selisih per pesanan dengan bukti | **Baru** |
 | Kanvas template + chat | **Baru** |
@@ -409,7 +410,7 @@ Penegakan ada di kode TypeScript (`rules.ts`, dengan validasi Zod), bukan hanya 
 
 | # | Pertanyaan | Pemilik | Dampak |
 |---|---|---|---|
-| 1 | Nama produk final — **pilihan tersedia di §10.3**, tinggal dipilih | Tim | Branding dokumen & UI |
+| 1 | Nama produk: **Athena** (diputuskan 18 Des 2026); cek & daftarkan domain yang tersedia | Tim | Branding dokumen & UI |
 | 2 | Nama kolom asli file penjualan & income kakak + marketplace apa | Adyfas (tanya kakak) | Skema pemetaan & tarif default |
 | 3 | Kode aplikasi lama: bagian mana yang bisa dipakai ulang & bagaimana deklarasinya | Adyfas | Kecepatan & orisinalitas |
 | 4 | Apakah pembuatan kode inti memakai bantuan AI? Tanyakan ke narahubung (guidebook hal. 20) | Ketua | Risiko diskualifikasi |
@@ -418,20 +419,12 @@ Penegakan ada di kode TypeScript (`rules.ts`, dengan validasi Zod), bukan hanya 
 | 7 | Akun hosting (Vercel, Railway/Render, Supabase) & API key DeepSeek | Tim | Deploy |
 | 8 | Pilihan library pendukung TS (Fastify vs Hono/NestJS, Drizzle vs Prisma, dll.) — stack inti sudah TS + LangGraph TS | Tim | Detail implementasi, tidak mengubah arsitektur inti |
 
-### 10.3 Pilihan nama produk (menunggu keputusan tim)
+### 10.3 Nama produk: Athena (diputuskan 18 Des 2026)
 
-Pengecekan awal 17 Des 2026: domain `.com`, `.id`, dan `.app` untuk nama-nama berikut **belum terdaftar/tidak resolve**, dan tidak ditemukan hasil jelas di GitHub/pencarian web. Ini **bukan** jaminan bebas merek terdaftar (DJKI) — cek merek sebelum dikunci. Domain sebaiknya segera didaftarkan setelah nama dipilih.
-
-| Kandidat | Arti / kesan | Tagline | Domain .com/.id/.app |
-|---|---|---|---|
-| **LabaPasti** (rekomendasi) | Laba yang pasti, dari estimasi ke kepastian | "Omzet bisa ramai, untung harus pasti." | belum terdaftar |
-| **LabaNyata** | Laba nyata (uang yang benar-benar cair) vs perkiraan | "Dari perkiraan ke laba nyata." | belum terdaftar |
-| **LabaTuntas** | Hitung tuntas sampai dana cair | "Hitung tuntas sampai untung cair." | belum terdaftar |
-| **LabaCair** | Fokus pada laba yang sudah benar-benar cair | "Estimasi hari ini, laba cair nanti." | belum terdaftar |
-| **UntungNyata** | Bahasa sehari-hari "untung", terasa jujur | "Untungnya nyata, bukan kira-kira." | belum terdaftar |
-| **LabaTerang** | Membuat laba terang benderang | "Laba terang, keputusan tenang." | belum terdaftar |
-
-Catatan: `UntungPasti`, `PastiUntung`, `CekUntung`, `LabaJelas`, `LabaKita`, `HitungUntung` **dihindari** karena domainnya sudah terdaftar (kemungkinan sudah dipakai). Setelah tim memilih, ganti "LabaPasti (nama kerja)" di seluruh dokumen dan daftarkan domain.
+- **Nama:** **Athena**
+- **Deskripsi:** AI yang membantu memahami data bisnis, menemukan masalah, dan menyiapkan keputusan yang tetap dikendalikan manusia.
+- **Alasan:** nama pendek, mudah diingat, terdengar seperti asisten yang menganalisis dan memberi arahan — sesuai peran agen sebagai penasihat yang tetap menyerahkan keputusan kepada manusia.
+- **Tindak lanjut:** cek ketersediaan merek (DJKI) dan daftarkan domain produk. Kandidat nama sebelumnya (LabaPasti, LabaNyata, LabaTuntas, LabaCair, UntungNyata, LabaTerang) tidak dipakai.
 
 ---
 

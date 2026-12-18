@@ -1,10 +1,13 @@
-# Mekanisme Cara Kerja Sistem — LabaPasti (nama kerja)
+# Mekanisme Cara Kerja Sistem — Athena
 
 **Penjelasan lengkap: apa yang terjadi dari penjual menekan "Kirim" sampai angka muncul di kanvas, agen mengusulkan tindakan, penjual menyetujui, dan perubahan tercatat.**
 
+> **Athena** — AI yang membantu memahami data bisnis, menemukan masalah, dan menyiapkan keputusan yang tetap dikendalikan manusia.
+
 | Field | Isi |
 |---|---|
-| Versi | 0.2 — 18 Desember 2026 (keputusan: seluruh stack TypeScript, LangGraph versi TS) |
+| Produk | **Athena** |
+| Versi | 0.3 — 18 Desember 2026 (nama produk: Athena; seluruh stack TypeScript, LangGraph versi TS) |
 | Dokumen terkait | `docs/PRD.md`, `docs/ARCHITECTURE.md` |
 | Catatan | Seluruh implementasi memakai **TypeScript** (frontend, backend, agen LangGraph versi TS, tool, test). Pilihan library di dalam ekosistem TS masih bisa berubah; alur & aturan main adalah inti yang tetap |
 
@@ -526,4 +529,4 @@ Yang **tidak boleh berubah** tanpa mengubah PRD: bahasa TypeScript + LangGraph T
 
 ## 9. Versi 30 Detik untuk Presentasi
 
-> "Penjual online sudah ramai jualan tapi belum tahu untung sebenarnya, karena potongan platform dan dana yang belum cair. LabaPasti membuat agen AI yang membaca file penjualan, bertanya bila HPP atau kolom harga belum jelas, menghitung estimasi lewat tool, lalu mencocokkannya dengan file pencairan dana per pesanan. Agen menyelidiki selisih dengan bukti dan mengusulkan tindakan: memperbarui tarif, menyesuaikan harga produk rugi, atau menyiapkan draf komplain. Semua angka dihitung kode, bukan dikarang AI. Penjual yang memutuskan Setuju, Ubah, atau Tolak — setiap perubahan tercatat dan bisa dibatalkan. AI yang bekerja, Anda yang memutuskan."
+> "Penjual online sudah ramai jualan tapi belum tahu untung sebenarnya, karena potongan platform dan dana yang belum cair. Athena adalah AI yang membantu memahami data bisnis, menemukan masalah, dan menyiapkan keputusan yang tetap dikendalikan manusia: ia membaca file penjualan, bertanya bila HPP atau kolom harga belum jelas, menghitung estimasi lewat tool, lalu mencocokkannya dengan file pencairan dana per pesanan. Agen menyelidiki selisih dengan bukti dan mengusulkan tindakan: memperbarui tarif, menyesuaikan harga produk rugi, atau menyiapkan draf komplain. Semua angka dihitung kode, bukan dikarang AI. Penjual yang memutuskan Setuju, Ubah, atau Tolak — setiap perubahan tercatat dan bisa dibatalkan. AI yang bekerja, Anda yang memutuskan."
