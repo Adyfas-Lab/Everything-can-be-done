@@ -8,11 +8,11 @@
 | Kompetisi | Tech League 2026/27 — Cabang Software Development |
 | Tema | Agentic Era: Human-AI Collaboration in the Digital Economy |
 | Tim | Adyfas, Akbar, Ridhan, Satria (4 orang) |
-| Tanggal | 17 Desember 2026 |
-| Versi | 0.1 — Draft untuk diskusi tim |
+| Tanggal | 18 Desember 2026 |
+| Versi | 0.2 — Keputusan: seluruh stack TypeScript, LangGraph versi TS |
 | Batas submit Preliminary | 6 Januari 2027, 23.59 WIB (target internal submit: **5 Januari 2027**) |
 | Dokumen terkait | `docs/ARCHITECTURE.md` (arsitektur), `docs/MEKANISME-SISTEM.md` (cara kerja lengkap) |
-| Catatan tech stack | Usulan di `ARCHITECTURE.md` **dapat berubah**; yang mengikat adalah perilaku & aturan di PRD dan `MEKANISME-SISTEM.md` |
+| Catatan tech stack | **Keputusan 18 Des 2026: seluruh arsitektur memakai TypeScript, termasuk LangGraph versi TS.** Pilihan library pendukung di dalam ekosistem TS masih dapat diedit; yang mengikat adalah perilaku & aturan di PRD dan `MEKANISME-SISTEM.md` |
 
 ---
 
@@ -259,7 +259,7 @@ Prioritas: **P0** wajib MVP, **P1** bonus.
 ### F-05 — Hitung estimasi laba (P0)
 
 - Rumus per baris penjualan: `omzet = harga_satuan × qty`, `hpp_total = hpp_produk × qty`, `potongan_estimasi = omzet × tarif_kanal` (tarif + biaya tetap dari pengaturan workspace), `laba_estimasi = omzet − hpp_total − potongan_estimasi`.
-- Perhitungan memakai presisi uang (Decimal / integer rupiah), bukan float.
+- Perhitungan memakai presisi uang (`decimal.js` / integer rupiah), bukan `number` float.
 - Output: ringkasan total, per produk, per pesanan; daftar produk rugi.
 - **Kriteria:** tool menolak berjalan bila HPP produk yang terjual masih kosong dan mengembalikan daftar produk yang perlu dilengkapi.
 
@@ -375,7 +375,7 @@ Ditunda sampai P0 stabil; tidak boleh mengorbankan kualitas alur utama.
 | `terapkan_perubahan` (tarif, harga, draf) | **Ya — Setuju/Ubah/Tolak** |
 | Undo | Aksi pengguna langsung dari audit log |
 
-Penegakan ada di kode Python (`rules.py`), bukan hanya prompt: allowlist tool, validasi argumen, prasyarat data, approval dari record keputusan pengguna, validasi tipe & sumber widget, batas langkah.
+Penegakan ada di kode TypeScript (`rules.ts`, dengan validasi Zod), bukan hanya prompt: allowlist tool, validasi argumen, prasyarat data, approval dari record keputusan pengguna, validasi tipe & sumber widget, batas langkah.
 
 ---
 
@@ -400,7 +400,7 @@ Penegakan ada di kode Python (`rules.py`), bukan hanya prompt: allowlist tool, v
 
 - Fokus utama: penjual online marketplace, alur estimasi laba → cocokkan income → tindak lanjuti selisih.
 - Produk berbentuk aplikasi web; kombinasi chat (kiri) + kanvas (kanan) 3 bagian; kanvas template tetap, bukan drag-and-drop bebas.
-- Stack: Next.js/React + Python FastAPI + LangGraph + DeepSeek API + PostgreSQL (Supabase) + Recharts; detail di `ARCHITECTURE.md`.
+- Stack: **TypeScript end-to-end** — Next.js/React (web) + Node.js/Fastify (API) + LangGraph versi TS (`@langchain/langgraph`) + DeepSeek API (`@langchain/openai`) + PostgreSQL/Supabase + Drizzle + Zod + `decimal.js` + Recharts, dikelola sebagai monorepo pnpm; detail di `ARCHITECTURE.md`.
 - AI tidak menghitung dan tidak menggambar kanvas; angka dari tool.
 - 4 widget awal, 6 tool inti + tanya pengguna, approval `interrupt()/resume` dengan checkpointer.
 - Deliverable preliminary sesuai guidebook; target submit 5 Januari 2027.
@@ -416,6 +416,7 @@ Penegakan ada di kode Python (`rules.py`), bukan hanya prompt: allowlist tool, v
 | 5 | Pembagian peran final 4 anggota | Tim | Jadwal paralel |
 | 6 | Tarif admin/komisi default per kanal untuk seed & estimasi | Tim + kakak | Realisme demo |
 | 7 | Akun hosting (Vercel, Railway/Render, Supabase) & API key DeepSeek | Tim | Deploy |
+| 8 | Pilihan library pendukung TS (Fastify vs Hono/NestJS, Drizzle vs Prisma, dll.) — stack inti sudah TS + LangGraph TS | Tim | Detail implementasi, tidak mengubah arsitektur inti |
 
 ### 10.3 Pilihan nama produk (menunggu keputusan tim)
 
@@ -442,7 +443,7 @@ Catatan: `UntungPasti`, `PastiUntung`, `CekUntung`, `LabaJelas`, `LabaKita`, `Hi
 |---|---|
 | 17–18 Des | Finalisasi PRD & arsitektur; tanya kakak (kolom file, cerita masalah, angka); cek narahubung soal deklarasi AI; simpan bukti wawancara |
 | 19–22 Des | Fondasi repo, DB, upload + parse + mapping + HPP + estimasi + kanvas dasar (jalan ujung ke ujung tanpa agen penuh) |
-| 23–26 Des | LangGraph + DeepSeek + tool loop + rencana terlihat + `tanya_pengguna` + streaming chat + trace |
+| 23–26 Des | LangGraph TS + DeepSeek + tool loop + rencana terlihat + `tanya_pengguna` + streaming chat + trace |
 | 27–29 Des | Rekonsiliasi income, klasifikasi temuan, `usulkan_tindakan`, approval Setuju/Ubah/Tolak, audit & undo |
 | 30 Des–2 Jan | Data sintetis, ≥ 20 skenario uji agen, unit/integration test, deploy publik, perbaikan bug, polish UI |
 | 3–4 Jan | Proposal final, poster 1080×1350 + QR, README, video demo 90 detik–3 menit satu take, surat orisinalitas, deklarasi AI |

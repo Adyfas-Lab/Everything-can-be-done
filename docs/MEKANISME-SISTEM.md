@@ -4,23 +4,23 @@
 
 | Field | Isi |
 |---|---|
-| Versi | 0.1 — 17 Desember 2026 |
+| Versi | 0.2 — 18 Desember 2026 (keputusan: seluruh stack TypeScript, LangGraph versi TS) |
 | Dokumen terkait | `docs/PRD.md`, `docs/ARCHITECTURE.md` |
-| Catatan | Tech stack di dokumen ini masih **usulan awal dan bisa berubah**; alur & aturan main adalah inti yang tetap |
+| Catatan | Seluruh implementasi memakai **TypeScript** (frontend, backend, agen LangGraph versi TS, tool, test). Pilihan library di dalam ekosistem TS masih bisa berubah; alur & aturan main adalah inti yang tetap |
 
 ---
 
 ## 1. Ringkasan dalam Satu Paragraf
 
-Penjual mengunggah file penjualan (CSV/XLSX) ke aplikasi web lalu meminta agen menghitung keuntungan. Di balik layar, **backend** membaca file, mengenali kolom, dan menyusun ringkasan; **agen AI (LangGraph + DeepSeek)** memilih tool apa yang dipanggil dan bertanya ke penjual bila ada yang kurang; **kode Python** yang benar-benar membaca data, menghitung, mencocokkan, dan menyimpan. Semua angka yang tampil di **kanvas** berasal dari hasil tool, bukan karangan AI. Setelah file pencairan dana (income) diunggah, sistem mencocokkan estimasi dengan uang yang benar-benar masuk, menemukan selisih dan penyebabnya, lalu agen mengusulkan tindakan (perbarui tarif, usulkan harga baru, draf komplain). Tidak ada perubahan data yang terjadi sebelum penjual menekan **Setuju**; setiap perubahan tercatat di audit dan bisa di-undo.
+Penjual mengunggah file penjualan (CSV/XLSX) ke aplikasi web lalu meminta agen menghitung keuntungan. Di balik layar, **backend** membaca file, mengenali kolom, dan menyusun ringkasan; **agen AI (LangGraph versi TypeScript + DeepSeek)** memilih tool apa yang dipanggil dan bertanya ke penjual bila ada yang kurang; **kode TypeScript** yang benar-benar membaca data, menghitung, mencocokkan, dan menyimpan. Semua angka yang tampil di **kanvas** berasal dari hasil tool, bukan karangan AI. Setelah file pencairan dana (income) diunggah, sistem mencocokkan estimasi dengan uang yang benar-benar masuk, menemukan selisih dan penyebabnya, lalu agen mengusulkan tindakan (perbarui tarif, usulkan harga baru, draf komplain). Tidak ada perubahan data yang terjadi sebelum penjual menekan **Setuju**; setiap perubahan tercatat di audit dan bisa di-undo.
 
 Tiga aktor dan pembagian kerjanya:
 
 | Aktor | Peran | Yang dilakukan | Yang **tidak** boleh |
 |---|---|---|---|
 | **Penjual** (manusia) | Pemilik keputusan | Unggah file, memberi perintah, menjawab pertanyaan, memilih Setuju/Ubah/Tolak, undo | — |
-| **Agen AI** (DeepSeek di dalam LangGraph) | Perencana & pengusul | Memahami perintah, menyusun rencana, memilih tool + argumen, menyusun penjelasan & usulan | Menghitung/mengarang angka, mengubah data tanpa persetujuan, memanggil tool di luar daftar |
-| **Sistem** (kode FastAPI + Python) | Penghitung & penjaga | Validasi file, parsing, hitung, rekonsiliasi, validasi argumen tool, tegakkan approval, simpan audit, render data kanvas | Menyerahkan angka ke tebakan model |
+| **Agen AI** (DeepSeek di dalam LangGraph TS) | Perencana & pengusul | Memahami perintah, menyusun rencana, memilih tool + argumen, menyusun penjelasan & usulan | Menghitung/mengarang angka, mengubah data tanpa persetujuan, memanggil tool di luar daftar |
+| **Sistem** (kode Fastify + TypeScript) | Penghitung & penjaga | Validasi file, parsing, hitung, rekonsiliasi, validasi argumen tool, tegakkan approval, simpan audit, render data kanvas | Menyerahkan angka ke tebakan model |
 
 Prinsipnya: **AI mengusulkan, kode menjaga, manusia memutuskan.**
 
@@ -29,7 +29,7 @@ Prinsipnya: **AI mengusulkan, kode menjaga, manusia memutuskan.**
 ## 2. Peta Komponen dan Tugasnya
 
 ```
-┌──────────────────────────── Browser (Next.js/React) ────────────────────────────┐
+┌────────────────────────── Browser (Next.js/React, TS) ──────────────────────────┐
 │  Sidebar Chat (kiri)                      Kanvas (kanan)                         │
 │  - riwayat pesan                         - Bagian Estimasi                       │
 │  - panel rencana (tugas + status)        - Bagian Sudah Pasti                    │
@@ -39,7 +39,7 @@ Prinsipnya: **AI mengusulkan, kode menjaga, manusia memutuskan.**
 └───────────────┬──────────────────────────────────────────────┬──────────────────┘
                 │ HTTPS REST + SSE                             │ GET /canvas
                 ▼                                              ▼
-┌──────────────────────────── Backend FastAPI (Python) ───────────────────────────┐
+┌───────────────────── Backend Fastify (Node.js + TypeScript) ────────────────────┐
 │  Auth & Workspace Guard → API Layer → Agent Runner (LangGraph) → Tool Layer      │
 │                                              │                                   │
 │                        ┌─────────────────────┼──────────────────────┐            │
@@ -57,10 +57,10 @@ Prinsipnya: **AI mengusulkan, kode menjaga, manusia memutuskan.**
 |---|---|
 | Frontend | Menampilkan chat, rencana, trace tool, kanvas, kartu pertanyaan, modal approval, audit; mengirim aksi pengguna; **tidak menghitung angka** |
 | API Layer | Autentikasi JWT, cek workspace, terima file/pesan/resume/undo, streaming SSE |
-| Agent Runner | Menjalankan graph LangGraph per thread, menyimpan state/checkpoint, memetakan event ke SSE |
+| Agent Runner | Menjalankan graph LangGraph TS per thread, menyimpan state/checkpoint, memetakan event ke SSE |
 | DeepSeek | Menerima pesan + konteks + daftar tool; membalas teks atau permintaan panggil tool (JSON) |
-| Tool Layer | Fungsi Python deterministik; satu-satunya pihak yang menghitung angka & menulis data |
-| Guard (`rules.py`) | Menolak tool tak dikenal, argumen tak valid, prasyarat belum terpenuhi, atau aksi tanpa persetujuan |
+| Tool Layer | Fungsi TypeScript deterministik (`decimal.js` untuk uang, `exceljs`/`csv-parse` untuk file); satu-satunya pihak yang menghitung angka & menulis data |
+| Guard (`rules.ts`) | Menolak tool tak dikenal, argumen tak valid, prasyarat belum terpenuhi, atau aksi tanpa persetujuan |
 | Canvas Service | Menyimpan daftar widget & me-resolve `sumber` menjadi data nyata dari dataset |
 | PostgreSQL | Tabel aplikasi + checkpoint LangGraph + dataset berversi + audit + keputusan approval |
 | Supabase Storage | Menyimpan file asli yang diunggah |
@@ -171,7 +171,7 @@ laba_estimasi      = omzet − hpp_total − potongan_estimasi
 ```
 
 - `persen_potongan_kanal` dan `biaya_tetap_per_pesanan` diambil dari `fee_rules` workspace (default awal dari seed, bisa diubah lewat aksi yang disetujui).
-- Semua uang memakai `Decimal`/integer rupiah (bukan float) untuk menghindari pembulatan salah.
+- Semua uang memakai `decimal.js`/integer rupiah (bukan `number` float) untuk menghindari pembulatan salah.
 - Hasil diagregasi menjadi:
   - **per pesanan** (untuk rekonsiliasi nanti),
   - **per produk** (tabel laba & penanda produk rugi/tipis),
@@ -304,25 +304,27 @@ Penjual kirim pesan
   ▼
 [1] API simpan pesan → buka run (kunci: 1 run aktif per thread)
 [2] Agent Runner memuat state thread dari checkpointer
-[3] context.py merakit konteks segar dari DB:
+[3] context.ts merakit konteks segar dari DB:
       file + status mapping, kolom, contoh tersamar, produk & HPP,
       tarif aktif, ringkasan dataset (angka hasil tool), ringkasan widget kanvas,
       daftar usulan/aksi
-[4] Node "agent" memanggil DeepSeek:
-      system prompt + riwayat pesan + konteks + schema daftar tool
+[4] Node "agent" memanggil DeepSeek (@langchain/openai ChatOpenAI):
+      system prompt + riwayat pesan + konteks + schema daftar tool (Zod → JSON Schema)
 [5] DeepSeek membalas:
       (a) permintaan memanggil tool  → lanjut [6]
       (b) jawaban teks final         → selesai, stream ke UI
 [6] Node "tools":
-      validasi nama tool (allowlist) + validasi argumen (Pydantic)
+      validasi nama tool (allowlist) + validasi argumen (Zod)
       → rules.periksa(...) untuk prasyarat
-      → jalankan fungsi Python
+      → jalankan fungsi TypeScript
       → bila ditolak: pesan error dikembalikan ke model (bukan crash)
       → bila perlu manusia: interrupt() → pause
       → bila sukses: hasil ringkas dikembalikan ke model
 [7] Kembali ke [4] sampai jawaban final / pause / batas 25 langkah
 [8] Setiap langkah memancarkan event SSE ke UI; trace disimpan di tool_traces
 ```
+
+> Orkestrasi memakai **LangGraph versi TypeScript**: `StateGraph`, `Annotation`, `interrupt`, `Command` dari `@langchain/langgraph`, dengan checkpointer `PostgresSaver` dari `@langchain/langgraph-checkpoint-postgres` (state disimpan per `thread_id` di PostgreSQL).
 
 ### 5.2 Yang dilihat dan tidak dilihat model
 
@@ -499,22 +501,26 @@ Catatan penting: perubahan harga/tarif **tidak mengubah data penjualan historis*
 
 ---
 
-## 8. Bagian yang Fleksibel (Tech Stack Masih Bisa Berubah)
+## 8. Bagian yang Fleksibel (Semua TypeScript, Library Masih Bisa Berubah)
 
-Tech stack di `ARCHITECTURE.md` adalah **usulan awal**. Perubahan tech stack tidak boleh mengubah perilaku di atas. Bagian yang paling mungkin diganti:
+**Keputusan 18 Des 2026: seluruh arsitektur memakai TypeScript, termasuk LangGraph versi TS.** Perubahan library di dalam ekosistem TypeScript tidak boleh mengubah perilaku di atas.
 
-| Komponen | Usulan awal | Alternatif | Dampak bila diganti |
+| Komponen | Pilihan saat ini (TypeScript) | Alternatif (masih TS) | Dampak bila diganti |
 |---|---|---|---|
-| Model AI | DeepSeek `deepseek-chat` | OpenAI GPT, Gemini, model open-source via API kompatibel OpenAI | Ganti adapter di `agent/`; system prompt & daftar tool tetap; uji ulang 20 skenario |
-| Orkestrator agen | LangGraph | Loop tool-calling sendiri, CrewAI, LlamaIndex | Mekanisme jeda/approval harus tetap ada; LangGraph paling ringkas untuk `interrupt/resume` |
-| Database | Supabase Postgres | Postgres mandiri, Neon, Railway Postgres | Checkpointer butuh Postgres; query & skema sama |
-| Auth & Storage | Supabase Auth + Storage | Auth.js, S3/R2, penyimpanan lokal | Ganti adapter; isolasi workspace wajib tetap |
-| Frontend | Next.js + React | Remix, Vite + React, SvelteKit | Template kanvas & kontrak SSE tetap |
-| Backend | Python FastAPI | Node/NestJS (pandas → library JS) | Tool kalkulasi & rekonsiliasi ditulis ulang; guard & kontrak API tetap |
+| Bahasa | TypeScript di seluruh repo (monorepo pnpm: `apps/web`, `apps/api`, `packages/shared`) | — | Satu bahasa & tipe bersama; tidak ada backend Python |
+| Frontend | Next.js + React | Remix, Vite + React | Template kanvas & kontrak SSE tetap |
+| Backend | Node.js + Fastify | Hono, NestJS, Express | Kontrak API, guard, & aturan tetap |
+| Validasi | Zod | TypeBox, Valibot | Schema argumen tool wajib tetap ada |
+| Orkestrator agen | LangGraph versi TS (`@langchain/langgraph` + `@langchain/langgraph-checkpoint-postgres`) | Loop tool-calling sendiri | Mekanisme jeda/approval, checkpointer, & ingatan thread harus tetap ada |
+| Model AI | DeepSeek `deepseek-chat` via `@langchain/openai` | OpenAI GPT, Gemini, model open-source via adapter OpenAI-compatible | Ganti adapter; system prompt & daftar tool tetap; uji ulang 20 skenario |
+| Parsing & uang | `csv-parse`, `exceljs`, `decimal.js` | SheetJS, PapaParse, big.js | Rumus, pembulatan & presisi uang wajib sama |
+| Database & ORM | Supabase Postgres + Drizzle ORM | Postgres mandiri/Neon + Prisma/Kysely | Checkpointer butuh Postgres; query & skema sama |
+| Auth & Storage | Supabase Auth + Storage | Auth.js, Clerk, S3/R2 | Ganti adapter; isolasi workspace wajib tetap |
 | Grafik | Recharts | Chart.js, ECharts | Hanya komponen `grafik_batang` |
-| Deploy | Vercel + Railway/Render | VPS, Fly.io, Coolify | Pastikan SSE didukung (tanpa buffering) & backend tidak tidur saat penilaian |
+| Test | Vitest (+ Fastify inject, Playwright) | Jest, node:test | Model LLM palsu untuk test graph tanpa API key |
+| Deploy | Vercel (web) + Railway/Render (api Docker) + Supabase | VPS, Fly.io, Coolify | Pastikan SSE didukung (tanpa buffering) & backend tidak tidur saat penilaian |
 
-Yang **tidak boleh berubah** tanpa mengubah PRD: alur utama, approval manusia sebelum data berubah, angka hanya dari tool, self-check, audit & undo, template kanvas & 3 bagiannya.
+Yang **tidak boleh berubah** tanpa mengubah PRD: bahasa TypeScript + LangGraph TS, alur utama, approval manusia sebelum data berubah, angka hanya dari tool, self-check, audit & undo, template kanvas & 3 bagiannya.
 
 ---
 
