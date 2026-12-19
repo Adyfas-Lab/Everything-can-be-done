@@ -1,24 +1,16 @@
 
-/* Workspace layout: sidebar is fixed by its own component; canvas uses the remaining width. */
+/* Workspace container: the canvas fills the shell; the sidebar sits fixed above it. */
 .workspace-shell {
-  min-height: 100dvh;
+  position: relative;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 .workspace-canvas-area {
-  position: fixed;
-  inset: 0 0 0 376px;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
   min-width: 0;
-  transition: left 300ms ease;
-}
-
-.workspace-shell.sidebar-closed .workspace-canvas-area {
-  left: 0;
-}
-
-@media (max-width: 760px) {
-  .workspace-canvas-area {
-    left: 0;
-  }
 }
 
 /* Workspace canvas styles only. Keep global Tailwind and app tokens in globals.css. */

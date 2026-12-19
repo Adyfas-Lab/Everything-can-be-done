@@ -438,7 +438,7 @@ export default function WorkspacePage() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   return (
-    <div className={`workspace-shell ${sidebarOpen ? "sidebar-open" : "sidebar-closed"}`}>
+    <div className="workspace-shell">
       <WorkspaceSidebar
         initialThreads={DEMO_THREADS}
         isOpen={sidebarOpen}
