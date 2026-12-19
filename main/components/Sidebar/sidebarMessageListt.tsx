@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { APP_NAME } from "@/lib/brand";
 import {
   ChevronDownIcon,
   MenuIcon,
@@ -120,7 +121,7 @@ export function SidebarMessageList({
             >
               <div className="mb-1.5 flex items-center gap-1.5 font-extrabold text-[#4285f4]">
                 <SparkleIcon className="h-3 w-3" />
-                <span>Athena</span>
+                <span>{APP_NAME}</span>
               </div>
               <p className="whitespace-pre-line">{msg.content}</p>
             </div>
@@ -141,7 +142,7 @@ const DEFAULT_THREADS: SidebarThread[] = [
     messages: [
       {
         id: "msg-default",
-        role: "Athena",
+        role: "assistant",
         content: "Halo! Tulis pesan di bawah untuk memulai percakapan.",
         timestamp: "09:00",
       },
@@ -206,7 +207,7 @@ export function WorkspaceSidebar({
       messages: [
         {
           id: nextId("local-msg"),
-          role: "Athena",
+          role: "assistant",
           content: "Halo! Tulis pesan di bawah untuk memulai percakapan.",
           timestamp: timeLabel,
         },
@@ -302,7 +303,7 @@ export function WorkspaceSidebar({
                 <SparkleIcon className="h-3.5 w-3.5" />
               </div>
               <h1 className="m-0 text-[14px] font-bold tracking-[-0.02em] text-[#17191c]">
-                Athena
+                {APP_NAME}
               </h1>
             </div>
 

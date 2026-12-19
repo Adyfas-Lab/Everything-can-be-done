@@ -424,7 +424,7 @@ Penegakan ada di kode TypeScript (`rules.ts`, dengan validasi Zod), bukan hanya 
 - **Nama:** **Athena**
 - **Deskripsi:** AI yang membantu memahami data bisnis, menemukan masalah, dan menyiapkan keputusan yang tetap dikendalikan manusia.
 - **Alasan:** nama pendek, mudah diingat, terdengar seperti asisten yang menganalisis dan memberi arahan — sesuai peran agen sebagai penasihat yang tetap menyerahkan keputusan kepada manusia.
-- **Tindak lanjut:** cek ketersediaan merek (DJKI) dan daftarkan domain produk. Kandidat nama sebelumnya (LabaPasti, LabaNyata, LabaTuntas, LabaCair, UntungNyata, LabaTerang) tidak dipakai.
+- **Tindak lanjut:** cek ketersediaan merek (DJKI) dan daftarkan domain produk.
 
 ---
 

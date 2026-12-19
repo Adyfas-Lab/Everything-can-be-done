@@ -11,13 +11,13 @@ import type {
 } from "./types";
 
 const globalForStore = globalThis as typeof globalThis & {
-  __labaPastiWorkspaceStore?: Map<string, WorkspaceData>;
+  __athenaWorkspaceStore?: Map<string, WorkspaceData>;
 };
 
 const workspaceStore =
-  globalForStore.__labaPastiWorkspaceStore ?? new Map<string, WorkspaceData>();
+  globalForStore.__athenaWorkspaceStore ?? new Map<string, WorkspaceData>();
 if (process.env.NODE_ENV !== "production") {
-  globalForStore.__labaPastiWorkspaceStore = workspaceStore;
+  globalForStore.__athenaWorkspaceStore = workspaceStore;
 }
 
 function hashSalesRow(row: Omit<SalesRow, "id" | "rowHash" | "isDuplicate" | "excluded">): string {

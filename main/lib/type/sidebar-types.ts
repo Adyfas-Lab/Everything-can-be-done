@@ -1,6 +1,6 @@
 export type ChatMessage = {
     id: string;
-    role: "user" | "Athena" | "system";
+    role: "user" | "assistant" | "system";
     content: string;
     timestamp: string;
     isError?: boolean;

@@ -16,7 +16,7 @@ const DEMO_THREADS: SidebarThread[] = [
       },
       {
         id: "msg-demo-2",
-        role: "Athena",
+        role: "assistant",
         content: "Halo! Ini contoh balasan untuk preview komponen sidebar.",
         timestamp: "10:42",
       },
@@ -36,7 +36,7 @@ const DEMO_THREADS: SidebarThread[] = [
       },
       {
         id: "msg-demo-4",
-        role: "Athena",
+        role: "assistant",
         content: "Siap, ini contoh thread kedua di sidebar.",
         timestamp: "16:20",
       },
