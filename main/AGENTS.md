@@ -70,7 +70,7 @@ Approval        → interrupt → resume / POST /api/workspace → audit + undo
 ### 4. UI state (`app/`, `components/Sidebar/`)
 
 - `/` (`app/page.tsx`) is a placeholder ("testing data").
-- `/workspace` mounts `WorkspaceSidebar` (pure UI) from `components/Sidebar/sidebarMessageListt.tsx` with demo threads from `app/workspace/page.tsx`.
+- `/workspace` mounts `WorkspaceSidebar` (pure UI) from `components/Sidebar/WorkspaceSidebar.tsx` with demo threads from `components/Sidebar/sidebar-data.ts`; canvas UI lives in `components/Canvas/`. Every TSX/CSS module stays under 200 lines.
 - `WorkspaceSidebar` and `SidebarMessageList` are presentational: local thread/prompt state only — no `fetch`, no `/api/*`, no LangGraph/AI imports. Feature panels were removed.
 - The backend routes above remain implemented and building, but the UI does not call them yet. Reconnecting the UI to `/api/agent/stream` requires explicit work using `lib/sse.ts`.
 - UI types live in `lib/type/sidebar-types.ts` with no imports from `lib/agent` or `lib/analysis`.

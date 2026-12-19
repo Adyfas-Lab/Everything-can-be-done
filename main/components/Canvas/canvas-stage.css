@@ -1,0 +1,199 @@
+/* Canvas stage: full-bleed viewport, floating UI, toolbar, and zoom controls. Keep global Tailwind and app tokens in globals.css. */
+
+.workspace-canvas {
+  --canvas-blue: #4285f4;
+  --canvas-ink: #20242b;
+  --canvas-muted: #929ba8;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--canvas-ink);
+  background: #fcfdfe;
+  font-family: var(--font-sans), Inter, Arial, sans-serif;
+  isolation: isolate;
+}
+
+.canvas-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  background: #fcfdfe;
+}
+
+.canvas-grid {
+  position: absolute;
+  inset: -40px;
+  pointer-events: none;
+  background-image: radial-gradient(#d9dfe8 0.85px, transparent 0.85px);
+  background-size: 22px 22px;
+  will-change: background-position;
+}
+
+.canvas-viewport.tool-hand { cursor: grab; }
+.canvas-viewport.is-panning { cursor: grabbing; }
+.canvas-viewport.tool-select { cursor: default; }
+
+.canvas-title {
+  position: absolute;
+  z-index: 20;
+  top: 24px;
+  left: 24px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 11px 15px;
+  border: 1px solid rgba(226, 231, 238, 0.8);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 5px 22px rgba(30, 45, 65, 0.045);
+  backdrop-filter: blur(16px);
+  font-size: 12px;
+  letter-spacing: -0.01em;
+}
+
+.canvas-title strong { font-weight: 700; color: #303844; }
+.canvas-title span { color: #9aa2ad; }
+
+.canvas-world {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1px;
+  height: 1px;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.canvas-object-position {
+  position: absolute;
+  width: max-content;
+  height: max-content;
+}
+
+.canvas-toolbar, .canvas-controls {
+  position: absolute;
+  z-index: 30;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 7px;
+  border: 1px solid rgba(228, 233, 240, 0.9);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 8px 30px rgba(35, 51, 72, 0.09);
+  backdrop-filter: blur(18px);
+}
+
+.canvas-toolbar {
+  left: 50%;
+  transform: translateX(-50%);
+}
+.canvas-toolbar button, .canvas-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #596574;
+  cursor: pointer;
+  font-size: 11px;
+  transition: background 140ms ease, color 140ms ease;
+}
+.canvas-toolbar button:hover, .canvas-controls button:hover { background: #f0f4fa; }
+.canvas-toolbar button.active {
+  background: #edf4ff;
+  color: #2868d7;
+  font-weight: 750;
+}
+.toolbar-separator, .control-separator {
+  width: 1px;
+  height: 21px;
+  margin: 0 4px;
+  background: #e9edf2;
+}
+.canvas-controls { right: 24px; gap: 5px; }
+.canvas-controls button { min-width: 34px; padding: 0 10px; }
+.zoom-label {
+  min-width: 43px;
+  color: #667180;
+  font-size: 10px;
+  text-align: center;
+}
+
+.canvas-hint {
+  position: absolute;
+  z-index: 5;
+  bottom: 34px;
+  left: 26px;
+  color: #9aa3af;
+  font-size: 10px;
+  pointer-events: none;
+}
+
+.canvas-toast {
+  position: absolute;
+  z-index: 50;
+  top: 76px;
+  left: 50%;
+  padding: 9px 15px;
+  border-radius: 999px;
+  background: #20252d;
+  color: white;
+  font-size: 11px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -6px);
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+.canvas-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+.selection-action {
+  position: absolute;
+  z-index: 31;
+  right: 24px;
+  bottom: 82px;
+  padding: 8px 12px;
+  border: 1px solid #f0dada;
+  border-radius: 9px;
+  background: #fff;
+  color: #a54a4a;
+  cursor: pointer;
+  font-size: 10px;
+  box-shadow: 0 4px 15px rgba(35, 51, 72, 0.06);
+}
+
+@media (max-width: 760px) {
+  .canvas-title { top: 14px; left: 14px; }
+  .canvas-toolbar {
+    bottom: 14px;
+    left: 12px;
+    max-width: calc(100vw - 24px);
+    transform: none;
+    overflow-x: auto;
+  }
+  .canvas-toolbar button { padding: 0 10px; white-space: nowrap; }
+  .canvas-controls { right: 12px; bottom: 76px; }
+  .canvas-hint { display: none; }
+  .selection-action { right: 12px; bottom: 132px; }
+}
+
+@media (max-width: 430px) {
+  .canvas-toolbar button span { font-size: 10px; }
+  .canvas-toolbar { gap: 0; }
+  .canvas-controls { bottom: 72px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-object, .canvas-toast, .canvas-toolbar button, .canvas-controls button {
+    transition: none;
+  }
+}
