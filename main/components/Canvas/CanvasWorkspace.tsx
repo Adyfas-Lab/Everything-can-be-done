@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import "./canvas-stage.css";
-import "./canvas-cards.css";
+import "@/styles/canvas/canvas-stage.css";
+import "@/styles/canvas/canvas-cards.css";
 import { CanvasCardView } from "./CanvasCardView";
 import { CanvasChrome } from "./CanvasChrome";
 import { useCanvasCards } from "./useCanvasCards";
