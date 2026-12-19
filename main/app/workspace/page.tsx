@@ -1,3 +1,9 @@
+
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { PointerEvent, WheelEvent } from "react";
+import "./workspace.css";
 import { WorkspaceSidebar } from "@/components/Sidebar/sidebarMessageListt";
 import type { SidebarThread } from "@/lib/type/sidebar-types";
 
@@ -44,13 +50,52 @@ const DEMO_THREADS: SidebarThread[] = [
   },
 ];
 
+type Tool = "select" | "hand" | "note";
+type Point = { x: number; y: number };
+type CanvasCard = {
+  id: string;
+  kind: "metric" | "chart" | "insight" | "table" | "suggestion" | "note";
+  x: number;
+  y: number;
+  title?: string;
+  content?: string;
+};
+
+const INITIAL_CARDS: CanvasCard[] = [
+  { id: "metric", kind: "metric", x: -510, y: -225 },
+  { id: "chart", kind: "chart", x: -180, y: -275 },
+  { id: "insight", kind: "insight", x: 245, y: -220 },
+  { id: "table", kind: "table", x: -390, y: 105 },
+  { id: "suggestion", kind: "suggestion", x: 110, y: 145 },
+];
+
+const MIN_ZOOM = 0.35;
+const MAX_ZOOM = 1.8;
+
+// Pertahankan seluruh isi fungsi CanvasWorkspace
+// dari kode canvas milikmu, mulai dari:
+// function CanvasWorkspace() {
+// sampai penutup fungsi tersebut.
+
+function CanvasWorkspace() {
+  // MASUKKAN ISI CanvasWorkspace LAMA DI SINI
+  // Jangan hapus fungsi-fungsi canvas yang sudah kamu miliki.
+  return <main className="workspace-canvas" />;
+}
+
 export default function WorkspacePage() {
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+
   return (
-    <main className="min-h-screen bg-[#f5f7fa]">
-      <WorkspaceSidebar initialThreads={DEMO_THREADS} />
-      <section className="p-6 md:pl-[368px]">
-        {/* ini tempat buat Panning canvasnya */}
-      </section>
-    </main>
+    <div className={`workspace-shell ${sidebarOpen ? "sidebar-open" : "sidebar-closed"}`}>
+      <WorkspaceSidebar
+        initialThreads={DEMO_THREADS}
+        isOpen={sidebarOpen}
+        onToggleOpen={setSidebarOpen}
+      />
+      <div className="workspace-canvas-area">
+        <CanvasWorkspace />
+      </div>
+    </div>
   );
 }
