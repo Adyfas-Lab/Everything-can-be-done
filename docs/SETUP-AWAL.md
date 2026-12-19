@@ -72,7 +72,7 @@ Everything-can-be-done/
    │  │     └─ route.ts              # GET/POST /api/workspace (seed, template, decide, undo)
    │  ├─ favicon.ico
    │  ├─ globals.css                 # Tailwind v4, palet warm-stone, focus-visible, system font stack
-   │  ├─ layout.tsx                  # RootLayout HTML (lang="id", metadata LabaPasti Workbench)
+   │  ├─ layout.tsx                  # RootLayout HTML (lang="id", metadata Athena)
    │  └─ page.tsx                    # Merender AnalysisWorkbench
    ├─ components/
    │  ├─ canvas/
@@ -167,8 +167,8 @@ flowchart LR
 
 ### Bentuk Penyimpanan Saat Ini (100% In-Memory RAM)
 Saat ini belum ada database maupun penyimpanan file fisik di disk server. Seluruh data runtime disimpan di memori proses Node.js:
-1. **Workspace Store (`globalThis.__labaPastiWorkspaceStore` di [store.ts](../main/lib/analysis/store.ts)):** menyimpan `Map<workspaceId, WorkspaceData>` berisi `files` (`UploadedFileRecord` termasuk `rawRows` hasil parse), `salesRows`, `incomeRows`, `products` (termasuk HPP & harga jual), `feeRule`, `datasets`, `canvasWidgets`, `pendingActions`, `approvalDecisions`, `auditLogs`, dan `drafts`.
-2. **Checkpointer Percakapan (`globalThis.__labaPastiCheckpointer` di [graph.ts](../main/lib/agent/graph.ts)):** memakai `MemorySaver` LangGraph per `thread_id` di RAM.
+1. **Workspace Store (`globalThis.__athenaWorkspaceStore` di [store.ts](../main/lib/analysis/store.ts)):** menyimpan `Map<workspaceId, WorkspaceData>` berisi `files` (`UploadedFileRecord` termasuk `rawRows` hasil parse), `salesRows`, `incomeRows`, `products` (termasuk HPP & harga jual), `feeRule`, `datasets`, `canvasWidgets`, `pendingActions`, `approvalDecisions`, `auditLogs`, dan `drafts`.
+2. **Checkpointer Percakapan (`globalThis.__athenaCheckpointer` di [graph.ts](../main/lib/agent/graph.ts)):** memakai `MemorySaver` LangGraph per `thread_id` di RAM.
 3. **File permanen di disk:** hanya kode sumber serta 2 contoh CSV uji di `data/demo/`.
 4. **Konsekuensi:** data bertahan selama server berjalan (termasuk saat HMR di `next dev`), tetapi **hilang jika server di-restart** dan belum cocok untuk deployment serverless multi-instance sebelum diganti ke **PostgreSQL/Supabase + Drizzle ORM + `PostgresSaver` (`@langchain/langgraph-checkpoint-postgres`)**.
 
@@ -227,6 +227,6 @@ Lalu buka `http://localhost:3000`.
 
 ## 9. Catatan Diskusi Tim & Transparansi Penggunaan AI
 
-1. **Nama produk masih placeholder:** `LabaPasti` masih dipakai di UI dan `SYSTEM_PROMPT`; siap diganti jika tim memilih nama lain dari [PRD.md §10.3](./PRD.md).
+1. **Nama produk: Athena** (diputuskan 18 Des 2026, lihat [PRD.md §10.3](./PRD.md)); nama global aplikasi dipakai di UI, metadata, dan `SYSTEM_PROMPT`.
 2. **Bentuk arsitektur masih fleksibel:** seluruh kode saat ini berada dalam satu aplikasi Next.js (`main/`). Jika tim memilih memisah backend Fastify/Hono (`apps/api`) dan frontend (`apps/web`) sesuai [MEKANISME-SISTEM.md §8](./MEKANISME-SISTEM.md), modul `main/lib/analysis/` dan `main/lib/agent/` dapat dipindahkan ke service backend dengan penyesuaian minimal.
 3. **Transparansi pembuatan AI:** kode prototipe di `main/` dan `data/demo/` dibuat dengan bantuan AI sebagai fondasi awal sebelum aturan batas penggunaan AI dari narahubung kompetisi ditetapkan. Tim dapat mengaudit, menulis ulang bagian inti, atau mencantumkannya dalam deklarasi AI sesuai ketentuan lomba.

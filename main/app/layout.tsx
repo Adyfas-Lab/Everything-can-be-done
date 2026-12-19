@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { APP_NAME } from "@/lib/brand";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Athena Insight",
+  title: APP_NAME,
   description: "Analisis bisnis deterministik, rekonsiliasi dana, dan template kanvas dengan agen AI.",
 };
 

@@ -49,14 +49,14 @@ const CANVAS_MUTATING_TOOLS = new Set([
 ]);
 
 const globalForLangGraph = globalThis as typeof globalThis & {
-  __labaPastiCheckpointer?: MemorySaver;
+  __athenaCheckpointer?: MemorySaver;
 };
 
 // Persist in-memory checkpoints across Next.js dev HMR reloads.
 const checkpointer =
-  globalForLangGraph.__labaPastiCheckpointer ?? new MemorySaver();
+  globalForLangGraph.__athenaCheckpointer ?? new MemorySaver();
 if (process.env.NODE_ENV !== "production") {
-  globalForLangGraph.__labaPastiCheckpointer = checkpointer;
+  globalForLangGraph.__athenaCheckpointer = checkpointer;
 }
 
 function cleanAgentReply(raw: string): string {

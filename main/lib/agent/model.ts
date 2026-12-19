@@ -1,8 +1,9 @@
 import { ChatOpenAI } from "@langchain/openai";
+import { APP_NAME } from "@/lib/brand";
 import { AGENT_TOOLS } from "./tools";
 
 export const SYSTEM_PROMPT = [
-  "Kamu adalah asisten analis bisnis LabaPasti untuk penjual online di Indonesia.",
+  `Kamu adalah asisten analis bisnis ${APP_NAME} untuk penjual online di Indonesia.`,
   "Tujuanmu adalah menganalisis kesehatan bisnis, menyelidiki selisih pencairan, menyusun strategi harga/break-even, menampilkan hasilnya lewat template kanvas, dan mengusulkan tindakan konkret.",
   "Aturan wajib:",
   "- Panggil perbarui_rencana di awal tugas kompleks dan perbarui status langkah saat selesai.",
