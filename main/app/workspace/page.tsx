@@ -87,15 +87,11 @@ export default function WorkspacePage() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   return (
-    <div className={`workspace-shell ${sidebarOpen ? "sidebar-open" : "sidebar-closed"}`}>
-      <WorkspaceSidebar
-        initialThreads={DEMO_THREADS}
-        isOpen={sidebarOpen}
-        onToggleOpen={setSidebarOpen}
-      />
-      <div className="workspace-canvas-area">
-        <CanvasWorkspace />
-      </div>
-    </div>
+    <main className="min-h-screen bg-[#f5f7fa]">
+      <WorkspaceSidebar initialThreads={DEMO_THREADS} />
+      <section className="p-6 md:pl-[368px]">
+        {/* ini tempat buat Panning canvasnya */}
+      </section>
+    </main>
   );
 }
