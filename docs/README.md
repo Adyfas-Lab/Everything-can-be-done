@@ -13,7 +13,7 @@ Folder ini berisi dokumen hasil olahan diskusi ide (17 Des 2026) dan guidebook T
 | [MEKANISME-CONTEXT-TO-UI.md](./MEKANISME-CONTEXT-TO-UI.md) | Mekanisme task → context → agent planner → analysis tools → dataset → UI composition → frontend renderer → canvas, termasuk guard, SSE, approval, dan kondisi error | Semua anggota tim, bahan diskusi alur agent dan implementasi frontend |
 | [MVP-COMPONENT-INVENTORY.md](./MVP-COMPONENT-INVENTORY.md) | Daftar komponen sistem, komponen AI/widget, template analisis, registry, hierarki canvas, responsive layout, prioritas P0/P1, dan Definition of Done | Tim frontend, AI agent, dan backend |
 | [data_Athena/README.md](./data_Athena/README.md) | **Rencana & kontrak data layer 4B**: Postgres ternormalisasi 22 tabel di Supabase, Auth, Storage privat, `PostgresSaver`, kuota per akun, dashboard admin `/admin/users`, operasional Vercel/Supabase, pengujian & acceptance | Tim backend, data, dan operasional |
-| [SETUP-AWAL.md](./SETUP-AWAL.md) | **Catatan faktual setup saat ini di `main/`**: daftar paket & versi terpasang, 14 tool LangGraph, 4 template analisis + widget UI, streaming SSE, upload CSV/XLSX, penyimpanan in-memory RAM, gap terhadap target penuh, serta catatan transparansi AI | Semua anggota tim, referensi kondisi repo saat ini |
+| [SETUP-AWAL.md](./SETUP-AWAL.md) | **Catatan faktual setup saat ini di `main/`**: daftar paket & versi terpasang, 14 tool LangGraph, 4 template analisis + widget UI, streaming SSE, upload CSV/XLSX, serta data layer 4B (Postgres 22 tabel, RLS, Storage privat, `PostgresSaver`, kuota WIB, `/admin/users`) | Semua anggota tim, referensi kondisi repo saat ini |
 
 ## Ringkasan satu menit
 

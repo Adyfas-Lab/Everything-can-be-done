@@ -4,9 +4,9 @@
 
 | Field | Isi |
 |---|---|
-| Status | Prototipe fungsional awal yang berjalan end-to-end (penyimpanan masih in-memory RAM) |
+| Status | Data layer Athena 4B (Tahap 0–7) terimplementasi: 22 tabel Postgres di Supabase, RLS, Storage privat, `PostgresSaver`, kuota WIB, `/api/me/usage`, `/admin/users` |
 | Folder target | `main/` (beserta contoh file uji di `data/demo/`) |
-| Tanggal pembaruan | 18 Desember 2026 |
+| Tanggal pembaruan | 19 Desember 2026 |
 | Dokumen terkait | [PRD.md](./PRD.md), [ARCHITECTURE.md](./ARCHITECTURE.md), [MEKANISME-SISTEM.md](./MEKANISME-SISTEM.md) |
 | Catatan diskusi tim | Nama produk final, struktur arsitektur penuh, serta batas penggunaan AI masih dalam tahap diskusi tim; implementasi di `main/` mudah dipindahkan atau disesuaikan |
 
@@ -23,7 +23,14 @@ Folder `main/` kini berisi **prototipe kerja Next.js + LangGraph TypeScript** de
   - **4 Preset Template Analisis Bisnis:** `ringkasan_eksekutif`, `estimasi_laba`, `rekonsiliasi_income`, dan `strategi_harga`.
   - **Streaming SSE Real-Time:** `POST /api/agent/stream` memancarkan progres langkah (`run_started`, `tool_started`, `tool_finished`, `plan_updated`, `canvas_updated`, `message_delta`, `input_required`, `approval_required`, `run_completed`).
   - **Kontrol Gaya & Batasan Domain Agen:** agen dibatasi khusus topik bisnis, jawaban dibuat ringkas hemat token (`maxTokens: 320`), dan disanitasi oleh `cleanAgentReply` agar bebas simbol Markdown/emoji.
-- **Belum ada:** database persisten (PostgreSQL/Supabase), object storage file fisik, autentikasi multi-pengguna (Auth), serta suite tes otomatis Vitest (20 skenario evaluasi agen & unit test).
+- **Status Data Layer Athena 4B (Tahap 0–7 — selesai 19 Des 2026):**
+  - 22 tabel Postgres ternormalisasi (`main/lib/db/schema/`), migrasi Drizzle `0000`–`0002` sudah diterapkan ke Supabase `athena` (`bfwifgayxxhusgupjylf`) termasuk 3 trigger append-only dan RLS aktif di semua 22 tabel.
+  - Bucket Storage privat `business-files` + adapter `main/lib/db/services/fileStorage.ts` (bytes asli tidak disimpan di Postgres).
+  - Auth SSR (`supabase.auth.getUser()`), provisioning akun idempotent, kuota token/run per akun (WIB) dengan `pg_advisory_xact_lock`, `GET /api/me/usage`, dan event SSE `usage_updated`.
+  - Checkpointer `PostgresSaver` (`main/lib/agent/checkpointer.ts`, script `db:setup-checkpointer`), `threads`, `agent_runs`, `tool_traces`, `user_answers`.
+  - Dashboard admin `/admin/users` & `/admin/users/[userId]` dengan isolasi data bisnis ketat dan `limit_audit_log` immutable.
+  - Suite test Vitest (`main/lib/__tests__/`): `env`, `time`, `quota`, `files`, `admin`, `agent-contract`, `security-ops`.
+  - **Operasional lokal tersisa:** isi placeholder `[YOUR-DB-PASSWORD]`, `[YOUR-SERVICE-ROLE-KEY]`, dan `SEED_*` di `main/.env.local`, lalu jalankan `npm run db:setup-checkpointer`, `npm run db:seed-accounts`, dan `npm run db:seed-demo`.
 
 ---
 

@@ -10,26 +10,39 @@ import {
 import {
   Command,
   END,
-  MemorySaver,
   START,
   StateGraph,
   isGraphInterrupt,
 } from "@langchain/langgraph";
 import {
-  getOrCreateWorkspace,
-  getWorkspaceGuardContext,
   resolveCanvas,
   type AnalysisTemplateId,
   type AuditLogEntry,
   type PendingAction,
   type ResolvedCanvasWidget,
 } from "@/lib/analysis";
+import { getDb } from "@/lib/db/client";
+import { addRunUsageTokens } from "@/lib/db/repositories/runs";
+import { finishTrace, insertRunningTrace } from "@/lib/db/repositories/traces";
+import { loadWorkspaceData } from "@/lib/db/repositories/workspaces";
+import { getGuardContext } from "@/lib/db/services/workspace";
+import { AppApiError, isDbConnectionError } from "@/lib/api-error";
+import {
+  buildQuotaSnapshot,
+  QuotaError,
+  type QuotaManager,
+  type UsageTokens,
+} from "@/lib/quota";
+import { getCheckpointer } from "./checkpointer";
 import { createAgentModel, hasLlmCredentials, SYSTEM_PROMPT } from "./model";
 import { AgentState, type AgentStateType, type PlanTask } from "./state";
-import { TOOLS_BY_NAME, periksaTool, runWithWorkspaceId } from "./tools";
+import { TOOLS_BY_NAME, periksaTool, runWithRunContext } from "./tools";
 import {
+  addRunUsage,
   emitAgentEvent,
   getCurrentRunTraces,
+  getRunQuotaContext,
+  getRunUsageTotal,
   recordToolFinish,
   recordToolStart,
   runWithTraceContext,
@@ -47,17 +60,6 @@ const CANVAS_MUTATING_TOOLS = new Set([
   "usulkan_tindakan",
   "terapkan_perubahan",
 ]);
-
-const globalForLangGraph = globalThis as typeof globalThis & {
-  __athenaCheckpointer?: MemorySaver;
-};
-
-// Persist in-memory checkpoints across Next.js dev HMR reloads.
-const checkpointer =
-  globalForLangGraph.__athenaCheckpointer ?? new MemorySaver();
-if (process.env.NODE_ENV !== "production") {
-  globalForLangGraph.__athenaCheckpointer = checkpointer;
-}
 
 function cleanAgentReply(raw: string): string {
   const lines = raw
@@ -133,9 +135,9 @@ function readMessageText(content: BaseMessage["content"]): string {
   return "";
 }
 
-function buildWorkspaceContextPrompt(workspaceId: string): string {
-  const ws = getOrCreateWorkspace(workspaceId);
-  const guard = getWorkspaceGuardContext(workspaceId);
+async function buildWorkspaceContextPrompt(workspaceId: string): Promise<string> {
+  const ws = await loadWorkspaceData(getDb(), workspaceId);
+  const guard = await getGuardContext(workspaceId);
   const fileInfo =
     ws.files.length > 0
       ? ws.files
@@ -154,6 +156,162 @@ function buildWorkspaceContextPrompt(workspaceId: string): string {
     `- Usulan menunggu persetujuan: ${ws.pendingActions.filter((a) => a.status === "diusulkan").length}`,
     `- Batasan: hanya jawab topik bisnis/keuangan usaha; tolak singkat topik di luar bisnis tanpa memanggil tool.`,
   ].join("\n");
+}
+
+function estimatePromptChars(messages: BaseMessage[]): number {
+  let chars = 0;
+  for (const msg of messages) {
+    if (typeof msg.content === "string") {
+      chars += msg.content.length;
+    } else if (Array.isArray(msg.content)) {
+      chars += JSON.stringify(msg.content).length;
+    }
+    if (isAIMessage(msg) && msg.tool_calls?.length) {
+      chars += JSON.stringify(msg.tool_calls).length;
+    }
+  }
+  return chars;
+}
+
+function isRetryableLlmError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const withStatus = err as Error & { status?: number; code?: string };
+  if (typeof withStatus.status === "number") {
+    return withStatus.status >= 500 || withStatus.status === 429;
+  }
+  const msg = err.message.toLowerCase();
+  return (
+    msg.includes("timeout") ||
+    msg.includes("timed out") ||
+    msg.includes("econnreset") ||
+    msg.includes("fetch failed") ||
+    msg.includes("network")
+  );
+}
+
+async function invokeWithQuota(
+  promptMessages: BaseMessage[],
+  quotaCtx: { runId: string; userId: string; quotaManager: QuotaManager },
+) {
+  const inputChars = estimatePromptChars(promptMessages);
+  const maxAttempts = 2;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    let reservation: Awaited<ReturnType<QuotaManager["reserveLlmCall"]>>;
+    try {
+      reservation = await quotaCtx.quotaManager.reserveLlmCall({
+        userId: quotaCtx.userId,
+        inputChars,
+      });
+    } catch (err) {
+      if (err instanceof QuotaError || err instanceof AppApiError) {
+        throw err;
+      }
+      if (isDbConnectionError(err)) {
+        throw new AppApiError(
+          "DB_UNAVAILABLE",
+          "Layanan kuota sedang tidak tersedia. Panggilan model dibatalkan.",
+          503,
+        );
+      }
+      throw new AppApiError(
+        "DB_UNAVAILABLE",
+        "Gagal memesan kuota token sebelum memanggil model.",
+        503,
+      );
+    }
+
+    let response: AIMessage;
+    try {
+      const model = createAgentModel({
+        maxOutputTokens: reservation.reserveOutput,
+      });
+      response = (await model.invoke(promptMessages)) as AIMessage;
+    } catch (err) {
+      try {
+        await quotaCtx.quotaManager.releaseReservation({
+          userId: quotaCtx.userId,
+          day: reservation.day,
+          inputEstimate: reservation.inputEstimate,
+          reserveOutput: reservation.reserveOutput,
+        });
+      } catch {
+        // Keep fail-closed reservation if release fails during cleanup.
+      }
+      if (attempt < maxAttempts && isRetryableLlmError(err)) {
+        continue;
+      }
+      throw err;
+    }
+
+    const usageMeta = response.usage_metadata;
+    const replyText = readMessageText(response.content);
+    const hasMeta =
+      usageMeta &&
+      typeof usageMeta.input_tokens === "number" &&
+      typeof usageMeta.output_tokens === "number";
+
+    const actualInput = hasMeta
+      ? usageMeta.input_tokens
+      : reservation.inputEstimate;
+    const actualOutput = hasMeta
+      ? usageMeta.output_tokens
+      : Math.ceil(replyText.length / 3);
+
+    const callTokens: UsageTokens = {
+      input_tokens: actualInput,
+      output_tokens: actualOutput,
+      total_tokens: actualInput + actualOutput,
+    };
+
+    const runTotal = addRunUsage(actualInput, actualOutput);
+    let quotaSnapshot = null;
+
+    try {
+      const reconciled = await quotaCtx.quotaManager.reconcileLlmUsage({
+        userId: quotaCtx.userId,
+        day: reservation.day,
+        inputEstimate: reservation.inputEstimate,
+        reserveOutput: reservation.reserveOutput,
+        actualInput,
+        actualOutput,
+      });
+      quotaSnapshot = buildQuotaSnapshot({
+        limits: reservation.limits,
+        dailyTokensUsed: reconciled.dailyTokensUsed,
+        monthlyTokensUsed: reconciled.monthlyTokensUsed,
+      });
+    } catch {
+      // Emit usage with quota: null rather than failing a completed model call.
+      quotaSnapshot = null;
+    }
+
+    try {
+      await addRunUsageTokens(getDb(), quotaCtx.runId, {
+        tokensIn: actualInput,
+        tokensOut: actualOutput,
+      });
+    } catch (err) {
+      console.warn("[RUN_USAGE_PERSIST_FAILED]", {
+        runId: quotaCtx.runId,
+        reason: err instanceof Error ? err.message : "unknown",
+      });
+    }
+
+    emitAgentEvent({
+      event: "usage_updated",
+      data: {
+        run_id: quotaCtx.runId,
+        call: callTokens,
+        run_total: runTotal,
+        quota: quotaSnapshot,
+      },
+    });
+
+    return response;
+  }
+
+  throw new Error("Gagal memanggil model setelah percobaan ulang.");
 }
 
 async function agentNode(
@@ -178,12 +336,24 @@ async function agentNode(
     };
   }
 
-  const model = createAgentModel();
-  const response = await model.invoke([
+  const promptMessages: BaseMessage[] = [
     new SystemMessage(SYSTEM_PROMPT),
-    new SystemMessage(buildWorkspaceContextPrompt(wsId)),
+    new SystemMessage(await buildWorkspaceContextPrompt(wsId)),
     ...state.messages,
-  ]);
+  ];
+
+  const quotaCtx = getRunQuotaContext();
+  if (quotaCtx?.userId && quotaCtx.quotaManager) {
+    const response = await invokeWithQuota(promptMessages, {
+      runId: quotaCtx.runId,
+      userId: quotaCtx.userId,
+      quotaManager: quotaCtx.quotaManager,
+    });
+    return { messages: [response] };
+  }
+
+  const model = createAgentModel();
+  const response = await model.invoke(promptMessages);
   return { messages: [response] };
 }
 
@@ -202,6 +372,56 @@ async function toolsNode(
   const wsId = state.workspaceId || "default";
   const toolMessages: ToolMessage[] = [];
   let nextPlan: PlanTask[] | undefined;
+  const runQuotaCtx = getRunQuotaContext();
+  const activeRunId = runQuotaCtx?.runId ?? null;
+
+  const persistTraceStart = async (
+    traceId: string,
+    toolName: string,
+    argsSummary: string,
+  ) => {
+    if (!activeRunId) return;
+    try {
+      await insertRunningTrace(getDb(), {
+        workspaceId: wsId,
+        threadId: state.threadId,
+        runId: activeRunId,
+        traceId,
+        toolName,
+        argsSummary,
+      });
+    } catch (err) {
+      console.warn("[TRACE_START_PERSIST_FAILED]", {
+        runId: activeRunId,
+        traceId,
+        reason: err instanceof Error ? err.message : "unknown",
+      });
+    }
+  };
+
+  const persistTraceFinish = async (
+    traceId: string,
+    status: "ok" | "rejected" | "error",
+    durationMs: number,
+    summary: string,
+    errorMessage?: string,
+  ) => {
+    if (!activeRunId) return;
+    try {
+      await finishTrace(getDb(), traceId, {
+        status,
+        durationMs,
+        resultSummary: summary,
+        errorMessage,
+      });
+    } catch (err) {
+      console.warn("[TRACE_FINISH_PERSIST_FAILED]", {
+        runId: activeRunId,
+        traceId,
+        reason: err instanceof Error ? err.message : "unknown",
+      });
+    }
+  };
 
   for (const toolCall of lastMessage.tool_calls) {
     const toolCallId = toolCall.id ?? crypto.randomUUID();
@@ -217,6 +437,7 @@ async function toolsNode(
       status: "running",
       startedAt,
     });
+    await persistTraceStart(traceId, toolCall.name, argsRingkas);
     emitAgentEvent({
       event: "tool_started",
       data: {
@@ -227,12 +448,13 @@ async function toolsNode(
       },
     });
 
-    const guardCtx = getWorkspaceGuardContext(wsId);
+    const guardCtx = await getGuardContext(wsId);
     const guardError = periksaTool(toolCall.name, toolCall.args, guardCtx);
 
     if (guardError) {
       const durasiMs = Math.round(performance.now() - startMs);
       recordToolFinish(traceId, "rejected", durasiMs, guardError);
+      await persistTraceFinish(traceId, "rejected", durasiMs, guardError);
       emitAgentEvent({
         event: "tool_finished",
         data: {
@@ -258,6 +480,7 @@ async function toolsNode(
       const msg = `Tool "${toolCall.name}" tidak ditemukan di registry.`;
       const durasiMs = Math.round(performance.now() - startMs);
       recordToolFinish(traceId, "error", durasiMs, msg);
+      await persistTraceFinish(traceId, "error", durasiMs, msg, msg);
       emitAgentEvent({
         event: "tool_finished",
         data: {
@@ -282,12 +505,23 @@ async function toolsNode(
     }
 
     try {
-      const output = await runWithWorkspaceId(wsId, () =>
-        (
-          registeredTool as unknown as {
-            invoke: (input: unknown) => Promise<unknown>;
-          }
-        ).invoke(toolCall.args),
+      const quotaCtx = getRunQuotaContext();
+      const actorId = quotaCtx?.userId ?? "";
+      const output = await runWithRunContext(
+        {
+          userId: actorId,
+          actorId,
+          workspaceId: wsId,
+          threadId: state.threadId,
+          runId: quotaCtx?.runId ?? crypto.randomUUID(),
+          mode: quotaCtx?.mode ?? "message",
+        },
+        () =>
+          (
+            registeredTool as unknown as {
+              invoke: (input: unknown) => Promise<unknown>;
+            }
+          ).invoke(toolCall.args),
       );
 
       const serialized =
@@ -305,6 +539,13 @@ async function toolsNode(
 
       const finalStatus = toolFailed ? "error" : "ok";
       recordToolFinish(traceId, finalStatus, durasiMs, ringkasan);
+      await persistTraceFinish(
+        traceId,
+        finalStatus,
+        durasiMs,
+        ringkasan,
+        toolFailed ? ringkasan : undefined,
+      );
       emitAgentEvent({
         event: "tool_finished",
         data: {
@@ -328,7 +569,7 @@ async function toolsNode(
       }
 
       if (!toolFailed && CANVAS_MUTATING_TOOLS.has(toolCall.name)) {
-        const ws = getOrCreateWorkspace(wsId);
+        const ws = await loadWorkspaceData(getDb(), wsId);
         const resolved = resolveCanvas(ws);
         emitAgentEvent({
           event: "canvas_updated",
@@ -354,6 +595,7 @@ async function toolsNode(
       if (isGraphInterrupt(err)) {
         const pauseNote = "Menunggu input atau persetujuan pengguna";
         recordToolFinish(traceId, "ok", durasiMs, pauseNote);
+        await persistTraceFinish(traceId, "ok", durasiMs, pauseNote);
         emitAgentEvent({
           event: "tool_finished",
           data: {
@@ -370,6 +612,7 @@ async function toolsNode(
       const errorMessage =
         err instanceof Error ? err.message : "Eksekusi tool gagal.";
       recordToolFinish(traceId, "error", durasiMs, errorMessage);
+      await persistTraceFinish(traceId, "error", durasiMs, errorMessage, errorMessage);
       emitAgentEvent({
         event: "tool_finished",
         data: {
@@ -404,7 +647,7 @@ function shouldContinue(state: AgentStateType): "tools" | typeof END {
   return END;
 }
 
-export const agentGraph = new StateGraph(AgentState)
+const workflow = new StateGraph(AgentState)
   .addNode("agent", agentNode)
   .addNode("tools", toolsNode)
   .addEdge(START, "agent")
@@ -412,8 +655,58 @@ export const agentGraph = new StateGraph(AgentState)
     tools: "tools",
     [END]: END,
   })
-  .addEdge("tools", "agent")
-  .compile({ checkpointer });
+  .addEdge("tools", "agent");
+
+type CompiledAgentGraph = ReturnType<typeof createCompiledGraph>;
+
+function createCompiledGraph() {
+  return workflow.compile({ checkpointer: getCheckpointer() });
+}
+
+const globalForCompiledGraph = globalThis as typeof globalThis & {
+  __athenaAgentGraph?: CompiledAgentGraph;
+};
+
+// Compile lazily so next build succeeds without opening a Postgres pool.
+export function getAgentGraph(): CompiledAgentGraph {
+  if (!globalForCompiledGraph.__athenaAgentGraph) {
+    globalForCompiledGraph.__athenaAgentGraph = createCompiledGraph();
+  }
+  return globalForCompiledGraph.__athenaAgentGraph;
+}
+
+export async function getThreadPendingInterrupts(
+  threadId: string,
+): Promise<unknown[]> {
+  try {
+    const snapshot = await getAgentGraph().getState({
+      configurable: { thread_id: threadId },
+    });
+    const interrupts: unknown[] = [];
+    if (Array.isArray(snapshot.tasks)) {
+      for (const task of snapshot.tasks) {
+        if (Array.isArray(task.interrupts)) {
+          for (const item of task.interrupts) {
+            interrupts.push(item.value ?? item);
+          }
+        }
+      }
+    }
+    return interrupts;
+  } catch (err) {
+    if (err instanceof AppApiError) {
+      throw err;
+    }
+    if (isDbConnectionError(err)) {
+      throw new AppApiError(
+        "DB_UNAVAILABLE",
+        "Checkpointer database sedang tidak tersedia.",
+        503,
+      );
+    }
+    throw err;
+  }
+}
 
 export type AgentRunResult = {
   threadId: string;
@@ -422,6 +715,7 @@ export type AgentRunResult = {
   reply: string;
   plan: PlanTask[];
   traces: ToolTraceEntry[];
+  usage: UsageTokens;
   interrupted: boolean;
   interrupts: unknown[];
   activeTemplateId: AnalysisTemplateId;
@@ -435,27 +729,14 @@ async function buildRunResult(
   workspaceId: string,
   state: AgentStateType,
 ): Promise<AgentRunResult> {
-  const resolvedWsId = state.workspaceId || workspaceId || "default";
-  const snapshot = await agentGraph.getState({
-    configurable: { thread_id: threadId },
-  });
-
-  const interrupts: unknown[] = [];
-  if (Array.isArray(snapshot.tasks)) {
-    for (const task of snapshot.tasks) {
-      if (Array.isArray(task.interrupts)) {
-        for (const item of task.interrupts) {
-          interrupts.push(item.value ?? item);
-        }
-      }
-    }
-  }
+  const resolvedWsId = state.workspaceId || workspaceId;
+  const interrupts = await getThreadPendingInterrupts(threadId);
 
   const lastAiMessage = [...state.messages]
     .reverse()
     .find((msg) => isAIMessage(msg));
 
-  const ws = getOrCreateWorkspace(resolvedWsId);
+  const ws = await loadWorkspaceData(getDb(), resolvedWsId);
 
   return {
     threadId,
@@ -466,6 +747,7 @@ async function buildRunResult(
       : "",
     plan: state.plan ?? [],
     traces: getCurrentRunTraces(),
+    usage: getRunUsageTotal(),
     interrupted: interrupts.length > 0,
     interrupts,
     activeTemplateId: ws.activeTemplateId,
@@ -479,43 +761,68 @@ export async function invokeAgent(params: {
   threadId: string;
   workspaceId: string;
   message: string;
+  runId?: string;
+  userId?: string;
+  quotaManager?: QuotaManager;
   onEvent?: (ev: AgentSseEvent) => void;
 }): Promise<AgentRunResult> {
-  return runWithTraceContext(params.onEvent, async () => {
-    const finalState = await agentGraph.invoke(
-      {
-        threadId: params.threadId,
-        workspaceId: params.workspaceId,
-        messages: [new HumanMessage(params.message)],
-      },
-      {
-        configurable: { thread_id: params.threadId },
-        recursionLimit: 25,
-      },
-    );
+  return runWithTraceContext(
+    {
+      emit: params.onEvent,
+      runId: params.runId,
+      userId: params.userId,
+      mode: "message",
+      quotaManager: params.quotaManager,
+    },
+    async () => {
+      const finalState = await getAgentGraph().invoke(
+        {
+          threadId: params.threadId,
+          workspaceId: params.workspaceId,
+          messages: [new HumanMessage(params.message)],
+        },
+        {
+          configurable: { thread_id: params.threadId },
+          recursionLimit: 25,
+        },
+      );
 
-    return buildRunResult(params.threadId, params.workspaceId, finalState);
-  });
+      return buildRunResult(params.threadId, params.workspaceId, finalState);
+    },
+  );
 }
 
 export async function resumeAgent(params: {
   threadId: string;
+  workspaceId?: string;
   resume: unknown;
+  runId?: string;
+  userId?: string;
+  quotaManager?: QuotaManager;
   onEvent?: (ev: AgentSseEvent) => void;
 }): Promise<AgentRunResult> {
-  return runWithTraceContext(params.onEvent, async () => {
-    const finalState = await agentGraph.invoke(
-      new Command({ resume: params.resume }),
-      {
-        configurable: { thread_id: params.threadId },
-        recursionLimit: 25,
-      },
-    );
+  return runWithTraceContext(
+    {
+      emit: params.onEvent,
+      runId: params.runId,
+      userId: params.userId,
+      mode: "resume",
+      quotaManager: params.quotaManager,
+    },
+    async () => {
+      const finalState = await getAgentGraph().invoke(
+        new Command({ resume: params.resume }),
+        {
+          configurable: { thread_id: params.threadId },
+          recursionLimit: 25,
+        },
+      );
 
-    return buildRunResult(
-      params.threadId,
-      finalState.workspaceId || "default",
-      finalState,
-    );
-  });
+      return buildRunResult(
+        params.threadId,
+        params.workspaceId || finalState.workspaceId,
+        finalState,
+      );
+    },
+  );
 }

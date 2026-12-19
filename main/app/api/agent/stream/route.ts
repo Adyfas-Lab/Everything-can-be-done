@@ -1,22 +1,46 @@
 import { z } from "zod";
 import {
+  ResumePayloadSchema,
+  getAgentModelName,
+  getThreadPendingInterrupts,
   hasLlmCredentials,
   invokeAgent,
+  normalizeResumePayload,
   resumeAgent,
   type AgentSseEvent,
 } from "@/lib/agent";
+import {
+  AppApiError,
+  apiErrorToResponse,
+  isDbConnectionError,
+  jsonError,
+} from "@/lib/api-error";
+import { checkSameOrigin, requireUser } from "@/lib/auth/server";
+import { getDb } from "@/lib/db/client";
+import { findActionById } from "@/lib/db/repositories/actions";
+import { finishAgentRun, startAgentRun } from "@/lib/db/repositories/runs";
+import {
+  createThread,
+  getOwnedThread,
+  touchThread,
+} from "@/lib/db/repositories/threads";
+import { resolveAccountContext } from "@/lib/db/services/account";
+import {
+  QuotaError,
+  createDbQuotaManager,
+  preFlightCheckAndIncrementRun,
+} from "@/lib/quota";
 
 const InvokeSchema = z.object({
-  threadId: z.string().min(1).optional(),
+  threadId: z.string().uuid().optional(),
   workspaceId: z.string().min(1).optional(),
   message: z.string().trim().min(1),
 });
 
 const ResumeSchema = z.object({
-  threadId: z.string().min(1),
-  resume: z.unknown().refine((val) => val !== undefined, {
-    message: "resume wajib diisi",
-  }),
+  threadId: z.string().uuid(),
+  workspaceId: z.string().min(1).optional(),
+  resume: ResumePayloadSchema,
 });
 
 const RequestSchema = z.union([InvokeSchema, ResumeSchema]);
@@ -27,37 +51,132 @@ function encodeSseFrame(ev: AgentSseEvent): Uint8Array {
 }
 
 export async function POST(request: Request) {
+  try {
+    checkSameOrigin(request);
+  } catch (err) {
+    return apiErrorToResponse(err);
+  }
+
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return Response.json(
-      { error: "Body JSON tidak valid." },
-      { status: 400 },
-    );
+    return jsonError("INVALID_JSON", "Body JSON tidak valid.", 400);
   }
 
   const parsed = RequestSchema.safeParse(body);
   if (!parsed.success) {
-    return Response.json(
-      { error: "Payload tidak valid.", details: parsed.error.flatten() },
-      { status: 400 },
+    return jsonError(
+      "VALIDATION_ERROR",
+      "Payload tidak valid.",
+      400,
+      parsed.error.flatten(),
     );
   }
 
   const payload = parsed.data;
-  const runId = `run_${crypto.randomUUID().slice(0, 8)}`;
-  const threadId =
-    "message" in payload
-      ? (payload.threadId ?? crypto.randomUUID())
-      : payload.threadId;
-  const mode = hasLlmCredentials() ? "llm" : "mock";
+  const isLlmMode = hasLlmCredentials();
+  const modelName = isLlmMode ? getAgentModelName() : null;
+  const quotaManager = createDbQuotaManager();
+  const db = getDb();
+  const runMode = "message" in payload ? "message" : "resume";
+
+  let userId: string;
+  let workspaceId: string;
+  let threadId: string;
+  let runId: string;
+  let normalizedResume: unknown;
+
+  try {
+    const user = await requireUser();
+    const context = await resolveAccountContext(user, payload.workspaceId);
+    userId = user.id;
+    workspaceId = context.workspaceId;
+
+    if (runMode === "message") {
+      if (payload.threadId) {
+        const owned = await getOwnedThread(db, workspaceId, payload.threadId);
+        if (!owned) {
+          throw new AppApiError(
+            "THREAD_NOT_FOUND",
+            "Percakapan tidak ditemukan.",
+            404,
+          );
+        }
+        threadId = owned.id;
+      } else {
+        const created = await createThread(db, { workspaceId });
+        threadId = created.id;
+      }
+    } else if ("resume" in payload) {
+      const owned = await getOwnedThread(db, workspaceId, payload.threadId);
+      if (!owned) {
+        throw new AppApiError(
+          "THREAD_NOT_FOUND",
+          "Percakapan tidak ditemukan.",
+          404,
+        );
+      }
+      threadId = owned.id;
+
+      if (payload.resume.kind === "approval") {
+        const action = await findActionById(
+          db,
+          workspaceId,
+          payload.resume.action_id,
+        );
+        if (!action) {
+          throw new AppApiError(
+            "ACTION_NOT_FOUND",
+            "Usulan tindakan tidak ditemukan.",
+            404,
+          );
+        }
+      }
+
+      const pendingInterrupts = await getThreadPendingInterrupts(threadId);
+      normalizedResume = normalizeResumePayload(
+        payload.resume,
+        pendingInterrupts,
+      );
+    } else {
+      throw new AppApiError("VALIDATION_ERROR", "Payload tidak valid.", 400);
+    }
+
+    await preFlightCheckAndIncrementRun({
+      userId,
+      isLlmMode,
+      manager: quotaManager,
+    });
+
+    const runRow = await startAgentRun(db, {
+      workspaceId,
+      threadId,
+      userId,
+      mode: runMode,
+      model: modelName,
+    });
+    runId = runRow.id;
+  } catch (err) {
+    return apiErrorToResponse(err);
+  }
+
+  const mode = isLlmMode ? "llm" : "mock";
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       let closed = false;
+      let runTotal = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
+      let finalStatus: "completed" | "interrupted" | "failed" | "quota_exceeded" =
+        "failed";
+      let finalErrorCode: string | undefined;
+      let finalErrorMessage: string | undefined;
+
       const send = (ev: AgentSseEvent) => {
         if (closed) return;
+        if (ev.event === "usage_updated") {
+          runTotal = ev.data.run_total;
+        }
         try {
           controller.enqueue(encodeSseFrame(ev));
         } catch {
@@ -77,23 +196,38 @@ export async function POST(request: Request) {
 
       send({
         event: "run_started",
-        data: { run_id: runId, thread_id: threadId, mode },
+        data: {
+          run_id: runId,
+          thread_id: threadId,
+          mode,
+          ...(modelName ? { model: modelName } : {}),
+        },
       });
 
       try {
         const result =
           "message" in payload
             ? await invokeAgent({
+                runId,
+                userId,
+                quotaManager,
                 threadId,
-                workspaceId: payload.workspaceId ?? "default",
+                workspaceId,
                 message: payload.message,
                 onEvent: send,
               })
             : await resumeAgent({
+                runId,
+                userId,
+                quotaManager,
                 threadId,
-                resume: payload.resume,
+                workspaceId,
+                resume: normalizedResume,
                 onEvent: send,
               });
+
+        runTotal = result.usage;
+        finalStatus = result.interrupted ? "interrupted" : "completed";
 
         if (result.reply) {
           send({
@@ -125,16 +259,60 @@ export async function POST(request: Request) {
             thread_id: result.threadId,
             active_template_id: result.activeTemplateId,
             traces: result.traces,
+            usage: result.usage,
           },
         });
       } catch (err) {
-        const pesan =
-          err instanceof Error ? err.message : "Terjadi kesalahan pada agen.";
+        const isQuota = err instanceof QuotaError;
+        const isDb =
+          (err instanceof AppApiError && err.code === "DB_UNAVAILABLE") ||
+          isDbConnectionError(err);
+
+        const errorCode = isQuota
+          ? "QUOTA_EXCEEDED"
+          : isDb
+            ? "DB_UNAVAILABLE"
+            : "AGENT_RUN_ERROR";
+
+        const pesan = isQuota
+          ? "Kuota token habis. Sisa kuota akan direset sesuai batas harian/bulanan."
+          : isDb
+            ? "Layanan database sedang tidak tersedia. Proses dihentikan."
+            : err instanceof Error
+              ? err.message
+              : "Terjadi kesalahan pada agen.";
+
+        finalStatus = isQuota ? "quota_exceeded" : "failed";
+        finalErrorCode = errorCode;
+        finalErrorMessage = pesan;
+
         send({
           event: "error",
-          data: { kode: "AGENT_RUN_ERROR", pesan },
+          data: { kode: errorCode, pesan },
+        });
+
+        send({
+          event: "run_completed",
+          data: {
+            run_id: runId,
+            status: "failed",
+            mode,
+            thread_id: threadId,
+            active_template_id: "ringkasan_eksekutif",
+            traces: [],
+            usage: runTotal,
+            error_code: errorCode,
+          },
         });
       } finally {
+        await finishAgentRun(db, runId, {
+          status: finalStatus,
+          tokensIn: runTotal.input_tokens,
+          tokensOut: runTotal.output_tokens,
+          errorCode: finalErrorCode,
+          errorMessage: finalErrorMessage,
+        }).catch(() => {});
+        await touchThread(db, threadId).catch(() => {});
         closeStream();
       }
     },

@@ -29,7 +29,11 @@ export function hasLlmCredentials(): boolean {
   return Boolean(process.env.DEEPSEEK_API_KEY?.trim());
 }
 
-export function createAgentModel() {
+export function getAgentModelName(): string {
+  return process.env.DEEPSEEK_MODEL?.trim() || "deepseek-chat";
+}
+
+export function createAgentModel(options?: { maxOutputTokens?: number }) {
   const apiKey = process.env.DEEPSEEK_API_KEY?.trim();
   if (!apiKey) {
     throw new Error("DEEPSEEK_API_KEY belum diset.");
@@ -37,9 +41,10 @@ export function createAgentModel() {
 
   return new ChatOpenAI({
     apiKey,
-    model: process.env.DEEPSEEK_MODEL?.trim() || "deepseek-chat",
+    model: getAgentModelName(),
     temperature: 0.1,
-    maxTokens: 320,
+    maxTokens: options?.maxOutputTokens ?? 320,
+    timeout: 60_000,
     configuration: {
       baseURL:
         process.env.DEEPSEEK_BASE_URL?.trim() || "https://api.deepseek.com",
