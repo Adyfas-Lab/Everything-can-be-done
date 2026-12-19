@@ -11,10 +11,6 @@ import { SidebarComposer } from "./SidebarComposer";
 import { SidebarHeader } from "./SidebarHeader";
 import { SidebarMessageList } from "./SidebarMessageList";
 
-/**
- * Floating glassmorphism chat sidebar for the Workspace UI prototype.
- * Pure UI: local thread/prompt state only, no API or agent wiring.
- */
 export function WorkspaceSidebar({
   initialThreads,
   initialOpen = true,

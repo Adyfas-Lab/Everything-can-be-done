@@ -31,7 +31,7 @@ export function CanvasChrome({
 }: CanvasChromeProps) {
   return (
     <>
-      <div className="canvas-hint">Drag empty space to pan · Select and drag a card to move · Ctrl + scroll to zoom</div>
+      {/* <div className="canvas-hint">Drag empty space to pan · Select and drag a card to move · Ctrl + scroll to zoom</div> */}
 
       <div className="canvas-toolbar" role="toolbar" aria-label="Canvas tools">
         <button type="button" className={tool === "select" ? "active" : ""} onClick={() => onSelectTool("select")} title="Select tool">↖ <span>Select</span></button>
