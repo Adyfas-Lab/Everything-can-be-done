@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import "./workspace.css";
+import "@/styles/workspace/workspace.css";
 import { CanvasWorkspace } from "@/components/Canvas/CanvasWorkspace";
 import { WorkspaceSidebar } from "@/components/Sidebar/WorkspaceSidebar";
 import { DEMO_THREADS } from "@/components/Sidebar/sidebar-data";
