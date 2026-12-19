@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "LabaPasti Workbench",
+  title: "Athena Insight",
   description: "Analisis bisnis deterministik, rekonsiliasi dana, dan template kanvas dengan agen AI.",
 };
 
