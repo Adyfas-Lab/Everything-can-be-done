@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { ChevronDownIcon } from "@/components/Sidebar/sidebar-icons";
+import { ChevronDown } from "lucide-react";
 import { CANVAS_GRID_CLASS } from "@/lib/ai-ui/layout";
 
 type CanvasFrameProps = {
@@ -62,7 +62,7 @@ export function CanvasFrame({
             className="inline-flex items-center gap-1 rounded-lg border border-[#e2e7ef] bg-white px-2 py-1 text-[10px] font-semibold text-[#5b6676] transition hover:bg-[#f5f7fa]"
           >
             <span>{collapsed ? "Tampilkan" : "Lipat"}</span>
-            <ChevronDownIcon
+            <ChevronDown
               className={`h-3 w-3 transition-transform ${
                 collapsed ? "-rotate-90" : "rotate-0"
               }`}

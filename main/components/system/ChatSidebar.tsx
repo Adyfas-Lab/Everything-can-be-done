@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { PlusIcon, SparkleIcon } from "@/components/Sidebar/sidebar-icons";
+import { Plus, Sparkles } from "lucide-react";
 import { APP_NAME } from "@/lib/brand";
 import { ApprovalCard } from "./ApprovalCard";
 import { ChatComposer } from "./ChatComposer";
@@ -41,7 +41,7 @@ export function ChatSidebar() {
     <div className="flex h-full min-h-0 flex-col bg-white/85 backdrop-blur-md">
       <div className="flex flex-none items-center justify-between gap-2 border-b border-[#e5e8ed]/80 px-4 py-3">
         <div className="flex items-center gap-2">
-          <SparkleIcon className="h-3.5 w-3.5 text-[#4285f4]" />
+          <Sparkles className="h-3.5 w-3.5 text-[#4285f4]" />
           <span className="text-[12px] font-bold tracking-[-0.01em] text-[#17191c]">
             Asisten {APP_NAME}
           </span>
@@ -51,7 +51,7 @@ export function ChatSidebar() {
           onClick={createThread}
           className="inline-flex items-center gap-1 rounded-[9px] border border-[#e5e8ed] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#4d5865] transition hover:bg-[#f5f7fa]"
         >
-          <PlusIcon className="h-3 w-3" />
+          <Plus className="h-3 w-3" />
           <span>Sesi baru</span>
         </button>
       </div>

@@ -1,6 +1,5 @@
 "use client";
 
-import { ActivityIcon } from "./system-icons";
 import { TEMPLATE_CATALOG } from "@/lib/ai-ui/resolver";
 import { CanvasTabs } from "./CanvasTabs";
 import { useWorkspace } from "./WorkspaceContext";
@@ -48,7 +47,7 @@ export function WorkspaceHeader() {
           onClick={() => setAuditOpen(!auditOpen)}
           className={`athena-iconbtn ${auditOpen ? "active" : ""}`}
         >
-          <ActivityIcon className="h-3.5 w-3.5" />
+
           <span>Audit ({auditCount})</span>
         </button>
 

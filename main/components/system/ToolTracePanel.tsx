@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ToolTraceEntry } from "@/lib/agent/trace";
-import { ChevronDownIcon } from "@/components/Sidebar/sidebar-icons";
+import { ChevronDown } from "lucide-react";
 
 function traceBadge(status: ToolTraceEntry["status"]): string {
   switch (status) {
@@ -32,7 +32,7 @@ export function ToolTracePanel({ traces }: { traces: ToolTraceEntry[] }) {
         <span className="text-[9px] font-extrabold tracking-[0.08em] text-[#7c8796] uppercase">
           Jejak Tool ({traces.length})
         </span>
-        <ChevronDownIcon
+        <ChevronDown
           className={`h-3 w-3 text-[#8a94a2] transition-transform ${
             open ? "rotate-0" : "-rotate-90"
           }`}

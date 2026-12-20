@@ -28,6 +28,7 @@
     "decimal.js": "^10.6.0",
     "drizzle-orm": "^0.45.4",
     "exceljs": "^4.4.0",
+    "lucide-react": "^1.94.0",
     "next": "16.5.3",
     "pg": "^8.23.1",
     "postgres": "^4.3.0",
