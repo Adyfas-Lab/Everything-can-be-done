@@ -22,7 +22,7 @@ export {
   perbaruiRencanaTool,
   periksaTool,
   petakanKolomTool,
-  runWithWorkspaceId,
+  runWithRunContext,
   simpanHppTool,
   tanyaPenggunaTool,
   terapkanPerubahanTool,
@@ -31,16 +31,31 @@ export {
   verifikasiHasilTool,
   type AgentTool,
   type GuardContext,
+  type RunContext,
 } from "./tools";
 
-export { SYSTEM_PROMPT, createAgentModel, hasLlmCredentials } from "./model";
+export {
+  SYSTEM_PROMPT,
+  createAgentModel,
+  getAgentModelName,
+  hasLlmCredentials,
+} from "./model";
 
 export {
-  agentGraph,
+  getAgentGraph,
+  getThreadPendingInterrupts,
   invokeAgent,
   resumeAgent,
   type AgentRunResult,
 } from "./graph";
+
+export {
+  ApprovalResumeSchema,
+  QuestionResumeSchema,
+  ResumePayloadSchema,
+  normalizeResumePayload,
+  type ResumePayload,
+} from "./resume";
 
 export {
   type AgentSseEvent,

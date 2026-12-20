@@ -42,6 +42,7 @@ export type IncomeRow = {
   potonganTotal: number | null;
   tanggalCair: string;
   isRefund?: boolean;
+  rowHash?: string;
 };
 
 export type EstimasiPerBaris = {
@@ -361,7 +362,7 @@ export type WorkspaceData = {
   products: Map<string, ProductMaster>;
   salesRows: SalesRow[];
   incomeRows: IncomeRow[];
-  files: UploadedFileRecord[];
+  files: UploadedFileSummary[];
   datasets: {
     estimasi?: EstimasiDataset;
     rekonsiliasi?: RekonsiliasiDataset;

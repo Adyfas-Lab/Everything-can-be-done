@@ -1,0 +1,130 @@
+export type ApiErrorCode =
+  | "UNAUTHENTICATED"
+  | "FORBIDDEN"
+  | "ACCOUNT_INACTIVE"
+  | "WORKSPACE_NOT_FOUND"
+  | "THREAD_NOT_FOUND"
+  | "FILE_NOT_FOUND"
+  | "ACTION_NOT_FOUND"
+  | "AUDIT_NOT_FOUND"
+  | "VALIDATION_ERROR"
+  | "INVALID_JSON"
+  | "INVALID_ACTION"
+  | "FILE_EMPTY"
+  | "FILE_TOO_LARGE"
+  | "FILE_TOO_MANY_ROWS"
+  | "INVALID_FILE"
+  | "FILE_DUPLICATE"
+  | "FILE_INVALID_MAPPING"
+  | "MAPPING_AMBIGUOUS"
+  | "THREAD_NOT_INTERRUPTED"
+  | "RUN_IN_PROGRESS"
+  | "ACTION_ALREADY_DECIDED"
+  | "AUDIT_NOT_UNDOABLE"
+  | "AUDIT_ALREADY_UNDONE"
+  | "WORKSPACE_NOT_EMPTY"
+  | "DAILY_RUN_LIMIT"
+  | "DAILY_TOKEN_LIMIT"
+  | "MONTHLY_TOKEN_LIMIT"
+  | "QUOTA_EXCEEDED"
+  | "DB_UNAVAILABLE"
+  | "STORAGE_UNAVAILABLE"
+  | "INTERNAL_ERROR";
+
+export class AppApiError extends Error {
+  readonly code: ApiErrorCode;
+  readonly status: number;
+  readonly details?: unknown;
+
+  constructor(
+    code: ApiErrorCode,
+    message: string,
+    status: number,
+    details?: unknown,
+  ) {
+    super(message);
+    this.name = "AppApiError";
+    this.code = code;
+    this.status = status;
+    this.details = details;
+  }
+}
+
+export function jsonError(
+  code: ApiErrorCode,
+  message: string,
+  status: number,
+  details?: unknown,
+): Response {
+  const body: { error: string; code: ApiErrorCode; details?: unknown } = {
+    error: message,
+    code,
+  };
+  if (details !== undefined) {
+    body.details = details;
+  }
+  return Response.json(body, { status });
+}
+
+export function apiErrorToResponse(err: unknown): Response {
+  if (err instanceof AppApiError) {
+    return jsonError(err.code, err.message, err.status, err.details);
+  }
+  if (isDbConnectionError(err)) {
+    return jsonError(
+      "DB_UNAVAILABLE",
+      "Layanan database sedang tidak tersedia. Coba beberapa saat lagi.",
+      503,
+    );
+  }
+  return jsonError(
+    "INTERNAL_ERROR",
+    "Terjadi kesalahan internal. Silakan coba lagi.",
+    500,
+  );
+}
+
+const DB_ERROR_CODES = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "ENOTFOUND",
+  "EHOSTUNREACH",
+  "57P01",
+  "57P02",
+  "57P03",
+  "57014",
+  "08000",
+  "08003",
+  "08006",
+  "08001",
+  "08004",
+  "CONNECT_TIMEOUT",
+  "CONNECTION_CLOSED",
+  "CONNECTION_ENDED",
+]);
+
+export function isDbConnectionError(err: unknown): boolean {
+  if (!(err instanceof Error)) {
+    return false;
+  }
+  const msg = err.message;
+  if (
+    msg.includes("DATABASE_URL") ||
+    msg.includes("ECONNREFUSED") ||
+    msg.includes("CONNECT_TIMEOUT") ||
+    msg.includes("statement timeout") ||
+    msg.includes("connection terminated") ||
+    msg.includes("Connection refused")
+  ) {
+    return true;
+  }
+  const withCode = err as Error & { code?: unknown; cause?: unknown };
+  if (typeof withCode.code === "string" && DB_ERROR_CODES.has(withCode.code)) {
+    return true;
+  }
+  if (withCode.cause && withCode.cause !== err) {
+    return isDbConnectionError(withCode.cause);
+  }
+  return false;
+}

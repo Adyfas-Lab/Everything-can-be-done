@@ -4,42 +4,57 @@ import { interrupt } from "@langchain/langgraph";
 import { z } from "zod";
 import {
   ANALYSIS_TEMPLATES,
-  CANVAS_SECTIONS,
-  SUMBER_VALID,
-  WIDGET_TYPES,
-  applyColumnMapping,
-  applyTemplateToWorkspace,
-  createPendingAction,
-  decidePendingAction,
-  detectAmbiguousColumns,
-  getOrCreateWorkspace,
-  runCocokkanIncome,
-  runHitungEstimasiLaba,
-  runRingkasanEksekutif,
-  runStrategiHarga,
   runVerifikasiHasil,
-  saveProductHpp,
-  seedDefaultSuggestedActions,
-  seedDemoWorkspace,
-  toUploadedFileSummary,
   type AnalysisTemplateId,
-  type CanvasSection,
-  type CanvasWidgetSpec,
   type WidgetType,
 } from "@/lib/analysis";
+import { getDb } from "@/lib/db/client";
+import { findActionById } from "@/lib/db/repositories/actions";
+import { saveAnswerOnce } from "@/lib/db/repositories/answers";
+import { loadWorkspaceData } from "@/lib/db/repositories/workspaces";
+import {
+  applyTemplateService,
+  patchCanvasWidgetService,
+  replaceCustomCanvasService,
+  runAnalisisBisnisService,
+  runEstimasiService,
+  runRekonsiliasiService,
+  saveProductHppService,
+} from "@/lib/db/services/analysis";
+import {
+  createPendingActionService,
+  decidePendingActionService,
+} from "@/lib/db/services/approvals";
+import {
+  applyColumnMappingService,
+  readFileService,
+} from "@/lib/db/services/files";
+import { seedDemoAction } from "@/lib/db/services/workspace";
 
-const workspaceIdStorage = new AsyncLocalStorage<string>();
+export type RunContext = {
+  userId: string;
+  workspaceId: string;
+  threadId: string;
+  runId: string;
+  mode: "message" | "resume";
+  actorId: string;
+};
 
-export function runWithWorkspaceId<T>(
-  workspaceId: string,
+const runContextStorage = new AsyncLocalStorage<RunContext>();
+
+export function runWithRunContext<T>(
+  ctx: RunContext,
   fn: () => Promise<T>,
 ): Promise<T> {
-  return workspaceIdStorage.run(workspaceId || "default", fn);
+  return runContextStorage.run(ctx, fn);
 }
 
-function currentWorkspace() {
-  const wsId = workspaceIdStorage.getStore() ?? "default";
-  return getOrCreateWorkspace(wsId);
+function currentRunContext(): RunContext {
+  const ctx = runContextStorage.getStore();
+  if (!ctx) {
+    throw new Error("RunContext tidak tersedia untuk eksekusi tool.");
+  }
+  return ctx;
 }
 
 const PlanTaskSchema = z.object({
@@ -73,7 +88,27 @@ export const tanyaPenggunaTool = tool(
       alasan: args.alasan,
     });
 
-    return JSON.stringify({ ok: true, field: args.field, jawaban });
+    const ctx = currentRunContext();
+    const saved = await saveAnswerOnce(getDb(), {
+      workspaceId: ctx.workspaceId,
+      threadId: ctx.threadId,
+      questionId: args.question_id,
+      field: args.field,
+      answer: jawaban,
+      answeredBy: ctx.userId || null,
+    });
+
+    if (
+      saved.existed &&
+      JSON.stringify(saved.answer) !== JSON.stringify(jawaban)
+    ) {
+      console.warn("[USER_ANSWER_CONFLICT]", {
+        threadId: ctx.threadId,
+        questionId: args.question_id,
+      });
+    }
+
+    return JSON.stringify({ ok: true, field: args.field, jawaban: saved.answer });
   },
   {
     name: "tanya_pengguna",
@@ -91,39 +126,55 @@ export const tanyaPenggunaTool = tool(
 
 export const muatDataDemoTool = tool(
   async () => {
-    const ws = currentWorkspace();
-    seedDemoWorkspace(ws.workspaceId);
-    const est = runHitungEstimasiLaba(ws);
-    const rekon = est.ok ? runCocokkanIncome(ws) : null;
-    const strategi = runStrategiHarga(ws, 15);
-    const exec = runRingkasanEksekutif(ws);
-    seedDefaultSuggestedActions(ws);
-    applyTemplateToWorkspace(ws, "ringkasan_eksekutif");
+    const ctx = currentRunContext();
+    try {
+      await seedDemoAction({
+        workspaceId: ctx.workspaceId,
+        actorId: ctx.actorId,
+      });
+    } catch (err) {
+      if (
+        err instanceof Error &&
+        "code" in err &&
+        (err as { code?: string }).code === "WORKSPACE_NOT_EMPTY"
+      ) {
+        return JSON.stringify({
+          ok: false,
+          error:
+            "Workspace sudah berisi data. Reset hanya lewat akun demo/seed.",
+        });
+      }
+      throw err;
+    }
 
+    const ws = await loadWorkspaceData(getDb(), ctx.workspaceId);
     return JSON.stringify({
       ok: true,
       workspaceId: ws.workspaceId,
       jumlahBarisPenjualan: ws.salesRows.length,
       jumlahBarisIncome: ws.incomeRows.length,
-      estimasi: est.ok ? est.dataset.total : null,
-      rekonsiliasi: rekon && rekon.ok ? rekon.dataset.total : null,
-      strategiHarga: strategi.ok ? strategi.dataset.ringkasan : null,
-      eksekutif: exec.ok ? exec.dataset.kpi : null,
+      estimasi: ws.datasets.estimasi?.total ?? null,
+      rekonsiliasi: ws.datasets.rekonsiliasi?.total ?? null,
+      strategiHarga: ws.datasets.strategiHarga?.ringkasan ?? null,
+      eksekutif: ws.datasets.ringkasanEksekutif?.kpi ?? null,
       jumlahUsulan: ws.pendingActions.length,
     });
   },
   {
     name: "muat_data_demo",
     description:
-      "Muat dataset demo penjualan dan income sintetis ke workspace, jalankan hitung awal, dan siapkan kanvas ringkasan eksekutif.",
+      "Muat dataset demo penjualan dan income sintetis ke workspace kosong, jalankan hitung awal, dan siapkan kanvas ringkasan eksekutif.",
     schema: z.object({}),
   },
 );
 
 export const hitungEstimasiLabaTool = tool(
   async () => {
-    const ws = currentWorkspace();
-    const res = runHitungEstimasiLaba(ws);
+    const ctx = currentRunContext();
+    const res = await runEstimasiService({
+      workspaceId: ctx.workspaceId,
+      actorId: ctx.actorId,
+    });
     if (!res.ok) {
       return JSON.stringify({ ok: false, error: res.error });
     }
@@ -148,8 +199,11 @@ export const hitungEstimasiLabaTool = tool(
 
 export const cocokkanIncomeTool = tool(
   async () => {
-    const ws = currentWorkspace();
-    const res = runCocokkanIncome(ws);
+    const ctx = currentRunContext();
+    const res = await runRekonsiliasiService({
+      workspaceId: ctx.workspaceId,
+      actorId: ctx.actorId,
+    });
     if (!res.ok) {
       return JSON.stringify({ ok: false, error: res.error });
     }
@@ -172,29 +226,17 @@ export const cocokkanIncomeTool = tool(
 
 export const analisisBisnisTool = tool(
   async (args) => {
-    const ws = currentWorkspace();
-    if (ws.salesRows.length === 0) {
-      seedDemoWorkspace(ws.workspaceId);
+    const ctx = currentRunContext();
+    const res = await runAnalisisBisnisService({
+      workspaceId: ctx.workspaceId,
+      actorId: ctx.actorId,
+      templateId: args.template_id as AnalysisTemplateId,
+      targetMarginPersen: args.target_margin_persen ?? 15,
+    });
+    if (!res.ok) {
+      return JSON.stringify({ ok: false, error: res.error });
     }
-
-    const est = runHitungEstimasiLaba(ws);
-    if (!est.ok) {
-      return JSON.stringify({ ok: false, error: est.error });
-    }
-    if (ws.incomeRows.length > 0) {
-      runCocokkanIncome(ws);
-    }
-    const targetMargin = args.target_margin_persen ?? 15;
-    const strategi = runStrategiHarga(ws, targetMargin);
-    const exec = runRingkasanEksekutif(ws);
-    seedDefaultSuggestedActions(ws);
-
-    const template = applyTemplateToWorkspace(
-      ws,
-      args.template_id as AnalysisTemplateId,
-      targetMargin,
-    );
-
+    const { workspace: ws, template } = res;
     return JSON.stringify({
       ok: true,
       templateAktif: {
@@ -202,11 +244,11 @@ export const analisisBisnisTool = tool(
         nama: template.nama,
         fokus: template.fokus,
       },
-      estimasiTotal: est.dataset.total,
+      estimasiTotal: ws.datasets.estimasi?.total ?? null,
       rekonsiliasiTotal: ws.datasets.rekonsiliasi?.total ?? null,
       tarifEfektifPersen: ws.datasets.rekonsiliasi?.tarifEfektifPersen ?? null,
-      strategiHarga: strategi.ok ? strategi.dataset : null,
-      ringkasanEksekutif: exec.ok ? exec.dataset : null,
+      strategiHarga: ws.datasets.strategiHarga ?? null,
+      ringkasanEksekutif: ws.datasets.ringkasanEksekutif ?? null,
       usulanAktif: ws.pendingActions.map((a) => ({
         id: a.id,
         jenis: a.jenis,
@@ -234,7 +276,8 @@ export const analisisBisnisTool = tool(
 
 export const verifikasiHasilTool = tool(
   async (args) => {
-    const ws = currentWorkspace();
+    const ctx = currentRunContext();
+    const ws = await loadWorkspaceData(getDb(), ctx.workspaceId);
     const res = runVerifikasiHasil(ws, args.jenis);
     return JSON.stringify(res);
   },
@@ -258,66 +301,36 @@ const WidgetSpecSchema = z.object({
 
 export const buatKanvasTool = tool(
   async (args) => {
-    const ws = currentWorkspace();
+    const ctx = currentRunContext();
 
     if (args.template_id) {
-      const def = applyTemplateToWorkspace(
-        ws,
-        args.template_id as AnalysisTemplateId,
-      );
+      const def = await applyTemplateService({
+        workspaceId: ctx.workspaceId,
+        actorId: ctx.actorId,
+        templateId: args.template_id as AnalysisTemplateId,
+      });
       return JSON.stringify({
         ok: true,
         mode: "template",
         templateId: def.id,
-        jumlahWidget: ws.canvasWidgets.length,
-        widgets: ws.canvasWidgets,
+        jumlahWidget: def.widgets.length,
+        widgets: def.widgets,
       });
     }
 
-    const widgets = args.widgets ?? [];
-    if (widgets.length === 0) {
-      return JSON.stringify({
-        ok: false,
-        error: "Berikan template_id atau daftar widgets yang valid.",
-      });
+    const res = await replaceCustomCanvasService({
+      workspaceId: ctx.workspaceId,
+      actorId: ctx.actorId,
+      widgets: args.widgets ?? [],
+    });
+    if (!res.ok) {
+      return JSON.stringify({ ok: false, error: res.error });
     }
-
-    const validated: CanvasWidgetSpec[] = [];
-    for (let i = 0; i < widgets.length; i += 1) {
-      const item = widgets[i];
-      if (!CANVAS_SECTIONS.has(item.section as CanvasSection)) {
-        return JSON.stringify({
-          ok: false,
-          error: `Section "${item.section}" tidak dikenal.`,
-        });
-      }
-      if (!WIDGET_TYPES.has(item.type as WidgetType)) {
-        return JSON.stringify({
-          ok: false,
-          error: `Tipe widget "${item.type}" tidak dikenal.`,
-        });
-      }
-      if (!SUMBER_VALID.has(item.sumber)) {
-        return JSON.stringify({
-          ok: false,
-          error: `Sumber data "${item.sumber}" tidak terdaftar di SUMBER_VALID.`,
-        });
-      }
-      validated.push({
-        id: item.id ?? `w_custom_${i + 1}`,
-        section: item.section,
-        type: item.type,
-        judul: item.judul,
-        sumber: item.sumber,
-      });
-    }
-
-    ws.canvasWidgets = validated;
     return JSON.stringify({
       ok: true,
       mode: "custom",
-      jumlahWidget: validated.length,
-      widgets: validated,
+      jumlahWidget: res.widgets.length,
+      widgets: res.widgets,
     });
   },
   {
@@ -340,32 +353,21 @@ export const buatKanvasTool = tool(
 
 export const ubahWidgetTool = tool(
   async (args) => {
-    const ws = currentWorkspace();
-    const target = ws.canvasWidgets.find((w) => w.id === args.widget_id);
-    if (!target) {
-      return JSON.stringify({
-        ok: false,
-        error: `Widget "${args.widget_id}" tidak ditemukan.`,
-      });
+    const ctx = currentRunContext();
+    const res = await patchCanvasWidgetService({
+      workspaceId: ctx.workspaceId,
+      actorId: ctx.actorId,
+      widgetId: args.widget_id,
+      patch: {
+        ...(args.type ? { type: args.type as WidgetType } : {}),
+        ...(args.judul ? { judul: args.judul } : {}),
+        ...(args.sumber ? { sumber: args.sumber } : {}),
+      },
+    });
+    if (!res.ok) {
+      return JSON.stringify({ ok: false, error: res.error });
     }
-    if (args.type && !WIDGET_TYPES.has(args.type)) {
-      return JSON.stringify({
-        ok: false,
-        error: `Tipe widget "${args.type}" tidak valid.`,
-      });
-    }
-    if (args.sumber && !SUMBER_VALID.has(args.sumber)) {
-      return JSON.stringify({
-        ok: false,
-        error: `Sumber "${args.sumber}" tidak terdaftar.`,
-      });
-    }
-
-    if (args.type) target.type = args.type;
-    if (args.judul) target.judul = args.judul;
-    if (args.sumber) target.sumber = args.sumber;
-
-    return JSON.stringify({ ok: true, widget: target });
+    return JSON.stringify({ ok: true, widget: res.widget });
   },
   {
     name: "ubah_widget",
@@ -382,7 +384,7 @@ export const ubahWidgetTool = tool(
 
 export const usulkanTindakanTool = tool(
   async (args) => {
-    const ws = currentWorkspace();
+    const ctx = currentRunContext();
     const parameter: Record<string, string | number> = {};
     if (args.persen_potongan !== undefined) {
       parameter.persen_potongan = args.persen_potongan;
@@ -403,7 +405,10 @@ export const usulkanTindakanTool = tool(
       bukti.catatan = args.catatan_bukti;
     }
 
-    const action = createPendingAction(ws, {
+    const { action, existing } = await createPendingActionService({
+      workspaceId: ctx.workspaceId,
+      actorId: ctx.actorId,
+      threadId: ctx.threadId,
       jenis: args.jenis,
       target: args.target,
       parameter,
@@ -413,8 +418,11 @@ export const usulkanTindakanTool = tool(
 
     return JSON.stringify({
       ok: true,
+      existing,
       action,
-      info: "Usulan dibuat dengan status 'diusulkan'. Belum ada data bisnis yang berubah sebelum persetujuan penjual.",
+      info: existing
+        ? "Usulan terbuka yang sama sudah ada."
+        : "Usulan dibuat dengan status 'diusulkan'. Belum ada data bisnis yang berubah sebelum persetujuan penjual.",
     });
   },
   {
@@ -441,8 +449,12 @@ export const usulkanTindakanTool = tool(
 
 export const terapkanPerubahanTool = tool(
   async (args) => {
-    const ws = currentWorkspace();
-    const pending = ws.pendingActions.find((item) => item.id === args.action_id);
+    const ctx = currentRunContext();
+    const pending = await findActionById(
+      getDb(),
+      ctx.workspaceId,
+      args.action_id,
+    );
     if (!pending) {
       return JSON.stringify({
         ok: false,
@@ -459,11 +471,11 @@ export const terapkanPerubahanTool = tool(
     const resumePayload = interrupt({
       type: "approval",
       action_id: pending.id,
-      jenis: pending.jenis,
+      jenis: pending.kind,
       target: pending.target,
       preview: pending.preview,
-      parameter: pending.parameter,
-      alasan: pending.alasan,
+      parameter: pending.parameters,
+      alasan: pending.reason,
     });
 
     const parsedDecision =
@@ -484,30 +496,26 @@ export const terapkanPerubahanTool = tool(
         ? parsedDecision.decision
         : "tolak";
 
-    const applied = decidePendingAction(
-      ws,
-      pending.id,
+    const applied = await decidePendingActionService({
+      workspaceId: ctx.workspaceId,
+      actorId: ctx.actorId,
+      actionId: pending.id,
       decision,
-      parsedDecision.parameter_final,
-      parsedDecision.catatan,
-    );
+      parameterFinal: parsedDecision.parameter_final,
+      catatan: parsedDecision.catatan,
+      mode: "tool",
+    });
 
     if (!applied.ok) {
       return JSON.stringify({ ok: false, error: applied.error });
     }
 
-    if (decision !== "tolak" && ws.salesRows.length > 0) {
-      runHitungEstimasiLaba(ws);
-      if (ws.incomeRows.length > 0) runCocokkanIncome(ws);
-      runStrategiHarga(ws);
-      runRingkasanEksekutif(ws);
-    }
-
     return JSON.stringify({
       ok: true,
-      decision,
+      ...(applied.alreadyDecided ? { already_decided: true } : {}),
+      decision: applied.decision,
       action: applied.action,
-      audit: applied.audit ?? null,
+      audit: applied.audit,
     });
   },
   {
@@ -522,20 +530,12 @@ export const terapkanPerubahanTool = tool(
 
 export const bacaFileTool = tool(
   async (args) => {
-    const ws = currentWorkspace();
-    const file = ws.files.find((f) => f.id === args.file_id);
-    if (!file) {
-      return JSON.stringify({
-        ok: false,
-        error: `File "${args.file_id}" tidak ditemukan di workspace.`,
-      });
-    }
-
-    return JSON.stringify({
-      ok: true,
-      file: toUploadedFileSummary(file),
-      kolomAmbigu: detectAmbiguousColumns(file),
+    const ctx = currentRunContext();
+    const res = await readFileService({
+      workspaceId: ctx.workspaceId,
+      fileId: args.file_id,
     });
+    return JSON.stringify(res);
   },
   {
     name: "baca_file",
@@ -549,7 +549,7 @@ export const bacaFileTool = tool(
 
 export const petakanKolomTool = tool(
   async (args) => {
-    const ws = currentWorkspace();
+    const ctx = currentRunContext();
     const mapping: Record<string, string> = {};
     if (args.order_id) mapping.order_id = args.order_id;
     if (args.produk) mapping.produk = args.produk;
@@ -561,12 +561,13 @@ export const petakanKolomTool = tool(
     if (args.potongan_total) mapping.potongan_total = args.potongan_total;
     if (args.tanggal_cair) mapping.tanggal_cair = args.tanggal_cair;
 
-    const result = applyColumnMapping(
-      ws,
-      args.file_id,
+    const result = await applyColumnMappingService({
+      workspaceId: ctx.workspaceId,
+      userId: ctx.userId,
+      fileId: args.file_id,
       mapping,
-      Boolean(args.konfirmasi_pengguna),
-    );
+      konfirmasiPengguna: Boolean(args.konfirmasi_pengguna),
+    });
     return JSON.stringify(result);
   },
   {
@@ -591,8 +592,12 @@ export const petakanKolomTool = tool(
 
 export const simpanHppTool = tool(
   async (args) => {
-    const ws = currentWorkspace();
-    const res = saveProductHpp(ws, args.items);
+    const ctx = currentRunContext();
+    const res = await saveProductHppService({
+      workspaceId: ctx.workspaceId,
+      actorId: ctx.actorId,
+      items: args.items,
+    });
     return JSON.stringify({
       ok: true,
       updated: res.updated,
@@ -647,6 +652,8 @@ export interface GuardContext {
   workspaceId: string;
   hppKosong: string[];
   adaEstimasi: boolean;
+  fileIds?: Set<string>;
+  actionStatuses?: Map<string, string>;
   decisionFor?: (actionId: string) => { status: string } | null;
 }
 
@@ -666,8 +673,7 @@ export function periksaTool(
       typeof (args as { file_id: unknown }).file_id === "string"
         ? (args as { file_id: string }).file_id
         : "";
-    const ws = getOrCreateWorkspace(ctx.workspaceId);
-    if (!ws.files.some((f) => f.id === fileId)) {
+    if (ctx.fileIds && !ctx.fileIds.has(fileId)) {
       return `Ditolak: file_id ${fileId} tidak ditemukan di workspace`;
     }
   }
@@ -685,13 +691,14 @@ export function periksaTool(
       typeof (args as { action_id: unknown }).action_id === "string"
         ? (args as { action_id: string }).action_id
         : "";
-    const ws = getOrCreateWorkspace(ctx.workspaceId);
-    const pending = ws.pendingActions.find((item) => item.id === actionId);
-    if (!pending) {
-      return `Ditolak: usulan ${actionId} tidak ditemukan`;
-    }
-    if (pending.status !== "diusulkan") {
-      return `Ditolak: usulan ${actionId} sudah berstatus ${pending.status}`;
+    if (ctx.actionStatuses) {
+      const status = ctx.actionStatuses.get(actionId);
+      if (!status) {
+        return `Ditolak: usulan ${actionId} tidak ditemukan`;
+      }
+      if (status !== "diusulkan") {
+        return `Ditolak: usulan ${actionId} sudah berstatus ${status}`;
+      }
     }
   }
   return null;

@@ -1,0 +1,122 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { APP_NAME } from "@/lib/brand";
+import type { SidebarThread } from "@/lib/type/sidebar-types";
+import { ChevronDownIcon, SparkleIcon, TrashIcon } from "./sidebar-icons";
+
+type SidebarMessageListProps = {
+  threads: SidebarThread[];
+  activeThread: SidebarThread;
+  onSelectThread: (threadId: string) => void;
+  onDeleteThread: (threadId: string) => void;
+};
+
+export function SidebarMessageList({
+  threads,
+  activeThread,
+  onSelectThread,
+  onDeleteThread,
+}: SidebarMessageListProps) {
+  const [recentOpen, setRecentOpen] = useState(true);
+  const bottomAnchorRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    bottomAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [activeThread.id, activeThread.messages.length]);
+
+  return (
+    <section
+      className="min-h-0 flex-1 overflow-y-auto px-4 pt-3.5 pb-2 [scrollbar-color:rgba(148,163,184,0.35)_transparent] [scrollbar-width:thin]"
+      aria-label="Riwayat percakapan dan chat"
+    >
+      <div>
+        <button
+          type="button"
+          onClick={() => setRecentOpen((prev) => !prev)}
+          className="mb-2 flex w-full items-center justify-between text-left"
+        >
+          <span className="text-[9px] font-extrabold tracking-[0.1em] text-[#929aa5] uppercase">
+            RECENT CONVERSATIONS ({threads.length})
+          </span>
+          <ChevronDownIcon
+            className={`h-3 w-3 text-[#929aa5] transition-transform ${recentOpen ? "rotate-0" : "-rotate-90"
+              }`}
+          />
+        </button>
+
+        {recentOpen && (
+          <div className="space-y-1">
+            {threads.map((thread) => {
+              const isActive = thread.id === activeThread.id;
+              return (
+                <div
+                  key={thread.id}
+                  className={`group flex items-center justify-between rounded-[9px] px-2.5 py-2 text-[11px] transition ${isActive
+                      ? "bg-[#edf4ff] font-bold text-[#315f9d]"
+                      : "text-[#69727d] hover:bg-[#f5f7fa]"
+                    }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onSelectThread(thread.id)}
+                    className="min-w-0 flex-1 truncate text-left"
+                  >
+                    {thread.title}
+                  </button>
+                  {threads.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteThread(thread.id);
+                      }}
+                      aria-label={`Hapus percakapan ${thread.title}`}
+                      className="ml-1.5 rounded p-0.5 text-[#9aa2ad] opacity-0 transition group-hover:opacity-100 hover:bg-white hover:text-rose-600"
+                    >
+                      <TrashIcon className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="my-5 text-center text-[9px] font-bold tracking-[0.08em] text-[#9aa2ad] uppercase">
+        {activeThread.dateLabel}
+      </div>
+
+      <div className="space-y-3">
+        {activeThread.messages.map((msg) => {
+          if (msg.role === "user") {
+            return (
+              <div
+                key={msg.id}
+                className="rounded-[12px] bg-[#f5f7fa] px-3.5 py-3 text-[11px] leading-[1.65] text-[#5b6571]"
+              >
+                {msg.content}
+              </div>
+            );
+          }
+
+          return (
+            <div
+              key={msg.id}
+              className={`text-[11px] leading-[1.7] ${msg.isError ? "text-rose-600" : "text-[#606b77]"
+                }`}
+            >
+              <div className="mb-1.5 flex items-center gap-1.5 font-extrabold text-[#4285f4]">
+                <SparkleIcon className="h-3 w-3" />
+                <span>{APP_NAME}</span>
+              </div>
+              <p className="whitespace-pre-line">{msg.content}</p>
+            </div>
+          );
+        })}
+        <div ref={bottomAnchorRef} />
+      </div>
+    </section>
+  );
+}

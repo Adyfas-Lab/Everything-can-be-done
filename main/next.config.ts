@@ -7,10 +7,13 @@ const nextConfig: NextConfig = {
   reactCompiler: true,
   serverExternalPackages: [
     "@langchain/langgraph",
+    "@langchain/langgraph-checkpoint-postgres",
     "@langchain/core",
     "@langchain/openai",
     "langsmith",
     "exceljs",
+    "postgres",
+    "pg",
   ],
   turbopack: {
     rules: {

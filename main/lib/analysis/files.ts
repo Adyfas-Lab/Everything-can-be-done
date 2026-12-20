@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { parse as parseCsv } from "csv-parse/sync";
 import ExcelJS from "exceljs";
+import { jakartaDay } from "@/lib/time";
 import type {
   AmbiguousColumnInfo,
   ColumnProfile,
@@ -9,16 +10,60 @@ import type {
   SalesRow,
   UploadedFileRecord,
   UploadedFileSummary,
-  WorkspaceData,
 } from "./types";
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 export const MAX_UPLOAD_ROWS = 5000;
+export const MAX_FIELD_LENGTH = 200;
+export const MAX_MONEY_AMOUNT = 999_999_999_999.99;
 
 const PII_COLUMN_PATTERN =
   /(pembeli|buyer|customer|pelanggan|nama_penerima|penerima|alamat|address|hp|telp|phone|wa|whatsapp|email|resi|awb|nik)/i;
 
 const PRICE_COLUMN_PATTERN = /(harga|price|nominal_satuan)/i;
+
+export const ALLOWED_MAPPING_FIELDS: Record<FileJenis, { required: string[]; optional: string[] }> = {
+  penjualan: {
+    required: ["order_id", "produk", "qty", "harga_satuan"],
+    optional: ["tanggal", "status"],
+  },
+  income: {
+    required: ["order_id", "jumlah_bersih"],
+    optional: ["potongan_total", "tanggal_cair"],
+  },
+};
+
+export function sanitizeFileName(
+  rawName: string,
+): { safeName: string; ext: "csv" | "xlsx" } | null {
+  const base = rawName.split(/[\\/]/).pop() ?? "";
+  let cleaned = base
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .replace(/[^\x20-\x7e]/g, "_")
+    .trim();
+
+  if (cleaned.length > 180) {
+    const dotIdx = cleaned.lastIndexOf(".");
+    const extPart = dotIdx > 0 ? cleaned.slice(dotIdx) : "";
+    cleaned = `${cleaned.slice(0, Math.max(1, 180 - extPart.length))}${extPart}`;
+  }
+
+  const lower = cleaned.toLowerCase();
+  let ext: "csv" | "xlsx" | null = null;
+  if (lower.endsWith(".csv")) ext = "csv";
+  else if (lower.endsWith(".xlsx")) ext = "xlsx";
+  if (!ext) return null;
+
+  const stem = cleaned.slice(0, -(ext.length + 1)).trim();
+  const safeName = stem ? `${stem}.${ext}` : `file.${ext}`;
+  return { safeName, ext };
+}
+
+export function canonicalMimeForExt(ext: "csv" | "xlsx"): string {
+  return ext === "xlsx"
+    ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    : "text/csv";
+}
 
 function isXlsxZipBuffer(buffer: Buffer): boolean {
   return (
@@ -36,6 +81,10 @@ function looksBinary(buffer: Buffer): boolean {
     if (buffer[i] === 0) return true;
   }
   return false;
+}
+
+export function sniffFileBuffer(ext: "csv" | "xlsx", buffer: Buffer): boolean {
+  return ext === "xlsx" ? isXlsxZipBuffer(buffer) : !looksBinary(buffer);
 }
 
 export function parseIndonesianNumber(raw: string): number | null {
@@ -83,6 +132,48 @@ export function parseIndonesianNumber(raw: string): number | null {
   return hasMinus ? -parsed : parsed;
 }
 
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (year < 1970 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return false;
+  }
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  return (
+    dt.getUTCFullYear() === year &&
+    dt.getUTCMonth() === month - 1 &&
+    dt.getUTCDate() === day
+  );
+}
+
+export function normalizeDate(
+  raw: string | undefined,
+  fallbackDay?: string,
+): string | null {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) {
+    return fallbackDay ?? jakartaDay();
+  }
+
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})(?:[T\s].*)?$/.exec(trimmed);
+  if (isoMatch) {
+    const y = Number(isoMatch[1]);
+    const m = Number(isoMatch[2]);
+    const d = Number(isoMatch[3]);
+    if (!isValidCalendarDate(y, m, d)) return null;
+    return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+  }
+
+  const dmyMatch = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(trimmed);
+  if (dmyMatch) {
+    const d = Number(dmyMatch[1]);
+    const m = Number(dmyMatch[2]);
+    const y = Number(dmyMatch[3]);
+    if (!isValidCalendarDate(y, m, d)) return null;
+    return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+
+  return null;
+}
+
 export function maskSampleValue(colName: string, raw: string): string {
   const text = raw.trim();
   if (!text) return "";
@@ -102,7 +193,7 @@ export function maskSampleValue(colName: string, raw: string): string {
   return text;
 }
 
-function normalizeStatus(raw: string | undefined): SalesRow["status"] {
+export function normalizeStatus(raw: string | undefined): SalesRow["status"] {
   const val = (raw ?? "").trim().toLowerCase();
   if (val.includes("batal") || val.includes("cancel")) return "batal";
   if (val.includes("retur") || val.includes("kembali") || val.includes("refund")) {
@@ -143,7 +234,7 @@ function cellToString(val: ExcelJS.CellValue): string {
   return "";
 }
 
-async function parseSpreadsheetBuffer(
+export async function parseSpreadsheetBuffer(
   fileName: string,
   buffer: Buffer,
 ): Promise<{ headers: string[]; rows: Array<Record<string, string>> }> {
@@ -223,7 +314,7 @@ async function parseSpreadsheetBuffer(
   return { headers, rows };
 }
 
-function profileColumns(
+export function profileColumns(
   headers: string[],
   rows: Array<Record<string, string>>,
 ): ColumnProfile[] {
@@ -240,7 +331,7 @@ function profileColumns(
         (v) => parseIndonesianNumber(v) !== null,
       ).length;
       const dateHits = nonEmpty.filter((v) =>
-        /^\d{4}-\d{2}-\d{2}|^\d{2}[/-]\d{2}[/-]\d{4}/.test(v),
+        /^\d{4}-\d{2}-\d{2}|^\d{2}[/.-]\d{2}[/.-]\d{4}/.test(v),
       ).length;
 
       if (numericHits / nonEmpty.length >= 0.7) {
@@ -266,7 +357,7 @@ function profileColumns(
 }
 
 export function detectAmbiguousColumns(
-  file: UploadedFileRecord,
+  file: Pick<UploadedFileSummary, "jenis" | "headers" | "kolomProfil">,
 ): AmbiguousColumnInfo[] {
   if (file.jenis !== "penjualan") return [];
 
@@ -289,124 +380,27 @@ export function detectAmbiguousColumns(
 }
 
 export function toUploadedFileSummary(
-  file: UploadedFileRecord,
+  file: UploadedFileSummary | UploadedFileRecord,
 ): UploadedFileSummary {
-  const { rawRows: _omitted, ...summary } = file;
-  void _omitted;
-  return summary;
+  if ("rawRows" in file) {
+    const { rawRows: _omitted, ...summary } = file;
+    void _omitted;
+    return summary;
+  }
+  return { ...file };
 }
 
-export async function ingestUploadedFile(
-  ws: WorkspaceData,
-  input: {
-    fileName: string;
-    mime: string;
-    buffer: Buffer;
-    jenis: FileJenis;
-  },
-): Promise<
-  | {
-      ok: true;
-      file: UploadedFileSummary;
-      kolomAmbigu: AmbiguousColumnInfo[];
-    }
-  | { ok: false; error: string; statusCode: 400 | 409 }
-> {
-  if (input.buffer.length === 0) {
-    return { ok: false, error: "File kosong.", statusCode: 400 };
-  }
-  if (input.buffer.length > MAX_UPLOAD_BYTES) {
-    return {
-      ok: false,
-      error: "Ukuran file melebihi batas maksimum 5 MB.",
-      statusCode: 400,
-    };
-  }
-
-  const sha256 = createHash("sha256").update(input.buffer).digest("hex");
-  const duplicate = ws.files.find((f) => f.sha256 === sha256);
-  if (duplicate) {
-    return {
-      ok: false,
-      error: `File ini sudah pernah diunggah sebagai "${duplicate.nama}" (${duplicate.id}).`,
-      statusCode: 409,
-    };
-  }
-
-  let parsed: { headers: string[]; rows: Array<Record<string, string>> };
-  try {
-    parsed = await parseSpreadsheetBuffer(input.fileName, input.buffer);
-  } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : "Gagal membaca isi file.",
-      statusCode: 400,
-    };
-  }
-
-  const kolomProfil = profileColumns(parsed.headers, parsed.rows);
-  const sampleTersamar = parsed.rows.slice(0, 5).map((row) => {
-    const masked: Record<string, string> = {};
-    for (const h of parsed.headers) {
-      masked[h] = maskSampleValue(h, row[h] ?? "");
-    }
-    return masked;
-  });
-
-  const record: UploadedFileRecord = {
-    id: `file_${ws.files.length + 1}_${sha256.slice(0, 6)}`,
-    jenis: input.jenis,
-    nama: input.fileName,
-    mime: input.mime || "text/csv",
-    ukuran: input.buffer.length,
-    sha256,
-    rowCount: parsed.rows.length,
-    headers: parsed.headers,
-    kolomProfil,
-    sampleTersamar,
-    rawRows: parsed.rows,
-    status: "terunggah",
-    uploadedAt: new Date().toISOString(),
-  };
-
-  ws.files.unshift(record);
-  return {
-    ok: true,
-    file: toUploadedFileSummary(record),
-    kolomAmbigu: detectAmbiguousColumns(record),
-  };
-}
-
-export function applyColumnMapping(
-  ws: WorkspaceData,
-  fileId: string,
+export function validateMappingSchema(
+  fileMeta: Pick<UploadedFileSummary, "jenis" | "headers" | "kolomProfil">,
   mapping: Record<string, string>,
   konfirmasiPengguna = false,
 ):
-  | {
-      ok: true;
-      file: UploadedFileSummary;
-      barisMasuk: number;
-      duplikatDihapus: number;
-      konflikBaris: number;
-      produkHppKosong: string[];
-    }
-  | {
-      ok: false;
-      error: string;
-      ambiguous?: AmbiguousColumnInfo[];
-    } {
-  const file = ws.files.find((f) => f.id === fileId);
-  if (!file) {
-    return { ok: false, error: `File "${fileId}" tidak ditemukan di workspace.` };
-  }
+  | { ok: true }
+  | { ok: false; error: string; ambiguous?: AmbiguousColumnInfo[] } {
+  const spec = ALLOWED_MAPPING_FIELDS[fileMeta.jenis];
+  const allowed = new Set([...spec.required, ...spec.optional]);
 
-  const requiredFields =
-    file.jenis === "penjualan"
-      ? ["order_id", "produk", "qty", "harga_satuan"]
-      : ["order_id", "jumlah_bersih"];
-
-  for (const field of requiredFields) {
+  for (const field of spec.required) {
     if (!mapping[field] || mapping[field].trim() === "") {
       return {
         ok: false,
@@ -418,7 +412,19 @@ export function applyColumnMapping(
   const usedSources = new Set<string>();
   for (const [canonical, sourceCol] of Object.entries(mapping)) {
     if (!sourceCol) continue;
-    if (!file.headers.includes(sourceCol)) {
+    if (!allowed.has(canonical)) {
+      return {
+        ok: false,
+        error: `Kolom "${canonical}" bukan bagian dari mapping ${fileMeta.jenis}.`,
+      };
+    }
+    if (sourceCol.length > MAX_FIELD_LENGTH) {
+      return {
+        ok: false,
+        error: `Nama kolom sumber untuk "${canonical}" melebihi batas ${MAX_FIELD_LENGTH} karakter.`,
+      };
+    }
+    if (!fileMeta.headers.includes(sourceCol)) {
       return {
         ok: false,
         error: `Kolom sumber "${sourceCol}" untuk "${canonical}" tidak ada di header file.`,
@@ -433,9 +439,9 @@ export function applyColumnMapping(
     usedSources.add(sourceCol);
   }
 
-  const ambiguous = detectAmbiguousColumns(file);
+  const ambiguous = detectAmbiguousColumns(fileMeta);
   if (
-    file.jenis === "penjualan" &&
+    fileMeta.jenis === "penjualan" &&
     ambiguous.length > 0 &&
     !konfirmasiPengguna
   ) {
@@ -446,138 +452,219 @@ export function applyColumnMapping(
     };
   }
 
-  if (file.jenis === "penjualan") {
-    const seenHashes = new Set<string>();
-    const seenKeys = new Map<string, string>();
-    const nextSales: SalesRow[] = [];
-    let duplikatDihapus = 0;
-    let konflikBaris = 0;
+  return { ok: true };
+}
 
-    for (let i = 0; i < file.rawRows.length; i += 1) {
-      const raw = file.rawRows[i];
-      const orderId = (raw[mapping.order_id] ?? "").trim();
-      const produk = (raw[mapping.produk] ?? "").trim();
-      const qtyNum = parseIndonesianNumber(raw[mapping.qty] ?? "");
-      const hargaNum = parseIndonesianNumber(raw[mapping.harga_satuan] ?? "");
+export type TransformedSalesRow = Omit<SalesRow, "id"> & {
+  sourceRowIndex: number;
+};
 
-      if (!orderId || !produk || qtyNum === null || hargaNum === null) {
-        return {
-          ok: false,
-          error: `Baris ke-${i + 2} tidak valid (order_id, produk, qty, atau harga_satuan kosong/bukan angka).`,
-        };
-      }
+export type TransformedIncomeRow = Omit<IncomeRow, "id"> & {
+  sourceRowIndex: number;
+  rowHash: string;
+};
 
-      const tanggal =
-        (mapping.tanggal ? raw[mapping.tanggal] : "")?.trim() ||
-        new Date().toISOString().slice(0, 10);
-      const status = normalizeStatus(
-        mapping.status ? raw[mapping.status] : undefined,
-      );
-
-      const rowHash = createHash("sha256")
-        .update(`${orderId}|${produk}|${qtyNum}|${hargaNum}|${tanggal}|${status}`)
-        .digest("hex")
-        .slice(0, 16);
-
-      const isDuplicate = seenHashes.has(rowHash);
-      seenHashes.add(rowHash);
-      if (isDuplicate) {
-        duplikatDihapus += 1;
-      } else {
-        const key = `${orderId}|${produk}`;
-        const existingHash = seenKeys.get(key);
-        if (existingHash && existingHash !== rowHash) {
-          konflikBaris += 1;
-        }
-        seenKeys.set(key, rowHash);
-      }
-
-      const existingProd = ws.products.get(produk);
-      if (!existingProd) {
-        ws.products.set(produk, {
-          nama: produk,
-          hpp: null,
-          hargaJual: Math.round(hargaNum),
-        });
-      } else if (!isDuplicate) {
-        existingProd.hargaJual = Math.round(hargaNum);
-      }
-
-      nextSales.push({
-        id: `sr_${i + 1}`,
-        orderId,
-        produk,
-        qty: Math.round(qtyNum),
-        hargaSatuan: Math.round(hargaNum),
-        tanggal,
-        status,
-        rowHash,
-        isDuplicate,
-        excluded: isDuplicate,
-      });
+export function transformSalesRows(
+  rawRows: Array<Record<string, string>>,
+  mapping: Record<string, string>,
+  fallbackDay?: string,
+):
+  | {
+      ok: true;
+      rows: TransformedSalesRow[];
+      barisMasuk: number;
+      duplikatDihapus: number;
+      konflikBaris: number;
     }
-
-    ws.salesRows = nextSales;
-    ws.datasets = {};
-    ws.pendingActions = [];
-    ws.approvalDecisions = new Map();
-
-    file.status = "terpetakan";
-    file.mapping = { ...mapping };
-    file.duplikatDihapus = duplikatDihapus;
-    file.konflikBaris = konflikBaris;
-    file.confirmedAt = new Date().toISOString();
-
-    const produkHppKosong: string[] = [];
-    for (const row of nextSales) {
-      if (row.excluded) continue;
-      const prod = ws.products.get(row.produk);
-      if (!prod || prod.hpp === null || prod.hpp < 0) {
-        if (!produkHppKosong.includes(row.produk)) {
-          produkHppKosong.push(row.produk);
-        }
-      }
-    }
-
-    return {
-      ok: true,
-      file: toUploadedFileSummary(file),
-      barisMasuk: nextSales.length - duplikatDihapus,
-      duplikatDihapus,
-      konflikBaris,
-      produkHppKosong,
-    };
-  }
-
-  // Normalize income rows, collapsing exact duplicate order payouts.
-  const seenIncome = new Map<string, IncomeRow>();
+  | { ok: false; error: string } {
+  const seenHashes = new Set<string>();
+  const seenKeys = new Map<string, string>();
+  const rows: TransformedSalesRow[] = [];
   let duplikatDihapus = 0;
   let konflikBaris = 0;
 
-  for (let i = 0; i < file.rawRows.length; i += 1) {
-    const raw = file.rawRows[i];
+  for (let i = 0; i < rawRows.length; i += 1) {
+    const raw = rawRows[i];
     const orderId = (raw[mapping.order_id] ?? "").trim();
-    const jumlahBersih = parseIndonesianNumber(raw[mapping.jumlah_bersih] ?? "");
-    const potonganTotal = mapping.potongan_total
-      ? parseIndonesianNumber(raw[mapping.potongan_total] ?? "")
-      : null;
-    const tanggalCair =
-      (mapping.tanggal_cair ? raw[mapping.tanggal_cair] : "")?.trim() ||
-      new Date().toISOString().slice(0, 10);
+    const produk = (raw[mapping.produk] ?? "").trim();
+    const qtyNum = parseIndonesianNumber(raw[mapping.qty] ?? "");
+    const hargaNum = parseIndonesianNumber(raw[mapping.harga_satuan] ?? "");
 
-    if (!orderId || jumlahBersih === null) {
+    if (!orderId || !produk || qtyNum === null || hargaNum === null) {
+      return {
+        ok: false,
+        error: `Baris ke-${i + 2} tidak valid (order_id, produk, qty, atau harga_satuan kosong/bukan angka).`,
+      };
+    }
+
+    if (orderId.length > MAX_FIELD_LENGTH || produk.length > MAX_FIELD_LENGTH) {
+      return {
+        ok: false,
+        error: `Baris ke-${i + 2} tidak valid (order_id atau produk melebihi ${MAX_FIELD_LENGTH} karakter).`,
+      };
+    }
+
+    const qtyRounded = Math.round(qtyNum);
+    const hargaRounded = Math.round(hargaNum);
+    if (qtyRounded <= 0) {
+      return {
+        ok: false,
+        error: `Baris ke-${i + 2} tidak valid (qty harus lebih besar dari 0).`,
+      };
+    }
+    if (hargaRounded < 0 || hargaRounded > MAX_MONEY_AMOUNT) {
+      return {
+        ok: false,
+        error: `Baris ke-${i + 2} tidak valid (harga_satuan di luar rentang yang diizinkan).`,
+      };
+    }
+
+    const tanggal = normalizeDate(
+      mapping.tanggal ? raw[mapping.tanggal] : undefined,
+      fallbackDay,
+    );
+    if (!tanggal) {
+      return {
+        ok: false,
+        error: `Baris ke-${i + 2} tidak valid (format tanggal tidak dikenali atau tidak valid).`,
+      };
+    }
+
+    const status = normalizeStatus(
+      mapping.status ? raw[mapping.status] : undefined,
+    );
+
+    const rowHash = createHash("sha256")
+      .update(`${orderId}|${produk}|${qtyNum}|${hargaNum}|${tanggal}|${status}`)
+      .digest("hex")
+      .slice(0, 16);
+
+    const isDuplicate = seenHashes.has(rowHash);
+    seenHashes.add(rowHash);
+    if (isDuplicate) {
+      duplikatDihapus += 1;
+    } else {
+      const key = `${orderId}|${produk}`;
+      const existingHash = seenKeys.get(key);
+      if (existingHash && existingHash !== rowHash) {
+        konflikBaris += 1;
+      }
+      seenKeys.set(key, rowHash);
+    }
+
+    rows.push({
+      sourceRowIndex: i + 1,
+      orderId,
+      produk,
+      qty: qtyRounded,
+      hargaSatuan: hargaRounded,
+      tanggal,
+      status,
+      rowHash,
+      isDuplicate,
+      excluded: isDuplicate,
+    });
+  }
+
+  return {
+    ok: true,
+    rows,
+    barisMasuk: rows.length - duplikatDihapus,
+    duplikatDihapus,
+    konflikBaris,
+  };
+}
+
+export function transformIncomeRows(
+  rawRows: Array<Record<string, string>>,
+  mapping: Record<string, string>,
+  fallbackDay?: string,
+):
+  | {
+      ok: true;
+      rows: TransformedIncomeRow[];
+      barisMasuk: number;
+      duplikatDihapus: number;
+      konflikBaris: number;
+    }
+  | { ok: false; error: string } {
+  const seenIncome = new Map<string, TransformedIncomeRow>();
+  let duplikatDihapus = 0;
+  let konflikBaris = 0;
+
+  for (let i = 0; i < rawRows.length; i += 1) {
+    const raw = rawRows[i];
+    const orderId = (raw[mapping.order_id] ?? "").trim();
+    const jumlahBersihRaw = parseIndonesianNumber(raw[mapping.jumlah_bersih] ?? "");
+
+    if (!orderId || jumlahBersihRaw === null) {
       return {
         ok: false,
         error: `Baris income ke-${i + 2} tidak valid (order_id atau jumlah_bersih kosong/bukan angka).`,
       };
     }
 
-    const row: IncomeRow = {
-      id: `ir_${i + 1}`,
+    if (orderId.length > MAX_FIELD_LENGTH) {
+      return {
+        ok: false,
+        error: `Baris income ke-${i + 2} tidak valid (order_id melebihi ${MAX_FIELD_LENGTH} karakter).`,
+      };
+    }
+
+    const jumlahBersih = Math.round(jumlahBersihRaw);
+    if (Math.abs(jumlahBersih) > MAX_MONEY_AMOUNT) {
+      return {
+        ok: false,
+        error: `Baris income ke-${i + 2} tidak valid (jumlah_bersih di luar rentang yang diizinkan).`,
+      };
+    }
+
+    let potonganTotal: number | null = null;
+    if (mapping.potongan_total) {
+      const cell = (raw[mapping.potongan_total] ?? "").trim();
+      if (cell !== "") {
+        const parsedPot = parseIndonesianNumber(cell);
+        if (parsedPot === null) {
+          return {
+            ok: false,
+            error: `Baris income ke-${i + 2} tidak valid (potongan_total bukan angka).`,
+          };
+        }
+        const roundedPot = Math.round(parsedPot);
+        if (roundedPot < 0 || roundedPot > MAX_MONEY_AMOUNT) {
+          return {
+            ok: false,
+            error: `Baris income ke-${i + 2} tidak valid (potongan_total tidak boleh negatif atau melebihi batas).`,
+          };
+        }
+        potonganTotal = roundedPot;
+      }
+    }
+
+    const tanggalCair = normalizeDate(
+      mapping.tanggal_cair ? raw[mapping.tanggal_cair] : undefined,
+      fallbackDay,
+    );
+    if (!tanggalCair) {
+      return {
+        ok: false,
+        error: `Baris income ke-${i + 2} tidak valid (format tanggal_cair tidak dikenali atau tidak valid).`,
+      };
+    }
+
+    const rowHash = createHash("sha256")
+      .update(`${orderId}|${jumlahBersih}|${potonganTotal ?? ""}|${tanggalCair}`)
+      .digest("hex")
+      .slice(0, 16);
+
+    const row: TransformedIncomeRow = {
+      sourceRowIndex: i + 1,
       orderId,
-      jumlahBersih: Math.round(jumlahBersih),
-      potonganTotal: potonganTotal !== null ? Math.round(potonganTotal) : null,
+      jumlahBersih,
+      potonganTotal,
       tanggalCair,
+      isRefund: false,
+      rowHash,
     };
 
     const existing = seenIncome.get(orderId);
@@ -593,22 +680,12 @@ export function applyColumnMapping(
     }
   }
 
-  ws.incomeRows = Array.from(seenIncome.values());
-  ws.datasets.rekonsiliasi = undefined;
-  ws.datasets.ringkasanEksekutif = undefined;
-
-  file.status = "terpetakan";
-  file.mapping = { ...mapping };
-  file.duplikatDihapus = duplikatDihapus;
-  file.konflikBaris = konflikBaris;
-  file.confirmedAt = new Date().toISOString();
-
+  const rows = Array.from(seenIncome.values());
   return {
     ok: true,
-    file: toUploadedFileSummary(file),
-    barisMasuk: ws.incomeRows.length,
+    rows,
+    barisMasuk: rows.length,
     duplikatDihapus,
     konflikBaris,
-    produkHppKosong: [],
   };
 }

@@ -3,7 +3,14 @@ import type {
   AnalysisTemplateId,
   ResolvedCanvasWidget,
 } from "@/lib/analysis";
+import type {
+  QuotaManager,
+  QuotaSnapshot,
+  UsageTokens,
+} from "@/lib/quota";
 import type { PlanTask } from "./state";
+
+export type { QuotaSnapshot, UsageTokens };
 
 export type ToolTraceStatus = "running" | "ok" | "rejected" | "error";
 
@@ -20,7 +27,12 @@ export type ToolTraceEntry = {
 export type AgentSseEvent =
   | {
       event: "run_started";
-      data: { run_id: string; thread_id: string; mode: "llm" | "mock" };
+      data: {
+        run_id: string;
+        thread_id: string;
+        mode: "llm" | "mock";
+        model?: string;
+      };
     }
   | { event: "plan_updated"; data: { steps: PlanTask[] } }
   | {
@@ -50,6 +62,15 @@ export type AgentSseEvent =
         canvas: ResolvedCanvasWidget[];
       };
     }
+  | {
+      event: "usage_updated";
+      data: {
+        run_id: string;
+        call: UsageTokens;
+        run_total: UsageTokens;
+        quota: QuotaSnapshot | null;
+      };
+    }
   | { event: "message_delta"; data: { teks: string } }
   | { event: "input_required"; data: Record<string, unknown> }
   | { event: "approval_required"; data: Record<string, unknown> }
@@ -57,11 +78,13 @@ export type AgentSseEvent =
       event: "run_completed";
       data: {
         run_id: string;
-        status: "completed" | "interrupted";
+        status: "completed" | "interrupted" | "failed";
         mode: "llm" | "mock";
         thread_id: string;
         active_template_id: AnalysisTemplateId;
         traces: ToolTraceEntry[];
+        usage: UsageTokens;
+        error_code?: string;
       };
     }
   | { event: "error"; data: { kode: string; pesan: string } };
@@ -69,15 +92,86 @@ export type AgentSseEvent =
 type RunTraceContext = {
   emit?: (ev: AgentSseEvent) => void;
   traces: ToolTraceEntry[];
+  runId: string;
+  userId?: string;
+  mode: "message" | "resume";
+  quotaManager?: QuotaManager;
+  runTotal: UsageTokens;
 };
 
 const runContextStorage = new AsyncLocalStorage<RunTraceContext>();
 
 export function runWithTraceContext<T>(
-  emit: ((ev: AgentSseEvent) => void) | undefined,
+  emitOrOptions:
+    | ((ev: AgentSseEvent) => void)
+    | undefined
+    | {
+        emit?: (ev: AgentSseEvent) => void;
+        runId?: string;
+        userId?: string;
+        mode?: "message" | "resume";
+        quotaManager?: QuotaManager;
+      },
   fn: () => Promise<T>,
 ): Promise<T> {
-  return runContextStorage.run({ emit, traces: [] }, fn);
+  const options =
+    typeof emitOrOptions === "function" || emitOrOptions === undefined
+      ? { emit: emitOrOptions }
+      : emitOrOptions;
+  return runContextStorage.run(
+    {
+      emit: options.emit,
+      traces: [],
+      runId: options.runId ?? crypto.randomUUID(),
+      userId: options.userId,
+      mode: options.mode ?? "message",
+      quotaManager: options.quotaManager,
+      runTotal: { input_tokens: 0, output_tokens: 0, total_tokens: 0 },
+    },
+    fn,
+  );
+}
+
+export function getRunQuotaContext(): {
+  runId: string;
+  userId?: string;
+  mode: "message" | "resume";
+  quotaManager?: QuotaManager;
+} | null {
+  const ctx = runContextStorage.getStore();
+  if (!ctx) return null;
+  return {
+    runId: ctx.runId,
+    userId: ctx.userId,
+    mode: ctx.mode,
+    quotaManager: ctx.quotaManager,
+  };
+}
+
+export function addRunUsage(inputTokens: number, outputTokens: number): UsageTokens {
+  const ctx = runContextStorage.getStore();
+  const callInput = Math.max(0, Math.round(inputTokens));
+  const callOutput = Math.max(0, Math.round(outputTokens));
+  if (!ctx) {
+    return {
+      input_tokens: callInput,
+      output_tokens: callOutput,
+      total_tokens: callInput + callOutput,
+    };
+  }
+  ctx.runTotal.input_tokens += callInput;
+  ctx.runTotal.output_tokens += callOutput;
+  ctx.runTotal.total_tokens =
+    ctx.runTotal.input_tokens + ctx.runTotal.output_tokens;
+  return { ...ctx.runTotal };
+}
+
+export function getRunUsageTotal(): UsageTokens {
+  const ctx = runContextStorage.getStore();
+  if (!ctx) {
+    return { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
+  }
+  return { ...ctx.runTotal };
 }
 
 export function emitAgentEvent(ev: AgentSseEvent): void {
