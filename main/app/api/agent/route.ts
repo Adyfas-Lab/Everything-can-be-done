@@ -26,6 +26,7 @@ import { resolveAccountContext } from "@/lib/db/services/account";
 import {
   QuotaError,
   createDbQuotaManager,
+  isTokenLimiterEnabled,
   preFlightCheckAndIncrementRun,
 } from "@/lib/quota";
 
@@ -87,7 +88,8 @@ export async function POST(request: Request) {
     const context = await resolveAccountContext(user, parsed.data.workspaceId);
     const isLlmMode = hasLlmCredentials();
     const modelName = isLlmMode ? getAgentModelName() : null;
-    const quotaManager = createDbQuotaManager();
+    const limiterEnabled = isTokenLimiterEnabled();
+    const quotaManager = limiterEnabled ? createDbQuotaManager() : undefined;
     const mode = "message" in parsed.data ? "message" : "resume";
 
     let normalizedResume: unknown;
@@ -150,11 +152,19 @@ export async function POST(request: Request) {
       );
     }
 
-    await preFlightCheckAndIncrementRun({
-      userId: user.id,
-      isLlmMode,
-      manager: quotaManager,
-    });
+    if (quotaManager) {
+      await preFlightCheckAndIncrementRun({
+        userId: user.id,
+        isLlmMode,
+        manager: quotaManager,
+      });
+    } else if (!context.limits.isActive) {
+      throw new AppApiError(
+        "ACCOUNT_INACTIVE",
+        "Akun tidak aktif. Hubungi admin untuk mengaktifkan kembali.",
+        403,
+      );
+    }
 
     const runRow = await startAgentRun(db, {
       workspaceId: context.workspaceId,

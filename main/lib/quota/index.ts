@@ -94,6 +94,10 @@ export function createDbQuotaManager(): QuotaManager {
   };
 }
 
+export function isTokenLimiterEnabled(): boolean {
+  return process.env.ENABLE_TOKEN_LIMITER?.trim().toLowerCase() === "true";
+}
+
 export async function preFlightCheckAndIncrementRun(params: {
   userId: string;
   isLlmMode: boolean;

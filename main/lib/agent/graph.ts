@@ -362,8 +362,22 @@ async function agentNode(
     return { messages: [response] };
   }
 
-  const model = createAgentModel();
-  const response = await model.invoke(promptMessages);
+  const model = createAgentModel({ maxOutputTokens: 1024 });
+  const response = (await model.invoke(promptMessages)) as AIMessage;
+  const usageMeta = response.usage_metadata;
+  if (
+    usageMeta &&
+    typeof usageMeta.input_tokens === "number" &&
+    typeof usageMeta.output_tokens === "number"
+  ) {
+    addRunUsage(usageMeta.input_tokens, usageMeta.output_tokens);
+    if (quotaCtx?.runId) {
+      await addRunUsageTokens(getDb(), quotaCtx.runId, {
+        tokensIn: usageMeta.input_tokens,
+        tokensOut: usageMeta.output_tokens,
+      }).catch(() => {});
+    }
+  }
   return { messages: [response] };
 }
 
