@@ -25,7 +25,7 @@ export const TEMPLATE_CATALOG: TemplateMeta[] = [
   {
     key: "executive_summary",
     backendId: "ringkasan_eksekutif",
-    label: "Ringkasan Bisnis",
+    label: "Ringkasan bisnis",
     description:
       "Gambaran menyeluruh kesehatan bisnis: omzet, laba estimasi, laba pasti, dana tertahan, dan prioritas tindakan.",
     priority: "P0",
@@ -33,7 +33,7 @@ export const TEMPLATE_CATALOG: TemplateMeta[] = [
   {
     key: "profit_analysis",
     backendId: "estimasi_laba",
-    label: "Analisis Profit",
+    label: "Analisis profit",
     description:
       "Membedah omzet, total HPP, potongan, laba bersih, serta margin setiap SKU.",
     priority: "P0",
@@ -41,7 +41,7 @@ export const TEMPLATE_CATALOG: TemplateMeta[] = [
   {
     key: "reconciliation",
     backendId: "rekonsiliasi_income",
-    label: "Rekonsiliasi Dana",
+    label: "Rekonsiliasi dana",
     description:
       "Mencocokkan estimasi pesanan dengan pencairan dana aktual dan melacak selisih potongan.",
     priority: "P0",
@@ -49,14 +49,14 @@ export const TEMPLATE_CATALOG: TemplateMeta[] = [
   {
     key: "pricing_strategy",
     backendId: "strategi_harga",
-    label: "Strategi Harga",
+    label: "Strategi harga",
     description:
       "Menghitung harga impas (BEP), margin aktual, dan rekomendasi penyesuaian harga jual.",
     priority: "P1",
   },
   {
     key: "sales_performance",
-    label: "Performa Penjualan",
+    label: "Performa penjualan",
     description:
       "Memantau tren penjualan, rata-rata nilai order, produk terlaris, dan pola penjualan.",
     priority: "P1",
@@ -101,15 +101,15 @@ const SECTION_META: Record<
   { title: string; description: string }
 > = {
   estimasi: {
-    title: "Estimasi & Ringkasan Kinerja",
+    title: "Estimasi & ringkasan kinerja",
     description: "Metrik estimasi berdasarkan data penjualan dan HPP terdaftar.",
   },
   sudah_pasti: {
-    title: "Sudah Pasti & Rekonsiliasi",
+    title: "Sudah pasti & rekonsiliasi",
     description: "Realisasi dana cair dan pencocokan antar-pesanan.",
   },
   perlu_ditindak: {
-    title: "Perlu Ditindaklanjuti",
+    title: "Perlu ditindaklanjuti",
     description: "Temuan masalah, prioritas perbaikan, dan usulan keputusan user.",
   },
 };
@@ -167,11 +167,11 @@ function convertBackendWidgetToNodes(
       if (aktual && selisih) {
         const estimasiVal = aktual.nilai - selisih.nilai;
         const compProps: ComparisonWidgetProps = {
-          title: "Estimasi Net vs Aktual Cair",
+          title: "Estimasi net vs aktual cair",
           subtitle: "Perbandingan dana bersih yang seharusnya cair dan dana aktual",
-          leftLabel: "Estimasi Net",
+          leftLabel: "Estimasi net",
           leftValue: estimasiVal,
-          rightLabel: "Aktual Cair",
+          rightLabel: "Aktual cair",
           rightValue: aktual.nilai,
           unit: "rupiah",
           differenceLabel:
@@ -239,8 +239,8 @@ function convertBackendWidgetToNodes(
           const prio = String(row.prioritas ?? "sedang").toLowerCase();
           return {
             id: `finding_${widget.id}_${idx}`,
-            label: String(row.kategori ?? "Prioritas Bisnis"),
-            category: String(row.prioritas ?? "PRIORITAS"),
+            label: String(row.kategori ?? "Prioritas bisnis"),
+            category: String(row.prioritas ?? "Prioritas"),
             severity:
               prio.includes("tinggi") || prio === "1"
                 ? "tinggi"
@@ -279,7 +279,7 @@ function convertBackendWidgetToNodes(
         return {
           id: `finding_${widget.id}_${idx}`,
           label: String(row.produk ?? "Produk"),
-          category: statusMargin === "rugi" ? "Rugi" : "Margin Tipis",
+          category: statusMargin === "rugi" ? "Rugi" : "Margin tipis",
           severity: statusMargin === "rugi" ? "tinggi" : "sedang",
           detail: `Qty ${String(row.qtyTerjual ?? 0)} unit, margin ${String(row.marginPersen ?? 0)}%`,
           amount:
@@ -402,7 +402,7 @@ export function resolveSnapshotToCanvasTree(
       sectionChildren.push({
         id: `grp_${secKey}_kpi`,
         kind: "group",
-        title: "Ringkasan Angka Kunci",
+        title: "Ringkasan angka kunci",
         children: kpiWidgets,
       });
       sectionChildren.push(...otherWidgets);
@@ -424,7 +424,7 @@ export function resolveSnapshotToCanvasTree(
 
   // Provenance / SourceDetail section
   const sourceProps: SourceDetailWidgetProps = {
-    title: "Sumber Data & Verifikasi Sistem",
+    title: "Sumber data & verifikasi sistem",
     subtitle: `Workspace ${snapshot.workspaceId} · Kanal ${snapshot.feeRule.kanal}`,
     files: snapshot.files.map((f) => ({
       name: f.nama,
@@ -440,7 +440,7 @@ export function resolveSnapshotToCanvasTree(
   sections.push({
     id: "sec_provenance",
     kind: "section",
-    title: "Provenance & Self-Check",
+    title: "Sumber data & pemeriksaan",
     description:
       "Jejak dataset, definisi perhitungan deterministik, dan status verifikasi.",
     collapsible: true,
@@ -479,25 +479,25 @@ export function createFallbackDemoSnapshot(
   const baseTemplates: WorkspaceSnapshotData["templates"] = [
     {
       id: "ringkasan_eksekutif",
-      nama: "Ringkasan Eksekutif",
+      nama: "Ringkasan eksekutif",
       deskripsi: "Gambaran menyeluruh kesehatan bisnis.",
       fokus: "Keputusan bisnis menyeluruh",
     },
     {
       id: "estimasi_laba",
-      nama: "Estimasi Laba & Margin SKU",
+      nama: "Estimasi laba & margin SKU",
       deskripsi: "Membedah omzet, HPP, potongan, dan margin bersih.",
       fokus: "Profitabilitas penjualan",
     },
     {
       id: "rekonsiliasi_income",
-      nama: "Rekonsiliasi & Audit Selisih",
+      nama: "Rekonsiliasi & audit selisih",
       deskripsi: "Mencocokkan estimasi pesanan dengan pencairan aktual.",
       fokus: "Audit uang cair per pesanan",
     },
     {
       id: "strategi_harga",
-      nama: "Strategi Harga & Break-Even",
+      nama: "Strategi harga & titik impas",
       deskripsi: "Menghitung harga impas dan rekomendasi harga jual.",
       fokus: "Penetapan harga & target margin",
     },
@@ -513,7 +513,7 @@ export function createFallbackDemoSnapshot(
       bukti: { harga_lama: 75000, harga_impas: 81500 },
       preview: "Ubah harga jual Topi Polos menjadi Rp89.000",
       status: "diusulkan",
-      createdAt: "Mode Demo",
+      createdAt: "Mode demo",
     },
   ];
 
@@ -523,18 +523,18 @@ export function createFallbackDemoSnapshot(
         id: "w_exec_kpi",
         section: "estimasi",
         type: "kartu",
-        judul: "Kesehatan Laba & Omzet",
+        judul: "Kesehatan laba & omzet",
         sumber: "eksekutif.kpi",
         data: {
           nilai: 2650000,
-          label: "Estimasi Laba Keseluruhan (Demo)",
+          label: "Estimasi laba keseluruhan (demo)",
           satuan: "rupiah",
-          status: { label: "Kondisi WASPADA", tone: "waspada" },
+          status: { label: "Kondisi waspada", tone: "waspada" },
           subMetrics: [
-            { label: "Total Omzet", nilai: 12400000, satuan: "rupiah" },
-            { label: "Laba Pasti", nilai: 1980000, satuan: "rupiah" },
-            { label: "Dana Tertahan", nilai: 620000, satuan: "rupiah" },
-            { label: "Kebocoran Potongan", nilai: 420000, satuan: "rupiah" },
+            { label: "Total omzet", nilai: 12400000, satuan: "rupiah" },
+            { label: "Laba pasti", nilai: 1980000, satuan: "rupiah" },
+            { label: "Dana tertahan", nilai: 620000, satuan: "rupiah" },
+            { label: "Kebocoran potongan", nilai: 420000, satuan: "rupiah" },
           ],
         },
       },
@@ -542,11 +542,11 @@ export function createFallbackDemoSnapshot(
         id: "w_exec_grafik",
         section: "estimasi",
         type: "grafik_batang",
-        judul: "Perbandingan Laba per Produk",
+        judul: "Perbandingan laba per produk",
         sumber: "estimasi.per_produk",
         data: {
           kategori: ["Kemeja Linen", "Sepatu Kanvas", "Tas Selempang", "Topi Polos"],
-          seri: [{ nama: "Laba Estimasi", nilai: [1420000, 980000, 395000, -145000] }],
+          seri: [{ nama: "Laba estimasi", nilai: [1420000, 980000, 395000, -145000] }],
           satuan: "rupiah",
         },
       },
@@ -554,25 +554,25 @@ export function createFallbackDemoSnapshot(
         id: "w_exec_prioritas",
         section: "perlu_ditindak",
         type: "tabel",
-        judul: "Prioritas Tindak Lanjut Bisnis",
+        judul: "Prioritas tindak lanjut bisnis",
         sumber: "eksekutif.prioritas",
         data: {
           kolom: [
             { key: "prioritas", label: "Prioritas", format: "badge" },
             { key: "kategori", label: "Area", format: "text" },
-            { key: "dampakEstimasi", label: "Nilai Dampak", format: "rupiah" },
-            { key: "rekomendasi", label: "Tindakan Disarankan", format: "text" },
+            { key: "dampakEstimasi", label: "Nilai dampak", format: "rupiah" },
+            { key: "rekomendasi", label: "Tindakan disarankan", format: "text" },
           ],
           baris: [
             {
               prioritas: "Tinggi",
-              kategori: "Produk Rugi",
+              kategori: "Produk rugi",
               dampakEstimasi: -145000,
               rekomendasi: "Naikkan harga Topi Polos ke Rp89.000 agar menutup HPP dan potongan.",
             },
             {
               prioritas: "Sedang",
-              kategori: "Dana Tertahan",
+              kategori: "Dana tertahan",
               dampakEstimasi: 620000,
               rekomendasi: "Pantau pencairan 2 pesanan yang melewati batas waktu normal.",
             },
@@ -583,7 +583,7 @@ export function createFallbackDemoSnapshot(
         id: "w_exec_usulan",
         section: "perlu_ditindak",
         type: "usulan",
-        judul: "Usulan Tindakan",
+        judul: "Usulan tindakan",
         sumber: "usulan.daftar",
         data: { items: pendingActions },
       },
@@ -593,18 +593,18 @@ export function createFallbackDemoSnapshot(
         id: "w_est_total",
         section: "estimasi",
         type: "kartu",
-        judul: "Total Estimasi Laba",
+        judul: "Total estimasi laba",
         sumber: "estimasi.total",
         data: {
           nilai: 2650000,
-          label: "Estimasi Laba Bersih (Demo)",
+          label: "Estimasi laba bersih (demo)",
           satuan: "rupiah",
           status: { label: "Margin 21,4%", tone: "positif" },
           subMetrics: [
-            { label: "Total Omzet", nilai: 12400000, satuan: "rupiah" },
+            { label: "Total omzet", nilai: 12400000, satuan: "rupiah" },
             { label: "Total HPP", nilai: 7950000, satuan: "rupiah" },
             { label: "Potongan (10%)", nilai: 1800000, satuan: "rupiah" },
-            { label: "Baris Dianalisis", nilai: 24, satuan: "angka" },
+            { label: "Baris dianalisis", nilai: 24, satuan: "angka" },
           ],
         },
       },
@@ -612,11 +612,11 @@ export function createFallbackDemoSnapshot(
         id: "w_est_grafik",
         section: "estimasi",
         type: "grafik_batang",
-        judul: "Laba Estimasi per Produk",
+        judul: "Laba estimasi per produk",
         sumber: "estimasi.per_produk",
         data: {
           kategori: ["Kemeja Linen", "Sepatu Kanvas", "Tas Selempang", "Topi Polos"],
-          seri: [{ nama: "Laba Estimasi", nilai: [1420000, 980000, 395000, -145000] }],
+          seri: [{ nama: "Laba estimasi", nilai: [1420000, 980000, 395000, -145000] }],
           satuan: "rupiah",
         },
       },
@@ -624,7 +624,7 @@ export function createFallbackDemoSnapshot(
         id: "w_est_produk",
         section: "estimasi",
         type: "tabel",
-        judul: "Rincian Margin per Produk",
+        judul: "Rincian margin per produk",
         sumber: "estimasi.per_produk",
         data: {
           kolom: [
@@ -649,18 +649,18 @@ export function createFallbackDemoSnapshot(
         id: "w_rek_total",
         section: "sudah_pasti",
         type: "kartu",
-        judul: "Laba Pasti & Selisih Pencairan",
+        judul: "Laba pasti & selisih pencairan",
         sumber: "rekonsiliasi.selisih_total",
         data: {
           nilai: 1980000,
-          label: "Laba Pasti Pesanan Cair (Demo)",
+          label: "Laba pasti pesanan cair (demo)",
           satuan: "rupiah",
           status: { label: "Selisih -Rp420.000", tone: "bahaya" },
           subMetrics: [
-            { label: "Aktual Cair", nilai: 8120000, satuan: "rupiah" },
-            { label: "Dana Tertahan", nilai: 620000, satuan: "rupiah" },
-            { label: "Tarif Efektif", nilai: 11.5, satuan: "persen" },
-            { label: "Selisih Bersih", nilai: -420000, satuan: "rupiah" },
+            { label: "Aktual cair", nilai: 8120000, satuan: "rupiah" },
+            { label: "Dana tertahan", nilai: 620000, satuan: "rupiah" },
+            { label: "Tarif efektif", nilai: 11.5, satuan: "persen" },
+            { label: "Selisih bersih", nilai: -420000, satuan: "rupiah" },
           ],
         },
       },
@@ -668,11 +668,11 @@ export function createFallbackDemoSnapshot(
         id: "w_rek_temuan",
         section: "perlu_ditindak",
         type: "tabel",
-        judul: "Temuan Selisih & Bukti",
+        judul: "Temuan selisih & bukti",
         sumber: "rekonsiliasi.temuan",
         data: {
           kolom: [
-            { key: "orderId", label: "Order ID", format: "text" },
+            { key: "orderId", label: "ID pesanan", format: "text" },
             { key: "produk", label: "Produk", format: "text" },
             { key: "klasifikasi", label: "Klasifikasi", format: "badge" },
             { key: "selisih", label: "Selisih", format: "rupiah" },
@@ -702,16 +702,16 @@ export function createFallbackDemoSnapshot(
         id: "w_str_ringkasan",
         section: "estimasi",
         type: "kartu",
-        judul: "Kesehatan Harga Produk",
+        judul: "Kesehatan harga produk",
         sumber: "strategi_harga.ringkasan",
         data: {
           nilai: 14000,
-          label: "Potensi Tambahan Laba per Unit (Demo)",
+          label: "Potensi tambahan laba per unit (demo)",
           satuan: "rupiah",
-          status: { label: "1 Produk Rugi", tone: "bahaya" },
+          status: { label: "1 produk rugi", tone: "bahaya" },
           subMetrics: [
-            { label: "Tarif Dipakai", nilai: 11.5, satuan: "persen" },
-            { label: "Target Margin", nilai: 15, satuan: "persen" },
+            { label: "Tarif dipakai", nilai: 11.5, satuan: "persen" },
+            { label: "Target margin", nilai: 15, satuan: "persen" },
           ],
         },
       },
@@ -719,13 +719,13 @@ export function createFallbackDemoSnapshot(
         id: "w_str_grafik",
         section: "estimasi",
         type: "grafik_batang",
-        judul: "Harga Jual Sekarang vs Rekomendasi",
+        judul: "Harga jual sekarang vs rekomendasi",
         sumber: "strategi_harga.per_produk",
         data: {
           kategori: ["Topi Polos", "Tas Selempang", "Kemeja Linen"],
           seri: [
-            { nama: "Harga Sekarang", nilai: [75000, 133000, 180000] },
-            { nama: "Harga Rekomendasi", nilai: [89000, 138000, 185000] },
+            { nama: "Harga sekarang", nilai: [75000, 133000, 180000] },
+            { nama: "Harga rekomendasi", nilai: [89000, 138000, 185000] },
           ],
           satuan: "rupiah",
         },
@@ -734,7 +734,7 @@ export function createFallbackDemoSnapshot(
         id: "w_str_usulan",
         section: "perlu_ditindak",
         type: "usulan",
-        judul: "Usulan Penyesuaian Harga",
+        judul: "Usulan penyesuaian harga",
         sumber: "usulan.daftar",
         data: { items: pendingActions },
       },
@@ -746,10 +746,10 @@ export function createFallbackDemoSnapshot(
     activeTemplateId,
     templates: baseTemplates,
     feeRule: {
-      kanal: "Marketplace Demo",
+      kanal: "Marketplace demo",
       persenPotongan: 10,
       biayaTetap: 1500,
-      updatedAt: "Mode Demo",
+      updatedAt: "Mode demo",
     },
     files: [],
     canvas: widgetsByTemplate[activeTemplateId],
@@ -761,7 +761,7 @@ export function createFallbackDemoSnapshot(
       pemeriksaan: [
         {
           kode: "SC_DEMO_01",
-          nama: "Konservasi Baris & Total",
+          nama: "Konservasi baris & total",
           lulus: true,
           detail: "Snapshot demo lokal aktif (tanpa login/database).",
         },
@@ -773,28 +773,28 @@ export function createFallbackDemoSnapshot(
 export function getSalesPerformanceSyntheticTree(): CanvasTree {
   return {
     id: "canvas_synthetic_sales_performance",
-    title: "Performa Penjualan",
+    title: "Performa penjualan",
     templateKey: "sales_performance",
     sections: [
       {
         id: "sec_sales_kpi",
         kind: "section",
         sectionKey: "estimasi",
-        title: "Ringkasan Penjualan",
+        title: "Ringkasan penjualan",
         description: "Data pratinjau performa penjualan lintas produk.",
         collapsible: true,
         children: [
           {
             id: "grp_sales_metrics",
             kind: "group",
-            title: "Metrik Utama Penjualan",
+            title: "Metrik utama penjualan",
             children: [
               {
                 id: "w_sp_total",
                 kind: "widget",
                 component_type: "metric_card",
                 props: {
-                  title: "Total Penjualan",
+                  title: "Total penjualan",
                   value: 14850000,
                   unit: "rupiah",
                   subtitle: "Akumulasi periode demo",
@@ -812,7 +812,7 @@ export function getSalesPerformanceSyntheticTree(): CanvasTree {
                 kind: "widget",
                 component_type: "metric_card",
                 props: {
-                  title: "Average Order Value",
+                  title: "Rata-rata nilai order",
                   value: 165000,
                   unit: "rupiah",
                   subtitle: "90 total pesanan",
@@ -832,12 +832,12 @@ export function getSalesPerformanceSyntheticTree(): CanvasTree {
             kind: "widget",
             component_type: "line_chart",
             props: {
-              title: "Tren Penjualan Harian",
+              title: "Tren penjualan harian",
               subtitle: "7 hari terakhir (data sintetis)",
               labels: ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"],
               series: [
                 {
-                  name: "Omzet Harian",
+                  name: "Omzet harian",
                   values: [
                     1750000, 1920000, 1680000, 2240000, 2410000, 2650000,
                     2200000,
@@ -857,7 +857,7 @@ export function getSalesPerformanceSyntheticTree(): CanvasTree {
             kind: "widget",
             component_type: "bar_chart",
             props: {
-              title: "Produk Terlaris",
+              title: "Produk terlaris",
               subtitle: "Berdasarkan omzet kotor",
               categories: ["Kemeja Linen", "Sepatu Kanvas", "Topi Polos", "Tas Selempang"],
               series: [
@@ -880,7 +880,7 @@ export function getSalesPerformanceSyntheticTree(): CanvasTree {
         id: "sec_sales_detail",
         kind: "section",
         sectionKey: "perlu_ditindak",
-        title: "Detail & Pola Penjualan",
+        title: "Detail & pola penjualan",
         collapsible: true,
         children: [
           {
@@ -888,10 +888,10 @@ export function getSalesPerformanceSyntheticTree(): CanvasTree {
             kind: "widget",
             component_type: "table",
             props: {
-              title: "Penjualan per Produk",
+              title: "Penjualan per produk",
               columns: [
                 { key: "produk", label: "Produk", format: "text" },
-                { key: "qty", label: "Unit Terjual", format: "angka" },
+                { key: "qty", label: "Unit terjual", format: "angka" },
                 { key: "omzet", label: "Omzet", format: "rupiah" },
                 { key: "kontribusi", label: "Kontribusi", format: "persen" },
               ],
@@ -913,14 +913,14 @@ export function getSalesPerformanceSyntheticTree(): CanvasTree {
             kind: "widget",
             component_type: "insight",
             props: {
-              title: "Pola Penjualan Utama",
+              title: "Pola penjualan utama",
               summary:
                 "Puncak transaksi terjadi pada Jumat dan Sabtu (+28% di atas rata-rata awal pekan). Kemeja Linen dan Sepatu Kanvas menyumbang 64,7% total omzet.",
               tone: "positif",
-              evidenceRef: "Dataset Demo Penjualan · 90 Order",
+              evidenceRef: "Dataset demo penjualan · 90 order",
               highlights: [
                 "Akhir pekan mencatat volume order tertinggi",
-                "Topi Polos laku tinggi namun perlu cek margin di Analisis Profit",
+                "Topi Polos laku tinggi namun perlu cek margin di analisis profit",
               ],
             },
             layout: {

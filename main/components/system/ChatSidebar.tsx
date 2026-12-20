@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Sparkles } from "lucide-react";
+import { Plus } from "lucide-react";
 import { APP_NAME } from "@/lib/brand";
 import { ApprovalCard } from "./ApprovalCard";
 import { ChatComposer } from "./ChatComposer";
@@ -38,25 +38,25 @@ export function ChatSidebar() {
   const isRunning = agentStatus === "berjalan";
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-white/85 backdrop-blur-md">
-      <div className="flex flex-none items-center justify-between gap-2 border-b border-[#e5e8ed]/80 px-4 py-3">
+    <div className="flex h-full min-h-0 flex-col bg-surface">
+      <div className="flex flex-none items-center justify-between gap-2 border-b border-line px-4 py-3">
         <div className="flex items-center gap-2">
-          <Sparkles className="h-3.5 w-3.5 text-[#4285f4]" />
-          <span className="text-[12px] font-bold tracking-[-0.01em] text-[#17191c]">
+          <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+          <span className="text-sm font-semibold tracking-tight text-ink">
             Asisten {APP_NAME}
           </span>
         </div>
         <button
           type="button"
           onClick={createThread}
-          className="inline-flex items-center gap-1 rounded-[9px] border border-[#e5e8ed] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#4d5865] transition hover:bg-[#f5f7fa]"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink"
         >
-          <Plus className="h-3 w-3" />
+          <Plus className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
           <span>Sesi baru</span>
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 [scrollbar-color:rgba(148,163,184,0.35)_transparent] [scrollbar-width:thin]">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 [scrollbar-color:rgba(138,132,122,0.35)_transparent] [scrollbar-width:thin]">
         <ThreadList
           threads={threads}
           activeThreadId={activeThreadId}

@@ -43,19 +43,19 @@ export function UploadDropzone({ files, onUpload }: UploadDropzoneProps) {
   }
 
   return (
-    <div className="space-y-2 rounded-[12px] border border-[#e3e8f0] bg-[#fafbfd] p-3">
+    <div className="space-y-3 rounded-xl border border-line bg-surface-warm p-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] font-bold tracking-[0.04em] text-[#5a6575] uppercase">
-          Upload Data
+        <span className="text-xs font-medium text-ink-secondary">
+          Unggah data
         </span>
-        <div className="inline-flex rounded-lg border border-[#e1e6ed] bg-white p-0.5 text-[10px]">
+        <div className="inline-flex rounded-lg border border-line bg-surface p-0.5 text-xs">
           <button
             type="button"
             onClick={() => setJenis("penjualan")}
-            className={`rounded-md px-2 py-0.5 font-semibold ${
+            className={`rounded-md px-2 py-1 font-medium transition-colors ${
               jenis === "penjualan"
-                ? "bg-[#4285f4] text-white"
-                : "text-[#5f6b7a]"
+                ? "bg-accent-soft text-accent-hover"
+                : "text-ink-secondary hover:text-ink"
             }`}
           >
             Penjualan
@@ -63,8 +63,10 @@ export function UploadDropzone({ files, onUpload }: UploadDropzoneProps) {
           <button
             type="button"
             onClick={() => setJenis("income")}
-            className={`rounded-md px-2 py-0.5 font-semibold ${
-              jenis === "income" ? "bg-[#4285f4] text-white" : "text-[#5f6b7a]"
+            className={`rounded-md px-2 py-1 font-medium transition-colors ${
+              jenis === "income"
+                ? "bg-accent-soft text-accent-hover"
+                : "text-ink-secondary hover:text-ink"
             }`}
           >
             Income
@@ -93,10 +95,10 @@ export function UploadDropzone({ files, onUpload }: UploadDropzoneProps) {
             inputRef.current?.click();
           }
         }}
-        className={`cursor-pointer rounded-xl border border-dashed px-3 py-3 text-center transition ${
+        className={`cursor-pointer rounded-xl border border-dashed px-3 py-4 text-center transition-colors ${
           dragging
-            ? "border-[#4285f4] bg-[#edf4ff]"
-            : "border-[#cfd8e4] bg-white hover:border-[#4285f4]"
+            ? "border-accent bg-accent-soft"
+            : "border-line-strong bg-surface hover:border-accent/50"
         }`}
       >
         <input
@@ -110,24 +112,28 @@ export function UploadDropzone({ files, onUpload }: UploadDropzoneProps) {
             e.target.value = "";
           }}
         />
-        <FileSpreadsheet className="mx-auto mb-1 h-4 w-4 text-[#4285f4]" />
-        <p className="text-[11px] font-semibold text-[#2d3744]">
+        <FileSpreadsheet
+          className="mx-auto mb-2 h-4 w-4 text-accent"
+          strokeWidth={1.5}
+          aria-hidden="true"
+        />
+        <p className="text-[13px] font-medium text-ink">
           Tarik file atau klik untuk unggah {jenis}
         </p>
-        <p className="text-[9px] text-[#8a94a2]">CSV / XLSX · Maks 5 MB</p>
+        <p className="mt-1 text-xs text-ink-muted">CSV / XLSX · Maks 5 MB</p>
       </div>
 
       {uploading && (
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-sunken">
           <div
-            className="h-full bg-[#4285f4] transition-all duration-300"
+            className="h-full bg-accent transition-[width] duration-300"
             style={{ width: `${progress}%` }}
           />
         </div>
       )}
 
       {error && (
-        <p className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[10px] text-rose-700">
+        <p className="rounded-lg border border-danger/20 bg-danger-soft px-2.5 py-1.5 text-xs text-danger">
           {error}
         </p>
       )}
@@ -137,12 +143,10 @@ export function UploadDropzone({ files, onUpload }: UploadDropzoneProps) {
           {files.map((f) => (
             <div
               key={f.id}
-              className="flex items-center justify-between rounded-lg border border-[#e8edf4] bg-white px-2.5 py-1.5 text-[10px]"
+              className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-2 text-xs"
             >
-              <span className="truncate font-semibold text-[#2c3542]">
-                {f.nama}
-              </span>
-              <span className="shrink-0 text-[#7c8796]">
+              <span className="truncate font-medium text-ink">{f.nama}</span>
+              <span className="shrink-0 text-ink-muted">
                 {f.jenis} · {f.rowCount} baris
               </span>
             </div>

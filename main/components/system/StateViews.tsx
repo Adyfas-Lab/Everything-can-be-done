@@ -11,17 +11,24 @@ export function LoadingState({
     <div
       role="status"
       aria-live="polite"
-      className="flex flex-col items-center justify-center rounded-[18px] border border-[#e6ebf2] bg-white/90 px-6 py-14 text-center shadow-[0_6px_22px_rgba(35,51,72,0.04)]"
+      aria-busy="true"
+      className="w-full max-w-sm rounded-2xl border border-line bg-surface px-6 py-10 text-center"
     >
-      <div className="mb-3 h-7 w-7 animate-spin rounded-full border-2 border-[#dce6f5] border-t-[#4285f4]" />
-      <p className="text-[13px] font-bold text-[#1f2630]">{title}</p>
-      <p className="mt-1 max-w-sm text-[11px] text-[#7a8594]">{description}</p>
+      <div className="mx-auto mb-4 w-40 space-y-2" aria-hidden="true">
+        <div className="mx-auto h-3 w-24 rounded-md bg-surface-sunken" />
+        <div className="h-2.5 w-full rounded-md bg-surface-sunken" />
+        <div className="mx-auto h-2.5 w-3/4 rounded-md bg-surface-sunken" />
+      </div>
+      <p className="text-sm leading-snug font-medium text-ink">{title}</p>
+      <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-ink-secondary">
+        {description}
+      </p>
     </div>
   );
 }
 
 export function EmptyState({
-  title = "Canvas masih kosong",
+  title = "Kanvas masih kosong",
   description = "Unggah CSV/XLSX penjualan atau muat data demo untuk mulai melihat analisis.",
   actionLabel,
   onAction,
@@ -32,14 +39,16 @@ export function EmptyState({
   onAction?: () => void;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-[18px] border border-dashed border-[#d8e0eb] bg-white/80 px-6 py-14 text-center">
-      <p className="text-[14px] font-bold text-[#202733]">{title}</p>
-      <p className="mt-1 max-w-md text-[12px] text-[#768292]">{description}</p>
+    <div className="w-full max-w-md rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-10 text-center">
+      <p className="text-sm leading-snug font-medium text-ink">{title}</p>
+      <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-ink-secondary">
+        {description}
+      </p>
       {actionLabel && onAction && (
         <button
           type="button"
           onClick={onAction}
-          className="mt-4 rounded-xl bg-[#4285f4] px-4 py-2 text-[12px] font-semibold text-white transition hover:bg-[#2868d7]"
+          className="mt-4 inline-flex h-8 items-center rounded-lg bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover"
         >
           {actionLabel}
         </button>
@@ -60,17 +69,19 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="flex flex-col items-center justify-center rounded-[18px] border border-rose-200 bg-rose-50/75 px-6 py-10 text-center"
+      className="w-full max-w-md rounded-2xl border border-danger/20 bg-danger-soft px-6 py-10 text-center"
     >
-      <p className="text-[13px] font-bold text-rose-800">{title}</p>
-      <p className="mt-1 max-w-md text-[11px] text-rose-700">{message}</p>
+      <p className="text-sm leading-snug font-medium text-danger">{title}</p>
+      <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-danger/90">
+        {message}
+      </p>
       {onRetry && (
         <button
           type="button"
           onClick={onRetry}
-          className="mt-4 rounded-xl border border-rose-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-100/60"
+          className="mt-4 inline-flex h-8 items-center rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-hover"
         >
-          Coba Muat Ulang
+          Coba muat ulang
         </button>
       )}
     </div>

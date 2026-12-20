@@ -111,15 +111,15 @@ type WorkspaceContextValue = {
 const INITIAL_THREADS: SidebarThread[] = [
   {
     id: "thread-athena-1",
-    title: "Analisis Profit & Rekonsiliasi",
+    title: "Analisis profit & rekonsiliasi",
     updatedAt: "Siap",
-    dateLabel: "SESI AKTIF",
+    dateLabel: "Hari ini · 09:00",
     messages: [
       {
         id: "msg-welcome-1",
         role: "assistant",
         content:
-          "Halo! Saya Athena. Unggah CSV/XLSX penjualan & income atau coba tanyakan analisis profit, rekonsiliasi dana, atau strategi harga.",
+          "Halo, saya Athena. Unggah CSV/XLSX penjualan & income atau tanyakan analisis profit, rekonsiliasi dana, atau strategi harga.",
         timestamp: "09:00",
       },
     ],
@@ -132,9 +132,10 @@ const MAX_SCALE = 1.8;
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 function currentTimeLabel(): string {
-  return new Date().toLocaleTimeString("id-ID", {
+  return new Date().toLocaleTimeString("en-GB", {
     hour: "2-digit",
     minute: "2-digit",
+    hour12: false,
   });
 }
 
@@ -224,7 +225,7 @@ export function WorkspaceProvider({
     setScale(0.92);
     setTx(0);
     setTy(0);
-    showToast("Canvas fitted to view");
+    showToast("Tampilan kanvas dipaskan");
   }, [showToast]);
 
   const moveCard = useCallback((id: string, pos: Point) => {
@@ -300,7 +301,10 @@ export function WorkspaceProvider({
   );
 
   useEffect(() => {
-    void fetchSnapshot(true);
+    const timer = window.setTimeout(() => {
+      void fetchSnapshot(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [fetchSnapshot]);
 
   const appendMessage = useCallback(
@@ -317,7 +321,8 @@ export function WorkspaceProvider({
           if (thread.id !== threadId) return thread;
           const shouldRetitle =
             role === "user" &&
-            (thread.title.startsWith("New chat") ||
+            (thread.title.startsWith("Percakapan baru") ||
+              thread.title.startsWith("Percakapan baru") ||
               thread.title.startsWith("Sesi baru") ||
               thread.messages.length <= 1);
           return {
@@ -465,7 +470,7 @@ export function WorkspaceProvider({
       appendMessage(
         targetThreadId,
         "system",
-        `Keputusan dikirim: ${payload.decision.toUpperCase()}`,
+        `Keputusan dikirim: ${payload.decision}`,
       );
       await runStream(targetThreadId, {
         threadId: targetThreadId,
@@ -545,7 +550,7 @@ export function WorkspaceProvider({
     } finally {
       setCanvasLoading(false);
     }
-  }, [postWorkspaceAction, showToast]);
+  }, [postWorkspaceAction, showToast, workspaceId]);
 
   const switchTemplate = useCallback(
     async (key: TemplateKey) => {
@@ -553,7 +558,7 @@ export function WorkspaceProvider({
       setCardPositions({});
       const backendId = templateKeyToBackendId(key);
       if (!backendId) {
-        showToast("Template Performa Penjualan ditampilkan");
+        showToast("Template performa penjualan ditampilkan");
         return;
       }
 
@@ -564,7 +569,7 @@ export function WorkspaceProvider({
           action: "apply_template",
           templateId: backendId,
         });
-        showToast("Template canvas diperbarui");
+        showToast("Template kanvas diperbarui");
       } catch {
         setSnapshot(createFallbackDemoSnapshot(key, workspaceId));
         setCanvasError(null);
@@ -574,7 +579,7 @@ export function WorkspaceProvider({
         setCanvasLoading(false);
       }
     },
-    [postWorkspaceAction, showToast],
+    [postWorkspaceAction, showToast, workspaceId],
   );
 
   const decideAction: ActionDecisionHandler = useCallback(
@@ -588,7 +593,7 @@ export function WorkspaceProvider({
           parameterFinal,
           catatan,
         });
-        showToast(`Keputusan ${decision.toUpperCase()} diterapkan`);
+        showToast(`Keputusan ${decision} diterapkan`);
       } catch (err) {
         setCanvasError(
           err instanceof Error ? err.message : "Gagal memproses keputusan.",
@@ -607,7 +612,7 @@ export function WorkspaceProvider({
           action: "undo_audit",
           auditId,
         });
-        showToast("Perubahan berhasil di-undo");
+        showToast("Perubahan berhasil dibatalkan");
       } catch (err) {
         setCanvasError(
           err instanceof Error ? err.message : "Gagal melakukan undo.",
@@ -621,14 +626,14 @@ export function WorkspaceProvider({
     const timeLabel = currentTimeLabel();
     const newThread: SidebarThread = {
       id: nextId("thread"),
-      title: `Sesi baru ${threads.length + 1}`,
+      title: `Percakapan baru ${threads.length + 1}`,
       updatedAt: timeLabel,
-      dateLabel: `HARI INI · ${timeLabel}`,
+      dateLabel: `Hari ini · ${timeLabel}`,
       messages: [
         {
           id: nextId("msg"),
           role: "assistant",
-          content: "Sesi analisis baru siap. Silakan tulis instruksi Anda.",
+          content: "Sesi analisis baru siap. Tulis instruksi Anda untuk memulai.",
           timestamp: timeLabel,
         },
       ],
@@ -661,10 +666,7 @@ export function WorkspaceProvider({
     activeTemplateKey === "sales_performance"
       ? getSalesPerformanceSyntheticTree()
       : snapshot
-        ? resolveSnapshotToCanvasTree(snapshot, {
-            onDecide: decideAction,
-            busyActionId,
-          })
+        ? resolveSnapshotToCanvasTree(snapshot)
         : null;
 
   return (

@@ -33,39 +33,52 @@ export function formatCompactRupiah(value: number): string {
 }
 
 export function getToneClasses(tone: SemanticTone = "netral"): {
-  badge: string;
   text: string;
-  border: string;
   dot: string;
+  soft: string;
+  border: string;
 } {
   switch (tone) {
     case "positif":
       return {
-        badge: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
-        text: "text-emerald-700",
-        border: "border-emerald-200/80",
-        dot: "bg-emerald-500",
+        text: "text-positive",
+        dot: "bg-positive",
+        soft: "bg-positive-soft",
+        border: "border-positive/20",
       };
     case "waspada":
       return {
-        badge: "bg-amber-50 text-amber-700 border-amber-200/80",
-        text: "text-amber-700",
-        border: "border-amber-200/80",
-        dot: "bg-amber-500",
+        text: "text-warning",
+        dot: "bg-warning",
+        soft: "bg-warning-soft",
+        border: "border-warning/20",
       };
     case "bahaya":
       return {
-        badge: "bg-rose-50 text-rose-700 border-rose-200/80",
-        text: "text-rose-700",
-        border: "border-rose-200/80",
-        dot: "bg-rose-500",
+        text: "text-danger",
+        dot: "bg-danger",
+        soft: "bg-danger-soft",
+        border: "border-danger/20",
       };
     default:
       return {
-        badge: "bg-slate-100 text-slate-600 border-slate-200/80",
-        text: "text-slate-600",
-        border: "border-slate-200/80",
-        dot: "bg-slate-400",
+        text: "text-ink-secondary",
+        dot: "bg-ink-muted",
+        soft: "bg-surface-sunken",
+        border: "border-line",
       };
   }
+}
+
+export const CHART_SERIES_COLORS = [
+  "var(--accent)",
+  "var(--chart-neutral)",
+  "rgba(31, 29, 26, 0.28)",
+  "rgba(31, 29, 26, 0.16)",
+] as const;
+
+export const CHART_NEGATIVE_COLOR = "var(--danger)";
+
+export function getChartSeriesColor(index: number): string {
+  return CHART_SERIES_COLORS[index % CHART_SERIES_COLORS.length];
 }

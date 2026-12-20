@@ -5,7 +5,7 @@ export const DEMO_THREADS: SidebarThread[] = [
     id: "thread-demo-1",
     title: "Contoh percakapan",
     updatedAt: "10:42",
-    dateLabel: "HARI INI · 10:42",
+    dateLabel: "Hari ini · 10:42",
     messages: [
       {
         id: "msg-demo-1",
@@ -16,7 +16,7 @@ export const DEMO_THREADS: SidebarThread[] = [
       {
         id: "msg-demo-2",
         role: "assistant",
-        content: "Halo! Ini contoh balasan untuk preview komponen sidebar.",
+        content: "Halo, ini contoh balasan untuk pratinjau sidebar.",
         timestamp: "10:42",
       },
     ],
@@ -25,7 +25,7 @@ export const DEMO_THREADS: SidebarThread[] = [
     id: "thread-demo-2",
     title: "Ide fitur baru",
     updatedAt: "Kemarin",
-    dateLabel: "KEMARIN · 16:20",
+    dateLabel: "Kemarin · 16:20",
     messages: [
       {
         id: "msg-demo-3",
@@ -36,7 +36,7 @@ export const DEMO_THREADS: SidebarThread[] = [
       {
         id: "msg-demo-4",
         role: "assistant",
-        content: "Siap, ini contoh thread kedua di sidebar.",
+        content: "Siap, ini contoh percakapan kedua di sidebar.",
         timestamp: "16:20",
       },
     ],
@@ -46,14 +46,14 @@ export const DEMO_THREADS: SidebarThread[] = [
 export const DEFAULT_THREADS: SidebarThread[] = [
   {
     id: "thread-default",
-    title: "New chat",
+    title: "Percakapan baru",
     updatedAt: "09:00",
-    dateLabel: "HARI INI · 09:00",
+    dateLabel: "Hari ini · 09:00",
     messages: [
       {
         id: "msg-default",
         role: "assistant",
-        content: "Halo! Tulis pesan di bawah untuk memulai percakapan.",
+        content: "Halo, tulis pesan di bawah untuk memulai percakapan.",
         timestamp: "09:00",
       },
     ],
@@ -61,8 +61,9 @@ export const DEFAULT_THREADS: SidebarThread[] = [
 ];
 
 export function formatTimeNow(): string {
-  return new Date().toLocaleTimeString("en-US", {
+  return new Date().toLocaleTimeString("en-GB", {
     hour: "2-digit",
     minute: "2-digit",
+    hour12: false,
   });
 }

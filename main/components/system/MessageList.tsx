@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Sparkles } from "lucide-react";
 import { APP_NAME } from "@/lib/brand";
 import type { SidebarThread } from "@/lib/type/sidebar-types";
 
@@ -21,8 +20,8 @@ export function MessageList({
   }, [thread.id, thread.messages.length, isAgentRunning]);
 
   return (
-    <div className="space-y-3">
-      <div className="my-3 text-center text-[9px] font-bold tracking-[0.08em] text-[#9aa2ad] uppercase">
+    <div className="space-y-3.5">
+      <div className="my-3 text-center text-xs font-normal text-ink-muted">
         {thread.dateLabel}
       </div>
 
@@ -31,10 +30,10 @@ export function MessageList({
           return (
             <div
               key={msg.id}
-              className="rounded-[12px] bg-[#f5f7fa] px-3.5 py-2.5 text-[11px] leading-[1.6] text-[#454f5b]"
+              className="rounded-xl bg-surface-sunken px-3.5 py-3 text-[13px] leading-relaxed text-ink"
             >
               <p className="whitespace-pre-line">{msg.content}</p>
-              <div className="mt-1 text-right text-[9px] text-[#9aa3b0]">
+              <div className="mt-1.5 text-right text-xs text-ink-muted">
                 {msg.timestamp}
               </div>
             </div>
@@ -45,7 +44,7 @@ export function MessageList({
           return (
             <div
               key={msg.id}
-              className="rounded-[10px] border border-[#e7ecf2] bg-[#fafbfd] px-3 py-2 text-[10px] leading-relaxed text-[#6b7686]"
+              className="rounded-lg border border-line bg-surface-warm px-3 py-2 text-xs leading-relaxed text-ink-secondary"
             >
               {msg.content}
             </div>
@@ -55,18 +54,18 @@ export function MessageList({
         return (
           <div
             key={msg.id}
-            className={`text-[11px] leading-[1.65] ${
+            className={`text-[13px] leading-relaxed ${
               msg.isError
-                ? "rounded-[10px] border border-rose-200 bg-rose-50/70 px-3 py-2 text-rose-700"
-                : "text-[#4e5968]"
+                ? "rounded-lg border border-danger/20 bg-danger-soft px-3 py-2 text-danger"
+                : "text-ink-secondary"
             }`}
           >
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 font-extrabold text-[#4285f4]">
-                <Sparkles className="h-3 w-3" />
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-ink">
+                <span className="h-1.5 w-1.5 rounded-full bg-accent" />
                 <span>{APP_NAME}</span>
               </div>
-              <span className="text-[9px] text-[#9aa3b0]">{msg.timestamp}</span>
+              <span className="text-xs text-ink-muted">{msg.timestamp}</span>
             </div>
             <p className="whitespace-pre-line">{msg.content}</p>
           </div>
@@ -74,8 +73,8 @@ export function MessageList({
       })}
 
       {isAgentRunning && (
-        <div className="flex items-center gap-2 rounded-[10px] border border-[#dce6f5] bg-[#edf4ff]/70 px-3 py-2 text-[11px] text-[#2868d7]">
-          <span className="h-2 w-2 animate-ping rounded-full bg-[#4285f4]" />
+        <div className="flex items-center gap-2 rounded-lg border border-line bg-surface-warm px-3 py-2 text-xs text-ink-secondary">
+          <span className="h-1.5 w-1.5 rounded-full bg-accent" />
           <span>{APP_NAME} sedang menjalankan tool analisis...</span>
         </div>
       )}

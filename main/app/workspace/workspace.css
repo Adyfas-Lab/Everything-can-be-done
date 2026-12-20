@@ -1,27 +1,15 @@
-/* Fixed competition design: AI Workspace — Full-Screen Infinite Canvas
-   Compatible with untouched WorkspaceSidebar (fixed top:16px left:16px w:344px). */
+/* Athena workspace: docked sidebar, infinite canvas, dan kontrol mengambang.
+   Token warna, font, dan fokus berasal dari app/globals.css. */
 
 .athena-workspace {
-  --white: #fff;
-  --ink: #17191c;
-  --muted: #646d7a;
-  --line: #e5e8ed;
-  --soft: #f5f7fa;
-  --blue: #4285f4;
-  --blue-dark: #2868d7;
-  --blue-soft: #eaf2ff;
-  --green: #18865b;
-  --canvas: #fcfdfe;
-  --glass: rgba(255, 255, 255, 0.82);
-  --shadow: 0 12px 36px rgba(24, 35, 52, 0.1);
-  --sidebar-w: 344px;
-  --radius: 18px;
-  --font: var(--font-manrope), Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --sidebar-w: 280px;
+  --font: var(--font-manrope), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
 
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: var(--canvas);
+  background: var(--paper);
   color: var(--ink);
   font-family: var(--font);
 }
@@ -32,9 +20,9 @@
   overflow: hidden;
   touch-action: none;
   cursor: grab;
-  background-color: var(--canvas);
-  background-image: radial-gradient(#dfe4eb 1px, transparent 1px);
-  background-size: 22px 22px;
+  background-color: var(--paper);
+  background-image: radial-gradient(rgba(31, 29, 26, 0.11) 1px, transparent 1px);
+  background-size: 24px 24px;
   background-position: 0 0;
 }
 
@@ -62,32 +50,43 @@
 
 .athena-obj {
   position: absolute;
-  background: #fff;
-  border: 1px solid #edf0f4;
-  border-radius: 15px;
-  box-shadow: 0 7px 24px rgba(26, 38, 55, 0.07);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(31, 29, 26, 0.04);
   min-width: 220px;
   user-select: none;
   cursor: move;
-  transition: box-shadow 150ms ease, border-color 150ms ease;
+  transition:
+    box-shadow 150ms ease,
+    border-color 150ms ease;
 }
 
 .athena-obj:hover {
-  border-color: #d2e0f5;
-  box-shadow: 0 10px 28px rgba(26, 38, 55, 0.09);
+  border-color: var(--line-strong);
+  box-shadow: 0 4px 16px rgba(31, 29, 26, 0.06);
 }
 
 .athena-obj.selected {
-  outline: 2px solid var(--blue);
-  box-shadow: 0 0 0 5px rgba(66, 133, 244, 0.1), 0 10px 28px rgba(26, 38, 55, 0.09);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+.athena-obj.template-board {
+  width: 1120px;
+  padding: 20px;
+  background: var(--paper);
+  border-radius: 16px;
+  cursor: default;
 }
 
 .athena-obj.note-obj {
-  border-color: #eee7c7;
-  background: #fffdf2;
+  border-color: rgba(146, 64, 14, 0.22);
+  background: var(--warning-soft);
   width: 240px;
   min-height: 140px;
-  padding: 15px 16px;
+  padding: 14px 16px;
 }
 
 .athena-obj.note-obj textarea {
@@ -99,40 +98,50 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #3f3e38;
+  color: var(--ink-secondary);
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
   user-select: text;
   cursor: text;
 }
 
+.athena-obj.note-obj textarea::placeholder {
+  color: var(--ink-muted);
+}
+
 .athena-obj.note-obj textarea:focus-visible {
-  outline: 2px solid var(--blue-dark);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-.athena-glass {
-  background: var(--glass);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow: var(--shadow);
+.athena-state-layer {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  padding-left: calc(var(--sidebar-w) + 24px);
+  transition: padding-left 0.25s ease;
 }
 
-/* Floating top strip shifted right of untouched WorkspaceSidebar */
+.athena-workspace.sidebar-hidden .athena-state-layer {
+  padding-left: 24px;
+}
+
+/* Strip atas mengambang di kanan sidebar yang docked. */
 .athena-topbar {
   position: absolute;
   z-index: 16;
   top: 16px;
-  left: calc(var(--sidebar-w) + 32px);
-  right: 16px;
+  left: calc(var(--sidebar-w) + 24px);
+  right: 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   pointer-events: none;
-  transition: left 0.28s ease;
+  transition: left 0.25s ease;
 }
 
 .athena-workspace.sidebar-hidden .athena-topbar {
@@ -152,15 +161,16 @@
 }
 
 .athena-canvas-title {
-  padding: 9px 14px;
-  border-radius: 13px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
   font-size: 12px;
-  font-weight: 400;
-  letter-spacing: -0.005em;
-  color: #596371;
+  font-weight: 500;
+  color: var(--ink-secondary);
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   white-space: nowrap;
 }
 
@@ -170,7 +180,8 @@
 }
 
 .athena-canvas-title span {
-  color: #646d7a;
+  color: var(--ink-muted);
+  font-weight: 400;
 }
 
 .athena-canvas-tabs {
@@ -178,7 +189,9 @@
   align-items: center;
   gap: 2px;
   padding: 4px;
-  border-radius: 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
   max-width: 100%;
   overflow-x: auto;
 }
@@ -186,68 +199,76 @@
 .athena-canvas-tabs button {
   border: 0;
   background: transparent;
-  border-radius: 9px;
-  padding: 6px 11px;
+  border-radius: 8px;
+  padding: 6px 12px;
   font-size: 12px;
-  font-weight: 400;
-  letter-spacing: 0;
-  color: #596371;
+  font-weight: 500;
+  color: var(--ink-secondary);
   white-space: nowrap;
-  transition: background 140ms ease, color 140ms ease;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
 }
 
 .athena-canvas-tabs button:hover {
-  background: #eef3fa;
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
 .athena-canvas-tabs button.active {
-  background: #edf4ff;
-  color: var(--blue-dark);
-  font-weight: 500;
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  font-weight: 600;
 }
 
 .athena-navright {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 5px 6px;
-  border-radius: 999px;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
   flex-shrink: 0;
 }
 
 .athena-iconbtn {
   border: 0;
   background: transparent;
-  color: #4e5864;
-  border-radius: 999px;
-  padding: 7px 12px;
+  color: var(--ink-secondary);
+  border-radius: 8px;
+  padding: 6px 10px;
   font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
-  transition: background 140ms ease, color 140ms ease;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
 }
 
 .athena-iconbtn:hover {
-  background: #eef3fa;
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
 .athena-iconbtn.active {
-  background: #edf4ff;
-  color: var(--blue-dark);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+
+.athena-iconbtn:disabled {
+  opacity: 0.5;
 }
 
 .athena-avatar {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: #eaf2ff;
-  color: #2868d7;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent-hover);
   display: grid;
   place-items: center;
   font-size: 12px;
@@ -255,7 +276,7 @@
   flex-shrink: 0;
 }
 
-/* Floating bottom toolbar */
+/* Toolbar bawah di tengah area kanvas. */
 .athena-toolbar {
   position: absolute;
   z-index: 14;
@@ -263,58 +284,68 @@
   left: calc(50% + (var(--sidebar-w) / 2));
   transform: translateX(-50%);
   display: flex;
-  gap: 3px;
+  gap: 2px;
   align-items: center;
-  border-radius: 999px;
-  padding: 7px;
-  max-width: calc(100vw - var(--sidebar-w) - 240px);
-  transition: left 0.28s ease;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgba(31, 29, 26, 0.08);
+  padding: 6px;
+  max-width: calc(100vw - var(--sidebar-w) - 220px);
+  transition: left 0.25s ease;
 }
 
 .athena-workspace.sidebar-hidden .athena-toolbar {
   left: 50%;
-  max-width: calc(100vw - 240px);
+  max-width: calc(100vw - 220px);
 }
 
 .athena-toolbar button {
   border: 0;
   background: transparent;
-  border-radius: 999px;
-  padding: 9px 13px;
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
-  font-weight: 400;
-  letter-spacing: 0;
-  color: #4d5865;
+  font-weight: 500;
+  color: var(--ink-secondary);
   white-space: nowrap;
-  transition: background 140ms ease, color 140ms ease;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
 }
 
 .athena-toolbar button:hover {
-  background: #eef3fa;
+  background: var(--surface-hover);
+  color: var(--ink);
 }
 
 .athena-toolbar button.active {
-  background: #edf4ff;
-  color: var(--blue-dark);
-  font-weight: 600;
+  background: var(--accent-soft);
+  color: var(--accent-hover);
 }
 
 .athena-toolbar-sep {
   width: 1px;
-  height: 18px;
-  margin: 0 3px;
-  background: #e5e8ed;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--line);
   flex-shrink: 0;
 }
 
-/* Floating bottom-right zoom controls */
+/* Kontrol zoom kanan bawah. */
 .athena-canvas-controls {
   position: absolute;
   z-index: 14;
   right: 24px;
   bottom: 24px;
-  border-radius: 999px;
-  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgba(31, 29, 26, 0.08);
+  padding: 5px;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -323,38 +354,43 @@
 .athena-canvas-controls button {
   border: 0;
   background: transparent;
-  border-radius: 999px;
-  padding: 8px 11px;
+  border-radius: 8px;
+  padding: 7px 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 12px;
-  font-weight: 400;
-  color: #596371;
-  transition: background 140ms ease;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  transition:
+    background 140ms ease,
+    color 140ms ease;
 }
 
 .athena-canvas-controls button:hover {
-  background: #eef3fa;
+  background: var(--surface-hover);
+  color: var(--ink);
 }
 
 .athena-zoom-label {
-  min-width: 44px;
+  min-width: 42px;
   text-align: center;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  color: #596371;
+  color: var(--ink-secondary);
 }
 
 .athena-hint {
   position: absolute;
   z-index: 8;
   bottom: 32px;
-  left: calc(var(--sidebar-w) + 32px);
-  font-size: 11px;
+  left: calc(var(--sidebar-w) + 24px);
+  font-size: 12px;
   font-weight: 400;
-  letter-spacing: 0;
-  color: #646d7a;
+  color: var(--ink-muted);
   pointer-events: none;
-  transition: left 0.28s ease;
+  transition: left 0.25s ease;
 }
 
 .athena-workspace.sidebar-hidden .athena-hint {
@@ -365,18 +401,18 @@
   position: absolute;
   z-index: 35;
   left: 50%;
-  top: 74px;
+  top: 72px;
   transform: translateX(-50%);
-  background: #17191c;
-  color: #fff;
-  padding: 9px 15px;
-  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 8px 14px;
+  border-radius: 10px;
   font-size: 12px;
   font-weight: 500;
-  letter-spacing: -0.01em;
   opacity: 0;
   transition: opacity 0.2s ease;
   pointer-events: none;
+  white-space: nowrap;
 }
 
 .athena-toast.show {
@@ -393,20 +429,29 @@
   .athena-workspace {
     --sidebar-w: 0px;
   }
+
+  .athena-state-layer {
+    padding: 16px;
+  }
+
   .athena-topbar {
     top: 12px;
     left: 146px;
-    right: 10px;
+    right: 12px;
   }
+
   .athena-workspace.sidebar-hidden .athena-topbar {
     left: 146px;
   }
+
   .athena-canvas-tabs {
     display: none;
   }
+
   .athena-navright .hide-mobile {
     display: none;
   }
+
   .athena-toolbar {
     bottom: 14px;
     left: 12px;
@@ -414,24 +459,29 @@
     max-width: calc(100vw - 175px);
     overflow-x: auto;
   }
+
   .athena-workspace.sidebar-hidden .athena-toolbar {
     left: 12px;
     transform: none;
     max-width: calc(100vw - 175px);
   }
+
   .athena-toolbar button {
     min-height: 44px;
     padding: 8px 12px;
   }
+
   .athena-canvas-controls {
     right: 10px;
     bottom: 14px;
   }
+
   .athena-canvas-controls button {
     min-width: 44px;
     min-height: 44px;
     padding: 8px;
   }
+
   .athena-iconbtn {
     min-height: 44px;
   }
@@ -439,6 +489,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .athena-obj,
+  .athena-state-layer,
   .athena-topbar,
   .athena-toolbar,
   .athena-hint,

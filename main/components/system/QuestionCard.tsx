@@ -25,26 +25,28 @@ export function QuestionCard({
   const choices = Array.isArray(question.pilihan) ? question.pilihan : [];
 
   return (
-    <div className="rounded-[12px] border border-[#bfd4f8] bg-[#f4f8ff] p-3">
-      <div className="text-[9px] font-extrabold tracking-[0.08em] text-[#2868d7] uppercase">
-        Klarifikasi Diperlukan
+    <div className="rounded-xl border border-accent/25 bg-accent-soft p-3">
+      <div className="text-xs font-medium text-accent-hover">
+        Klarifikasi diperlukan
       </div>
-      <p className="mt-1 text-[11px] font-bold text-[#1d2530]">
+      <p className="mt-1 text-[13px] leading-snug font-medium text-ink">
         {question.pertanyaan || "Mohon lengkapi informasi berikut:"}
       </p>
       {question.alasan && (
-        <p className="mt-0.5 text-[10px] text-[#5c6878]">{question.alasan}</p>
+        <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+          {question.alasan}
+        </p>
       )}
 
       {choices.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
+        <div className="mt-3 flex flex-wrap gap-1.5">
           {choices.map((choice) => (
             <button
               key={choice}
               type="button"
               disabled={disabled}
               onClick={() => onAnswer(choice)}
-              className="rounded-lg border border-[#c9dbf8] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#2868d7] transition hover:bg-[#4285f4] hover:text-white disabled:opacity-50"
+              className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent/40 hover:bg-surface-warm disabled:opacity-50"
             >
               {choice}
             </button>
@@ -52,7 +54,7 @@ export function QuestionCard({
         </div>
       )}
 
-      <div className="mt-2.5 flex items-center gap-1.5">
+      <div className="mt-3 flex items-center gap-1.5">
         <input
           type="text"
           value={customInput}
@@ -66,7 +68,7 @@ export function QuestionCard({
             }
           }}
           placeholder="Atau tulis jawaban..."
-          className="min-w-0 flex-1 rounded-lg border border-[#d4e0f2] bg-white px-2.5 py-1 text-[11px] text-[#1d2530] outline-none focus:border-[#4285f4]"
+          className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 text-[13px] text-ink placeholder:text-ink-muted outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
         />
         <button
           type="button"
@@ -76,7 +78,7 @@ export function QuestionCard({
             void onAnswer(customInput.trim());
             setCustomInput("");
           }}
-          className="rounded-lg bg-[#4285f4] px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-[#2868d7] disabled:opacity-45"
+          className="h-8 rounded-lg bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-40"
         >
           Kirim
         </button>

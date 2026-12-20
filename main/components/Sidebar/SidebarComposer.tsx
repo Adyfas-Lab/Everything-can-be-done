@@ -31,8 +31,8 @@ export function SidebarComposer({
   }, [prompt]);
 
   return (
-    <div className="flex-none bg-white/70 p-3">
-      <div className="rounded-[13px] border border-[#e1e6ed] bg-white p-3 shadow-[0_3px_10px_rgba(20,30,45,0.04)]">
+    <div className="flex-none border-t border-line bg-surface p-3">
+      <div className="rounded-xl border border-line bg-surface p-3 transition-colors focus-within:border-line-strong">
         <textarea
           ref={textareaRef}
           id="sidebar-prompt"
@@ -46,7 +46,7 @@ export function SidebarComposer({
           }}
           placeholder="Tulis pesan..."
           rows={1}
-          className="max-h-[160px] min-h-[36px] w-full resize-none overflow-y-hidden bg-transparent text-[11px] leading-relaxed text-[#17191c] placeholder-[#8c95a0] outline-none border-0"
+          className="max-h-[160px] min-h-[36px] w-full resize-none overflow-y-hidden border-0 bg-transparent text-[13px] leading-relaxed text-ink placeholder:text-ink-muted outline-none"
         />
 
         <div className="mt-1.5 flex items-center justify-end">
@@ -55,9 +55,9 @@ export function SidebarComposer({
             disabled={!prompt.trim()}
             onClick={onSend}
             aria-label="Kirim pesan"
-            className="grid h-[31px] w-[31px] place-items-center rounded-[9px] bg-[#4285f4] text-white transition hover:bg-[#2868d7] disabled:cursor-not-allowed disabled:opacity-45"
+            className="grid h-8 w-8 place-items-center rounded-lg bg-accent text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <ArrowUp className="h-4 w-4" />
+            <ArrowUp className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
           </button>
         </div>
       </div>

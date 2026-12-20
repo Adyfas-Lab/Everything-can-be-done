@@ -26,7 +26,7 @@ export function MetricCard({
       badge={
         statusLabel ? (
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${tone.badge}`}
+            className={`inline-flex items-center gap-1.5 text-xs font-medium ${tone.text}`}
           >
             <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
             {statusLabel}
@@ -34,33 +34,33 @@ export function MetricCard({
         ) : null
       }
     >
-      <div className="flex flex-col justify-between gap-2.5">
+      <div className="flex flex-col justify-between gap-3">
         <div>
           <div
-            className={`text-[24px] leading-[1.2] font-semibold tracking-[-0.02em] tabular-nums ${
-              value < 0 ? "text-rose-700" : "text-[#17191c]"
+            className={`text-2xl leading-tight font-semibold tracking-tight tabular-nums ${
+              value < 0 ? "text-danger" : "text-ink"
             }`}
           >
-            {formatted}
+            <span className="ledger-rule inline-block pb-1">{formatted}</span>
           </div>
           {subtitle && (
-            <p className="mt-1 text-[12px] leading-[1.5] font-normal text-[#646d7a]">
+            <p className="mt-2 text-xs leading-relaxed font-normal text-ink-secondary">
               {subtitle}
             </p>
           )}
         </div>
 
         {subMetrics && subMetrics.length > 0 && (
-          <div className="grid grid-cols-2 gap-2 border-t border-[#f0f2f5] pt-3">
+          <div className="grid grid-cols-2 gap-2 border-t border-line pt-3">
             {subMetrics.map((item) => (
               <div
                 key={item.label}
-                className="rounded-[10px] bg-[#f5f7fa] px-2.5 py-2"
+                className="rounded-lg bg-surface-sunken px-3 py-2"
               >
-                <div className="truncate text-[11px] font-normal text-[#646d7a]">
+                <div className="truncate text-xs font-normal text-ink-secondary">
                   {item.label}
                 </div>
-                <div className="mt-0.5 truncate text-[12.5px] font-medium tabular-nums text-[#17191c]">
+                <div className="mt-0.5 truncate text-sm font-medium tabular-nums text-ink">
                   {formatMetricValue(item.value, item.unit)}
                 </div>
               </div>

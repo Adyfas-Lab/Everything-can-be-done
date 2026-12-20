@@ -1,23 +1,28 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { formatMetricValue } from "@/lib/ai-ui/format";
 import type { DataTableColumn, DataTableProps } from "@/lib/ai-ui/schemas";
 import { WidgetCardShell } from "./WidgetState";
+
+function isNumericColumn(col: DataTableColumn): boolean {
+  return col.format === "rupiah" || col.format === "persen" || col.format === "angka";
+}
 
 function renderCellValue(
   raw: string | number | undefined,
   col: DataTableColumn,
 ) {
   if (raw === undefined || raw === null || raw === "") {
-    return <span className="text-[#646d7a]">-</span>;
+    return <span className="text-ink-muted">-</span>;
   }
 
   if (col.format === "rupiah" && typeof raw === "number") {
     return (
       <span
         className={`font-medium tabular-nums ${
-          raw < 0 ? "text-rose-600" : "text-[#252d38]"
+          raw < 0 ? "text-danger" : "text-ink"
         }`}
       >
         {formatMetricValue(raw, "rupiah")}
@@ -27,7 +32,7 @@ function renderCellValue(
 
   if (col.format === "persen" && typeof raw === "number") {
     return (
-      <span className="font-medium tabular-nums text-[#252d38]">
+      <span className="font-medium tabular-nums text-ink">
         {formatMetricValue(raw, "persen")}
       </span>
     );
@@ -35,7 +40,7 @@ function renderCellValue(
 
   if (col.format === "angka" && typeof raw === "number") {
     return (
-      <span className="font-medium tabular-nums text-[#252d38]">
+      <span className="font-medium tabular-nums text-ink">
         {formatMetricValue(raw, "angka")}
       </span>
     );
@@ -44,31 +49,32 @@ function renderCellValue(
   if (col.format === "badge") {
     const label = String(raw);
     const lower = label.toLowerCase();
-    const badgeClass =
+    const tone =
       lower.includes("rugi") ||
       lower.includes("potongan_lebih_besar") ||
       lower.includes("kritis") ||
       lower.includes("tinggi")
-        ? "border-rose-200 bg-rose-50 text-rose-700"
+        ? { dot: "bg-danger", text: "text-danger" }
         : lower.includes("tipis") ||
             lower.includes("belum_cair") ||
             lower.includes("waspada") ||
             lower.includes("sedang")
-          ? "border-amber-200 bg-amber-50 text-amber-700"
+          ? { dot: "bg-warning", text: "text-warning" }
           : lower.includes("sehat") || lower.includes("cocok")
-            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-            : "border-slate-200 bg-slate-100 text-slate-700";
+            ? { dot: "bg-positive", text: "text-positive" }
+            : { dot: "bg-ink-muted", text: "text-ink-secondary" };
 
     return (
       <span
-        className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${badgeClass}`}
+        className={`inline-flex items-center gap-1.5 text-xs font-medium ${tone.text}`}
       >
+        <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
         {label.replaceAll("_", " ")}
       </span>
     );
   }
 
-  return <span className="font-normal text-[#17191c]">{String(raw)}</span>;
+  return <span className="font-normal text-ink">{String(raw)}</span>;
 }
 
 export function DataTable({
@@ -140,48 +146,67 @@ export function DataTable({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter tampilan..."
-            aria-label={`Filter tabel ${title}`}
-            className="w-40 rounded-lg border border-[#d6dde8] bg-[#f8fafc] px-2.5 py-1 text-[12px] text-[#17191c] placeholder-[#646d7a] focus:border-[#2868d7] focus:bg-white focus:ring-2 focus:ring-[#2868d7]/25"
+            placeholder="Cari baris"
+            aria-label={`Cari di tabel ${title}`}
+            className="h-8 w-40 rounded-lg border border-line bg-surface px-2.5 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
           />
         ) : null
       }
     >
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-[12px]">
+      <div className="overflow-x-auto rounded-lg border border-line">
+        <table className="w-full border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-[#edf1f6] text-[11.5px] font-medium text-[#646d7a]">
+            <tr className="border-b border-line bg-surface-warm text-xs font-medium text-ink-secondary">
               {columns.map((col) => {
                 const isSorted = sortKey === col.key;
+                const numeric = isNumericColumn(col);
                 return (
-                  <th key={col.key} className="px-2.5 py-2 whitespace-nowrap">
+                  <th
+                    key={col.key}
+                    className={`px-3 py-2 font-medium whitespace-nowrap ${
+                      numeric ? "text-right" : "text-left"
+                    }`}
+                  >
                     <button
                       type="button"
                       onClick={() => toggleSort(col.key)}
-                      className="inline-flex items-center gap-1 font-medium hover:text-[#17191c]"
+                      className={`inline-flex items-center gap-1 font-medium transition-colors hover:text-ink ${
+                        numeric ? "flex-row-reverse" : ""
+                      }`}
                     >
                       <span>{col.label}</span>
-                      {isSorted && (
-                        <span className="text-[#4285f4]">
-                          {sortDir === "asc" ? "↑" : "↓"}
-                        </span>
-                      )}
+                      {isSorted &&
+                        (sortDir === "asc" ? (
+                          <ArrowUp
+                            className="h-4 w-4 text-accent"
+                            strokeWidth={1.5}
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <ArrowDown
+                            className="h-4 w-4 text-accent"
+                            strokeWidth={1.5}
+                            aria-hidden="true"
+                          />
+                        ))}
                     </button>
                   </th>
                 );
               })}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#f3f5f8]">
+          <tbody className="divide-y divide-line">
             {visibleRows.map((row, idx) => (
               <tr
                 key={`${String(row[columns[0]?.key] ?? idx)}-${idx}`}
-                className="transition hover:bg-[#f8fafd]"
+                className="transition-colors hover:bg-surface-warm"
               >
                 {columns.map((col) => (
                   <td
                     key={col.key}
-                    className="px-2.5 py-2.5 align-middle whitespace-nowrap"
+                    className={`px-3 py-2.5 align-middle whitespace-nowrap ${
+                      isNumericColumn(col) ? "text-right" : "text-left"
+                    }`}
                   >
                     {renderCellValue(row[col.key], col)}
                   </td>
@@ -193,22 +218,23 @@ export function DataTable({
       </div>
 
       {filteredAndSorted.length === 0 && rows.length > 0 && (
-        <p className="mt-3 text-center text-[12px] text-[#646d7a]">
-          Tidak ada baris yang cocok dengan filter &ldquo;{query}&rdquo;.
+        <p className="mt-3 text-center text-xs text-ink-secondary">
+          Tidak ada baris yang cocok dengan &ldquo;{query}&rdquo;.
         </p>
       )}
 
       {filteredAndSorted.length > maxRows && (
-        <div className="mt-3 flex items-center justify-between border-t border-[#f1f4f8] pt-2.5 text-[11.5px] text-[#646d7a]">
+        <div className="mt-3 flex items-center justify-between border-t border-line pt-3 text-xs text-ink-secondary">
           <span>
-            Menampilkan {visibleRows.length} dari {filteredAndSorted.length} baris
+            Menampilkan {visibleRows.length} dari {filteredAndSorted.length}{" "}
+            baris
           </span>
           <button
             type="button"
             onClick={() => setShowAll((prev) => !prev)}
-            className="font-semibold text-[#316ad8] hover:underline"
+            className="font-medium text-accent transition-colors hover:text-accent-hover"
           >
-            {showAll ? "Ringkas tampilan" : "Tampilkan semua"}
+            {showAll ? "Tampilkan lebih sedikit" : "Tampilkan semua"}
           </button>
         </div>
       )}

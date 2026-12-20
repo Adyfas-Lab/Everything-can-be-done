@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { formatCompactRupiah, formatMetricValue } from "@/lib/ai-ui/format";
+import {
+  formatCompactRupiah,
+  formatMetricValue,
+  getChartSeriesColor,
+} from "@/lib/ai-ui/format";
 import type { LineChartWidgetProps } from "@/lib/ai-ui/schemas";
 import { WidgetCardShell } from "./WidgetState";
-
-const LINE_COLORS = ["#4285f4", "#10b981", "#f59e0b"];
 
 export function LineChartWidget({
   title,
@@ -39,6 +41,10 @@ export function LineChartWidget({
     return height - padY - ratio * (height - padY * 2);
   };
 
+  const activeLabel = activeIdx !== null && labels[activeIdx] ? labels[activeIdx] : null;
+  const activeValue =
+    activeIdx !== null ? (series[0]?.values[activeIdx] ?? 0) : 0;
+
   return (
     <WidgetCardShell
       title={title}
@@ -48,17 +54,31 @@ export function LineChartWidget({
       empty={isEmpty}
       emptyMessage="Belum ada data deret waktu untuk grafik garis."
       badge={
-        activeIdx !== null && labels[activeIdx] ? (
-          <span className="rounded-full border border-[#dce6f5] bg-[#edf4ff] px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-[#2868d7]">
-            {labels[activeIdx]}:{" "}
+        activeLabel ? (
+          <span className="text-xs font-medium tabular-nums text-ink">
+            {activeLabel}:{" "}
             {unit === "rupiah"
-              ? formatCompactRupiah(series[0]?.values[activeIdx] ?? 0)
-              : formatMetricValue(series[0]?.values[activeIdx] ?? 0, unit)}
+              ? formatCompactRupiah(activeValue)
+              : formatMetricValue(activeValue, unit)}
           </span>
         ) : null
       }
     >
       <div className="w-full">
+        {series.length > 1 && (
+          <div className="mb-3 flex flex-wrap items-center gap-3 text-xs text-ink-secondary">
+            {series.map((s, index) => (
+              <span key={s.name} className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: getChartSeriesColor(index) }}
+                />
+                {s.name}
+              </span>
+            ))}
+          </div>
+        )}
+
         <svg
           viewBox={`0 0 ${width} ${height}`}
           className="h-44 w-full overflow-visible"
@@ -74,14 +94,13 @@ export function LineChartWidget({
                 y1={y}
                 x2={width - padX}
                 y2={y}
-                stroke="#eef2f6"
-                strokeDasharray="3 3"
+                stroke="var(--line)"
               />
             );
           })}
 
           {series.map((s, sIdx) => {
-            const color = LINE_COLORS[sIdx % LINE_COLORS.length];
+            const color = getChartSeriesColor(sIdx);
             const points = s.values
               .map((val, idx) => `${getX(idx)},${getY(val)}`)
               .join(" ");
@@ -91,7 +110,7 @@ export function LineChartWidget({
                 <polyline
                   fill="none"
                   stroke={color}
-                  strokeWidth="2.5"
+                  strokeWidth="2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   points={points}
@@ -101,12 +120,14 @@ export function LineChartWidget({
                     key={`${s.name}-${idx}`}
                     cx={getX(idx)}
                     cy={getY(val)}
-                    r={activeIdx === idx ? 5 : 3.5}
-                    fill={activeIdx === idx ? "#ffffff" : color}
+                    r={activeIdx === idx ? 4.5 : 3}
+                    fill={activeIdx === idx ? "var(--surface)" : color}
                     stroke={color}
                     strokeWidth={2}
-                    className="cursor-pointer transition-all"
-                    onClick={() => setActiveIdx((prev) => (prev === idx ? null : idx))}
+                    className="cursor-pointer"
+                    onClick={() =>
+                      setActiveIdx((prev) => (prev === idx ? null : idx))
+                    }
                     onMouseEnter={() => setActiveIdx(idx)}
                     onMouseLeave={() => setActiveIdx(null)}
                   />
@@ -116,14 +137,18 @@ export function LineChartWidget({
           })}
         </svg>
 
-        <div className="mt-1.5 flex items-center justify-between px-2 text-[11px] font-normal text-[#646d7a]">
+        <div className="mt-2 flex items-center justify-between px-2 text-xs font-normal text-ink-secondary">
           {labels.map((label, idx) => (
             <button
               type="button"
               key={`${label}-${idx}`}
-              onClick={() => setActiveIdx((prev) => (prev === idx ? null : idx))}
-              className={`border-0 bg-transparent p-0 text-[11px] ${
-                activeIdx === idx ? "font-medium text-[#2868d7]" : "font-normal text-[#646d7a]"
+              onClick={() =>
+                setActiveIdx((prev) => (prev === idx ? null : idx))
+              }
+              className={`rounded-md px-1 py-0.5 text-xs transition-colors ${
+                activeIdx === idx
+                  ? "font-medium text-accent"
+                  : "font-normal text-ink-secondary hover:text-ink"
               }`}
             >
               {label}

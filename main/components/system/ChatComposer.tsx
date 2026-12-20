@@ -38,17 +38,17 @@ export function ChatComposer({
   }
 
   return (
-    <div className="flex-none border-t border-[#e5e8ed]/80 bg-white/80 p-3">
+    <div className="flex-none border-t border-line bg-surface p-3">
       {error && (
         <div
           role="alert"
-          className="mb-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[10px] text-rose-700"
+          className="mb-2 rounded-lg border border-danger/20 bg-danger-soft px-2.5 py-1.5 text-xs text-danger"
         >
           {error}
         </div>
       )}
 
-      <div className="rounded-[13px] border border-[#e1e6ed] bg-white p-2.5 shadow-[0_3px_10px_rgba(20,30,45,0.04)]">
+      <div className="rounded-xl border border-line bg-surface p-3 transition-colors focus-within:border-line-strong">
         <textarea
           ref={textareaRef}
           id="athena-chat-composer"
@@ -67,7 +67,7 @@ export function ChatComposer({
               : "Tanya profit, rekonsiliasi, atau minta template kanvas..."
           }
           rows={1}
-          className="max-h-[140px] min-h-[34px] w-full resize-none border-0 bg-transparent text-[11px] leading-relaxed text-[#17191c] placeholder-[#8c95a0] outline-none disabled:opacity-60"
+          className="max-h-[140px] min-h-[34px] w-full resize-none border-0 bg-transparent text-[13px] leading-relaxed text-ink placeholder:text-ink-muted outline-none disabled:opacity-60"
         />
 
         <div className="mt-1.5 flex items-center justify-between gap-2">
@@ -75,15 +75,20 @@ export function ChatComposer({
             {onToggleUpload && (
               <button
                 type="button"
+                aria-pressed={uploadOpen}
                 onClick={onToggleUpload}
-                className={`inline-flex items-center gap-1 rounded-[8px] border px-2 py-1 text-[10px] font-semibold transition ${
+                className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
                   uploadOpen
-                    ? "border-[#bfd4f8] bg-[#edf4ff] text-[#2868d7]"
-                    : "border-[#e5e8ed] bg-[#f8fafc] text-[#5c6674] hover:bg-[#f0f4fa]"
+                    ? "border-accent/30 bg-accent-soft text-accent-hover"
+                    : "border-line bg-surface text-ink-secondary hover:bg-surface-hover hover:text-ink"
                 }`}
               >
-                <Paperclip className="h-3 w-3" />
-                <span>Upload CSV/XLSX</span>
+                <Paperclip
+                  className="h-4 w-4"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                <span>Unggah CSV/XLSX</span>
               </button>
             )}
           </div>
@@ -93,9 +98,9 @@ export function ChatComposer({
             disabled={!prompt.trim() || disabled}
             onClick={submit}
             aria-label="Kirim pesan"
-            className="grid h-[30px] w-[30px] place-items-center rounded-[9px] bg-[#4285f4] text-white transition hover:bg-[#2868d7] disabled:cursor-not-allowed disabled:opacity-45"
+            className="grid h-8 w-8 place-items-center rounded-lg bg-accent text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <ArrowUp className="h-4 w-4" />
+            <ArrowUp className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
           </button>
         </div>
       </div>

@@ -25,79 +25,80 @@ export function AuditPanel() {
   return (
     <aside
       role="dialog"
-      aria-label="Panel Audit Log"
-      className="fixed top-[68px] right-4 bottom-20 z-40 flex w-[min(92vw,380px)] flex-col overflow-hidden rounded-[18px] border border-[#dce3ed] bg-white/95 shadow-[0_14px_40px_rgba(24,35,52,0.14)] backdrop-blur-md"
+      aria-label="Panel log audit"
+      className="fixed top-[68px] right-4 bottom-20 z-40 flex w-[min(92vw,380px)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_12px_32px_rgba(31,29,26,0.12)]"
     >
-      <div className="flex items-center justify-between border-b border-[#e8edf3] px-4 py-3">
-        <div>
-          <h2 className="text-[13px] font-semibold text-[#17191c]">Audit Log</h2>
-          <p className="text-[11px] font-normal text-[#646d7a]">
+      <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+        <div className="min-w-0">
+          <h2 className="text-sm leading-snug font-medium text-ink">
+            Log audit
+          </h2>
+          <p className="mt-0.5 text-xs leading-relaxed font-normal text-ink-secondary">
             Riwayat perubahan data dan aksi undo
           </p>
         </div>
         <button
           type="button"
           onClick={() => setAuditOpen(false)}
-          aria-label="Tutup Audit Log"
-          className="grid h-8 w-8 place-items-center rounded-lg text-[#596371] hover:bg-[#f4f6fa] hover:text-[#17191c]"
+          aria-label="Tutup log audit"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink"
         >
-          <X className="h-4 w-4" aria-hidden="true" />
+          <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
         </button>
       </div>
 
       <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-4">
         {logs.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#dde3ec] bg-[#fafbfd] p-4 text-center text-[12px] text-[#646d7a]">
-            Belum ada perubahan yang tercatat di audit log.
+          <div className="rounded-xl border border-dashed border-line-strong bg-surface-warm p-4 text-center text-xs leading-relaxed text-ink-secondary">
+            Belum ada perubahan yang tercatat di log audit.
           </div>
         ) : (
           logs.map((entry) => (
             <div
               key={entry.id}
-              className="rounded-xl border border-[#e6ebf2] bg-[#fafbfd] p-3 text-[12px]"
+              className="rounded-xl border border-line bg-surface-warm p-3 text-xs"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-[#17191c]">{entry.aksi}</span>
-                <span className="rounded-full border border-[#dce3ed] bg-white px-2 py-0.5 text-[11px] font-medium capitalize text-[#556171]">
+              <div className="flex items-start justify-between gap-2">
+                <span className="font-medium text-ink">{entry.aksi}</span>
+                <span className="shrink-0 text-xs font-normal text-ink-muted">
                   {entry.actor}
                 </span>
               </div>
 
-              <div className="mt-1 text-[11px] text-[#646d7a]">
-                Target: <span className="font-semibold text-[#17191c]">{entry.target}</span>
+              <div className="mt-1 text-xs text-ink-secondary">
+                Target:{" "}
+                <span className="font-medium text-ink">{entry.target}</span>
               </div>
 
               {entry.sebelum && (
-                <div className="mt-2 rounded-lg bg-white p-2 text-[11px] text-[#556171]">
-                  <div className="font-semibold text-[#646d7a]">Sebelum:</div>
-                  <div className="font-mono break-all">
+                <div className="mt-2 rounded-lg border border-line bg-surface p-2 text-xs text-ink-secondary">
+                  <div className="font-medium text-ink-muted">Sebelum</div>
+                  <div className="mt-0.5 font-mono break-all">
                     {JSON.stringify(entry.sebelum)}
                   </div>
                 </div>
               )}
 
               {entry.sesudah && (
-                <div className="mt-1.5 rounded-lg bg-white p-2 text-[11px] text-[#17191c]">
-                  <div className="font-semibold text-[#646d7a]">Sesudah:</div>
-                  <div className="font-mono break-all">
+                <div className="mt-1.5 rounded-lg border border-line bg-surface p-2 text-xs text-ink-secondary">
+                  <div className="font-medium text-ink-muted">Sesudah</div>
+                  <div className="mt-0.5 font-mono break-all">
                     {JSON.stringify(entry.sesudah)}
                   </div>
                 </div>
               )}
 
-              <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[#646d7a]">
-                <span>{entry.createdAt}</span>
+              <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-ink-muted">
+                <span className="tabular-nums">{entry.createdAt}</span>
                 {entry.undoneAt ? (
-                  <span className="font-semibold text-amber-800">
-                    Sudah di-undo
-                  </span>
+                  <span className="font-medium text-warning">Sudah dibatalkan</span>
                 ) : entry.undoSnapshot ? (
                   <button
                     type="button"
                     onClick={() => void undoAudit(entry.id)}
-                    className="rounded-lg border border-[#d6e0ee] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#2868d7] transition hover:bg-[#edf4ff]"
+                    className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-accent transition-colors hover:border-accent/30 hover:bg-accent-soft"
                   >
-                    Undo
+                    Batalkan
                   </button>
                 ) : null}
               </div>

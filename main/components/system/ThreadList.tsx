@@ -24,15 +24,18 @@ export function ThreadList({
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
+        aria-expanded={open}
         className="mb-2 flex w-full items-center justify-between text-left"
       >
-        <span className="text-[9px] font-extrabold tracking-[0.1em] text-[#929aa5] uppercase">
-          SESI ANALISIS ({threads.length})
+        <span className="text-xs font-medium text-ink-secondary">
+          Sesi analisis ({threads.length})
         </span>
         <ChevronDown
-          className={`h-3 w-3 text-[#929aa5] transition-transform ${
+          className={`h-4 w-4 text-ink-muted transition-transform ${
             open ? "rotate-0" : "-rotate-90"
           }`}
+          strokeWidth={1.5}
+          aria-hidden="true"
         />
       </button>
 
@@ -43,10 +46,10 @@ export function ThreadList({
             return (
               <div
                 key={thread.id}
-                className={`group flex items-center justify-between rounded-[9px] px-2.5 py-1.5 text-[11px] transition ${
+                className={`group flex items-center justify-between gap-1 rounded-lg px-2.5 py-2 text-[13px] transition-colors ${
                   isActive
-                    ? "bg-[#edf4ff] font-bold text-[#315f9d]"
-                    : "text-[#69727d] hover:bg-[#f5f7fa]"
+                    ? "bg-accent-soft font-medium text-accent-hover"
+                    : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
                 }`}
               >
                 <button
@@ -55,7 +58,7 @@ export function ThreadList({
                   className="min-w-0 flex-1 text-left"
                 >
                   <div className="truncate">{thread.title}</div>
-                  <div className="text-[9px] font-normal text-[#9aa3b0]">
+                  <div className="mt-0.5 text-xs font-normal text-ink-muted">
                     {thread.updatedAt}
                   </div>
                 </button>
@@ -67,9 +70,13 @@ export function ThreadList({
                       onDeleteThread(thread.id);
                     }}
                     aria-label={`Hapus percakapan ${thread.title}`}
-                    className="ml-1.5 rounded p-0.5 text-[#9aa2ad] opacity-0 transition group-hover:opacity-100 hover:bg-white hover:text-rose-600"
+                    className="rounded-md p-1 text-ink-muted opacity-0 transition group-hover:opacity-100 hover:bg-surface hover:text-danger focus-visible:opacity-100"
                   >
-                    <Trash2 className="h-3 w-3" />
+                    <Trash2
+                      className="h-4 w-4"
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    />
                   </button>
                 )}
               </div>

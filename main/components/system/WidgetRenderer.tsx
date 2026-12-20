@@ -5,6 +5,7 @@ import { isCatalogComponent } from "@/lib/ai-ui/catalog";
 import { getWidgetGridClasses } from "@/lib/ai-ui/layout";
 import { WIDGET_REGISTRY } from "@/lib/ai-ui/registry";
 import type { CanvasWidgetNode } from "@/lib/ai-ui/schemas";
+import { useWorkspace } from "./WorkspaceContext";
 
 type WidgetRendererProps = {
   widget: CanvasWidgetNode;
@@ -15,6 +16,7 @@ export function WidgetRenderer({
   widget,
   embedded = false,
 }: WidgetRendererProps) {
+  const { decideAction, busyActionId } = useWorkspace();
   const content = !isCatalogComponent(widget.component_type) ? (
     <UnknownWidgetFallback
       componentType={widget.component_type}
@@ -26,6 +28,9 @@ export function WidgetRenderer({
       return (
         <Component
           {...widget.props}
+          {...(widget.component_type === "action_proposal"
+            ? { onDecide: decideAction, busyActionId }
+            : {})}
           loading={widget.loading}
           error={widget.error}
         />

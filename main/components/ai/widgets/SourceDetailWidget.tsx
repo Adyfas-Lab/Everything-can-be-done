@@ -26,74 +26,70 @@ export function SourceDetailWidget({
       badge={
         selfCheck ? (
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-              passed
-                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                : "border-amber-200 bg-amber-50 text-amber-800"
+            className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+              passed ? "text-positive" : "text-warning"
             }`}
           >
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                passed ? "bg-emerald-500" : "bg-amber-500"
+                passed ? "bg-positive" : "bg-warning"
               }`}
             />
-            Self-Check {passed ? "Lulus" : "Perlu Dicek"}
+            Pemeriksaan {passed ? "lulus" : "perlu dicek"}
           </span>
         ) : null
       }
     >
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="space-y-2.5">
-          <div className="text-[11.5px] font-medium text-[#646d7a]">
-            Sumber file & definisi metrik
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <div className="space-y-3">
+          <div className="text-xs font-medium text-ink-secondary">
+            Sumber file dan definisi metrik
           </div>
 
           {files.length > 0 ? (
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               {files.map((f) => (
                 <div
                   key={`${f.name}-${f.jenis}`}
-                  className="flex items-center justify-between rounded-xl border border-[#eef1f6] bg-[#fafbfd] px-3 py-2 text-[12px]"
+                  className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface-warm px-3 py-2.5 text-xs"
                 >
                   <div className="min-w-0">
-                    <div className="truncate font-medium text-[#17191c]">
+                    <div className="truncate text-xs font-medium text-ink">
                       {f.name}
                     </div>
-                    <div className="text-[11px] font-normal text-[#646d7a]">
-                      Jenis: {f.jenis} · Status: {f.status}
+                    <div className="mt-0.5 text-xs font-normal text-ink-muted">
+                      {f.jenis} · {f.status}
                     </div>
                   </div>
-                  <span className="shrink-0 rounded-md bg-white px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#475364]">
+                  <span className="shrink-0 text-xs font-normal tabular-nums text-ink-secondary">
                     {f.rowCount} baris
                   </span>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="rounded-xl border border-dashed border-[#e4e9f0] bg-[#fafbfd] px-3 py-2.5 text-[12px] leading-[1.5] font-normal text-[#646d7a]">
+            <div className="rounded-lg border border-dashed border-line-strong bg-surface-warm px-3.5 py-3 text-xs leading-relaxed font-normal text-ink-secondary">
               Menggunakan dataset demo atau belum ada file diunggah.
             </div>
           )}
 
           {(period || datasetVersion || formulaSummary) && (
-            <div className="rounded-xl border border-[#eef1f6] bg-[#f8fafc] p-3 text-[12px] leading-[1.55] font-normal text-[#525d6b]">
+            <div className="space-y-1 rounded-lg border border-line bg-surface-warm p-3.5 text-xs leading-relaxed font-normal text-ink-secondary">
               {period && (
                 <div>
-                  <span className="font-medium text-[#17191c]">Periode:</span>{" "}
+                  <span className="font-medium text-ink">Periode:</span>{" "}
                   {period}
                 </div>
               )}
               {datasetVersion && (
                 <div>
-                  <span className="font-medium text-[#17191c]">
-                    Template / Versi:
-                  </span>{" "}
+                  <span className="font-medium text-ink">Versi:</span>{" "}
                   {datasetVersion}
                 </div>
               )}
               {formulaSummary && (
-                <div className="mt-1">
-                  <span className="font-medium text-[#17191c]">Rumus:</span>{" "}
+                <div>
+                  <span className="font-medium text-ink">Rumus:</span>{" "}
                   {formulaSummary}
                 </div>
               )}
@@ -101,42 +97,43 @@ export function SourceDetailWidget({
           )}
         </div>
 
-        <div className="space-y-2.5">
-          <div className="text-[11.5px] font-medium text-[#646d7a]">
-            Verifikasi invarian deterministik
+        <div className="space-y-3">
+          <div className="text-xs font-medium text-ink-secondary">
+            Pemeriksaan perhitungan
           </div>
 
           {hasChecks && selfCheck ? (
-            <ul className="space-y-1.5">
+            <ul className="space-y-2">
               {selfCheck.pemeriksaan.map((item) => (
                 <li
                   key={item.kode}
-                  className="flex items-start justify-between gap-2 rounded-xl border border-[#eef1f6] bg-[#fafbfd] px-3 py-2 text-[12px]"
+                  className="flex items-start justify-between gap-3 rounded-lg border border-line bg-surface-warm px-3.5 py-2.5 text-xs"
                 >
-                  <div>
-                    <div className="font-medium text-[#17191c]">
-                      {item.nama}
-                    </div>
-                    <div className="text-[11px] leading-[1.45] font-normal text-[#646d7a]">
+                  <div className="min-w-0">
+                    <div className="font-medium text-ink">{item.nama}</div>
+                    <div className="mt-1 text-xs leading-relaxed font-normal text-ink-muted">
                       {item.detail}
                     </div>
                   </div>
                   <span
-                    className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-                      item.lulus
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                        : "border-rose-200 bg-rose-50 text-rose-700"
+                    className={`inline-flex shrink-0 items-center gap-1.5 text-xs font-medium ${
+                      item.lulus ? "text-positive" : "text-danger"
                     }`}
                   >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        item.lulus ? "bg-positive" : "bg-danger"
+                      }`}
+                    />
                     {item.lulus ? "Lulus" : "Gagal"}
                   </span>
                 </li>
               ))}
             </ul>
           ) : (
-            <div className="rounded-xl border border-dashed border-[#e4e9f0] bg-[#fafbfd] px-3 py-3 text-[12px] leading-[1.5] font-normal text-[#646d7a]">
+            <div className="rounded-lg border border-dashed border-line-strong bg-surface-warm px-3.5 py-3 text-xs leading-relaxed font-normal text-ink-secondary">
               Jalankan perhitungan atau muat data demo untuk melihat hasil
-              verifikasi invarian matematis.
+              pemeriksaan.
             </div>
           )}
         </div>

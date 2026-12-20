@@ -150,7 +150,7 @@ export function CanvasViewport({ children }: { children: ReactNode }) {
   return (
     <main
       ref={canvasRef}
-      aria-label="Infinite canvas"
+      aria-label="Kanvas analisis"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
@@ -159,22 +159,22 @@ export function CanvasViewport({ children }: { children: ReactNode }) {
         activeTool === "hand" ? "tool-hand" : "tool-select"
       } ${isDragging ? "dragging" : ""}`}
       style={{
-        backgroundPosition: `${tx % 22}px ${ty % 22}px`,
+        backgroundPosition: `${tx % 24}px ${ty % 24}px`,
       }}
     >
       {canvasLoading && !hasContent ? (
-        <div className="flex h-full items-center justify-center p-6 md:pl-[376px]">
+        <div className="athena-state-layer">
           <LoadingState />
         </div>
       ) : canvasError && !hasContent ? (
-        <div className="flex h-full items-center justify-center p-6 md:pl-[376px]">
+        <div className="athena-state-layer">
           <ErrorState
             message={canvasError}
             onRetry={() => void refreshWorkspace()}
           />
         </div>
       ) : !hasContent ? (
-        <div className="flex h-full items-center justify-center p-6 md:pl-[376px]">
+        <div className="athena-state-layer">
           <EmptyState
             actionLabel="Muat Data Demo"
             onAction={() => void seedDemo()}

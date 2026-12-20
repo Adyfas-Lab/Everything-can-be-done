@@ -55,16 +55,16 @@ export function ReconciliationTemplate({
 
   return (
     <TemplateShell
-      title="Rekonsiliasi & Audit Selisih Dana"
+      title="Rekonsiliasi & audit selisih dana"
       description="Pencocokan estimasi bersih dengan pencairan aktual marketplace per nomor pesanan."
       selfCheck={snapshot?.selfCheck}
     >
       <div className="col-span-1 md:col-span-8 lg:col-span-8">
         <ComparisonWidget
-          title="Estimasi vs Aktual"
-          leftLabel="Estimasi Net"
+          title="Estimasi vs aktual"
+          leftLabel="Estimasi net"
           leftValue={estimasiNet}
-          rightLabel="Aktual Cair"
+          rightLabel="Aktual cair"
           rightValue={aktualCair}
           unit="rupiah"
           differenceLabel={
@@ -76,7 +76,7 @@ export function ReconciliationTemplate({
 
       <div className="col-span-1 md:col-span-8 lg:col-span-4">
         <MetricCard
-          title="Dana Belum Cair"
+          title="Dana belum cair"
           value={danaBelumCair}
           unit="rupiah"
           subtitle="Pesanan belum masuk mutasi"
@@ -86,15 +86,15 @@ export function ReconciliationTemplate({
 
       <div className="col-span-1 md:col-span-8 lg:col-span-12">
         <DataTable
-          title="Rekonsiliasi per Order"
+          title="Rekonsiliasi per order"
           columns={
             orderTable?.type === "tabel"
               ? orderTable.data.kolom
               : [
-                  { key: "orderId", label: "Order ID", format: "text" },
+                  { key: "orderId", label: "ID pesanan", format: "text" },
                   { key: "produk", label: "Produk", format: "text" },
-                  { key: "estimasiNet", label: "Estimasi Net", format: "rupiah" },
-                  { key: "aktualNet", label: "Aktual Cair", format: "rupiah" },
+                  { key: "estimasiNet", label: "Estimasi net", format: "rupiah" },
+                  { key: "aktualNet", label: "Aktual cair", format: "rupiah" },
                   { key: "selisih", label: "Selisih", format: "rupiah" },
                 ]
           }
@@ -103,12 +103,12 @@ export function ReconciliationTemplate({
       </div>
 
       <div className="col-span-1 md:col-span-8 lg:col-span-6">
-        <FindingListWidget title="Penyebab Selisih" items={findings} />
+        <FindingListWidget title="Penyebab selisih" items={findings} />
       </div>
 
       <div className="col-span-1 md:col-span-8 lg:col-span-6">
         <ActionProposalWidget
-          title="Usulan Tindakan"
+          title="Usulan tindakan"
           items={snapshot?.pendingActions ?? []}
           onDecide={onDecide}
           busyActionId={busyActionId}

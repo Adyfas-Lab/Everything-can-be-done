@@ -71,7 +71,7 @@ export function ExecutiveSummaryTemplate({
       : [
           {
             id: "demo-prio-1",
-            label: "Margin Produk Negatif",
+            label: "Margin produk negatif",
             category: "Tinggi",
             severity: "tinggi",
             detail: "Topi Polos mencatat rugi setelah potongan marketplace.",
@@ -82,7 +82,7 @@ export function ExecutiveSummaryTemplate({
 
   return (
     <TemplateShell
-      title="Ringkasan Eksekutif Bisnis"
+      title="Ringkasan eksekutif bisnis"
       description="Gambaran KPI inti, perbandingan profit per produk, prioritas masalah, dan usulan keputusan."
       selfCheck={snapshot?.selfCheck}
     >
@@ -133,12 +133,12 @@ export function ExecutiveSummaryTemplate({
       </div>
 
       <div className="col-span-1 md:col-span-8 lg:col-span-6">
-        <FindingListWidget title="Prioritas Masalah" items={findings} />
+        <FindingListWidget title="Prioritas masalah" items={findings} />
       </div>
 
       <div className="col-span-1 md:col-span-8 lg:col-span-12">
         <ActionProposalWidget
-          title="Usulan Tindakan"
+          title="Usulan tindakan"
           items={snapshot?.pendingActions ?? []}
           onDecide={onDecide}
           busyActionId={busyActionId}

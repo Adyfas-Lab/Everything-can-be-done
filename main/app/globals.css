@@ -1,14 +1,55 @@
 @import "tailwindcss";
 
 :root {
-  --background: #fcfdfe;
-  --foreground: #17191c;
+  --paper: #faf8f4;
+  --surface: #ffffff;
+  --surface-warm: #fdfbf7;
+  --surface-sunken: #f5f2ec;
+  --surface-hover: #f4f0e9;
+  --ink: #1f1d1a;
+  --ink-secondary: #5e5a53;
+  --ink-muted: #8a847a;
+  --line: rgba(31, 29, 26, 0.1);
+  --line-strong: rgba(31, 29, 26, 0.18);
+  --accent: #0f766e;
+  --accent-hover: #115e59;
+  --accent-soft: #e8f1ef;
+  --positive: #166534;
+  --positive-soft: #ecf4ee;
+  --warning: #92400e;
+  --warning-soft: #fbf3e6;
+  --danger: #9f2d2d;
+  --danger-soft: #faf0ef;
+  --chart-neutral: #c7bfb2;
+  --background: var(--paper);
+  --foreground: var(--ink);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-manrope), Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-surface-warm: var(--surface-warm);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-surface-hover: var(--surface-hover);
+  --color-ink: var(--ink);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-chart-neutral: var(--chart-neutral);
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
@@ -19,9 +60,14 @@ html {
 }
 
 body {
-  background: var(--background);
+  background-color: var(--paper);
   color: var(--foreground);
   font-family: var(--font-sans);
+}
+
+::selection {
+  background-color: var(--accent-soft);
+  color: var(--ink);
 }
 
 button,
@@ -37,6 +83,11 @@ button:disabled,
 }
 
 :focus-visible {
-  outline: 2px solid #2868d7;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* Signature detail: double rule under totals, borrowed from a ledger book. */
+.ledger-rule {
+  border-bottom: 3px double var(--line-strong);
 }

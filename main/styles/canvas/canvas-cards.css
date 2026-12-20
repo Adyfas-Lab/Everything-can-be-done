@@ -1,26 +1,28 @@
-
+/* Canvas card styles: card shell, per-kind content, and note editing. */
 
 .canvas-object {
   position: relative;
   box-sizing: border-box;
-  padding: 17px 18px;
-  border: 1px solid #e9edf2;
-  border-radius: 15px;
-  background: rgba(255, 255, 255, 0.97);
-  box-shadow: 0 7px 24px rgba(35, 51, 72, 0.055);
-  color: #28313d;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 2px 10px rgba(31, 29, 26, 0.04);
+  color: var(--ink);
   cursor: grab;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
 }
 
 .canvas-object:hover {
-  border-color: #cbd9ef;
-  box-shadow: 0 10px 28px rgba(35, 51, 72, 0.09);
+  border-color: var(--line-strong);
+  box-shadow: 0 4px 16px rgba(31, 29, 26, 0.06);
 }
 
 .canvas-object.is-selected {
-  border-color: var(--canvas-blue);
-  box-shadow: 0 0 0 2px rgba(66, 133, 244, 0.14), 0 10px 28px rgba(35, 51, 72, 0.08);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .object-eyebrow {
@@ -28,11 +30,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  color: #929ba8;
-  font-size: 8px;
-  font-weight: 750;
-  letter-spacing: 0.055em;
-  text-transform: uppercase;
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .object-heading {
@@ -43,31 +43,54 @@
 }
 
 .object-heading p {
-  margin: 7px 0 0;
-  color: #8b95a2;
-  font-size: 10px;
+  margin: 6px 0 0;
+  color: var(--ink-secondary);
+  font-size: 12px;
 }
 
-.metric-object { width: 230px; }
+.metric-object {
+  width: 240px;
+}
+
 .metric-object h2 {
-  margin: 12px 0 3px;
-  color: #242b34;
-  font-size: 27px;
-  font-weight: 750;
-  letter-spacing: -0.055em;
+  margin: 12px 0 4px;
+  color: var(--ink);
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
-.metric-object p { margin: 0; color: #7f8996; font-size: 10px; }
-.object-positive { margin-top: 12px; color: #18865b; font-size: 9px; }
 
-.chart-object { width: 360px; height: 210px; }
+.metric-object p {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+
+.object-positive {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
+  color: var(--positive);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.chart-object {
+  width: 360px;
+  height: 210px;
+}
+
 .object-chart {
   display: flex;
   height: 128px;
   align-items: flex-end;
-  gap: 15px;
+  gap: 14px;
   margin-top: 14px;
   padding: 0 4px;
 }
+
 .object-chart-column {
   display: flex;
   height: 100%;
@@ -75,90 +98,140 @@
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  gap: 7px;
+  gap: 6px;
 }
-.object-chart-column span { color: #a0a8b3; font-size: 8px; }
+
+.object-chart-column span {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+
 .object-chart-bar {
-  width: min(100%, 25px);
-  min-height: 8px;
-  border-radius: 5px 5px 2px 2px;
-  background: #b8cdef;
+  width: min(100%, 24px);
+  min-height: 6px;
+  border-radius: 4px 4px 2px 2px;
+  background: var(--chart-neutral);
 }
-.object-chart-column:nth-child(even) .object-chart-bar { background: #4d86d9; }
 
-.insight-object { width: 270px; }
+.object-chart-column:last-child .object-chart-bar {
+  background: var(--accent);
+}
+
+.insight-object {
+  width: 280px;
+}
+
 .insight-object h3 {
-  margin: 18px 0 8px;
-  color: #303844;
-  font-size: 13px;
-  font-weight: 750;
-}
-.insight-object p, .suggestion-object p {
-  margin: 0;
-  color: #818c99;
-  font-size: 10px;
-  line-height: 1.75;
+  margin: 16px 0 8px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
 }
 
-.table-object { width: 360px; }
+.insight-object p,
+.suggestion-object p {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.table-object {
+  width: 360px;
+}
+
 .table-object table {
   width: 100%;
-  margin-top: 14px;
+  margin-top: 12px;
   border-collapse: collapse;
-  font-size: 10px;
+  font-size: 12px;
 }
-.table-object th, .table-object td {
-  padding: 10px 5px;
-  border-bottom: 1px solid #f0f2f5;
+
+.table-object th,
+.table-object td {
+  padding: 9px 6px;
+  border-bottom: 1px solid var(--line);
   text-align: left;
 }
-.table-object th { color: #9aa3ae; font-weight: 550; }
-.table-object td { color: #596473; }
-.table-object td:last-child { color: #18865b; font-weight: 650; }
 
-.suggestion-object { width: 275px; }
-.suggestion-object p { margin: 17px 0 12px; }
+.table-object th {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.table-object td {
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.table-object td:last-child {
+  color: var(--positive);
+  font-weight: 600;
+}
+
+.suggestion-object {
+  width: 280px;
+}
+
+.suggestion-object p {
+  margin: 16px 0 12px;
+}
+
 .object-tag {
   display: inline-flex;
   margin-right: 6px;
-  padding: 5px 9px;
-  border: 1px solid #e9edf2;
-  border-radius: 7px;
-  color: #7c8795;
-  font-size: 9px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-warm);
+  color: var(--ink-secondary);
+  font-size: 11px;
 }
 
 .note-object {
-  width: 230px;
+  width: 240px;
   min-height: 145px;
-  border-color: #eee7c7;
-  background: #fffdf2;
+  border-color: rgba(146, 64, 14, 0.22);
+  background: var(--warning-soft);
   cursor: grab;
 }
+
 .note-object textarea {
   display: block;
   width: 100%;
   min-height: 88px;
-  margin-top: 12px;
+  margin-top: 10px;
   resize: vertical;
   border: 0;
   outline: 0;
   background: transparent;
-  color: #55534a;
+  color: var(--ink-secondary);
   font: inherit;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.6;
   user-select: text;
 }
+
+.note-object textarea::placeholder {
+  color: var(--ink-muted);
+}
+
 .note-delete {
-  width: 22px;
-  height: 22px;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #92908a;
+  color: var(--ink-muted);
   cursor: pointer;
-  font-size: 17px;
-  line-height: 1;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
 }
-.note-delete:hover { background: rgba(0, 0, 0, 0.06); }
+
+.note-delete:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}

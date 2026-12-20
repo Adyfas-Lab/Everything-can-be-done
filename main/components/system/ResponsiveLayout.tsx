@@ -16,29 +16,29 @@ export function ResponsiveLayout({
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
       {/* Mobile tab switcher */}
-      <div className="flex border-b border-[#e6ebf1] bg-white px-3 py-2 md:hidden">
-        <div className="grid w-full grid-cols-2 gap-1 rounded-xl bg-[#f3f5f9] p-1">
+      <div className="flex border-b border-line bg-surface px-3 py-2 md:hidden">
+        <div className="grid w-full grid-cols-2 gap-1 rounded-xl bg-surface-sunken p-1">
           <button
             type="button"
             onClick={() => setMobileTab("chat")}
-            className={`rounded-lg py-1.5 text-[11px] font-bold transition ${
+            className={`rounded-lg py-1.5 text-xs font-medium transition-colors ${
               mobileTab === "chat"
-                ? "bg-white text-[#1f2630] shadow-xs"
-                : "text-[#6d7887]"
+                ? "bg-surface text-ink"
+                : "text-ink-secondary hover:text-ink"
             }`}
           >
-            Chat Agen
+            Chat agen
           </button>
           <button
             type="button"
             onClick={() => setMobileTab("canvas")}
-            className={`rounded-lg py-1.5 text-[11px] font-bold transition ${
+            className={`rounded-lg py-1.5 text-xs font-medium transition-colors ${
               mobileTab === "canvas"
-                ? "bg-white text-[#1f2630] shadow-xs"
-                : "text-[#6d7887]"
+                ? "bg-surface text-ink"
+                : "text-ink-secondary hover:text-ink"
             }`}
           >
-            Canvas Analisis
+            Kanvas analisis
           </button>
         </div>
       </div>
@@ -47,7 +47,7 @@ export function ResponsiveLayout({
       <aside
         className={`${
           mobileTab === "chat" ? "flex" : "hidden"
-        } min-h-0 w-full flex-col border-r border-[#e6ebf1] bg-[#f6f8fb] md:flex md:w-[310px] md:shrink-0 lg:w-[368px]`}
+        } min-h-0 w-full flex-col border-r border-line bg-surface md:flex md:w-[300px] md:shrink-0 lg:w-[340px]`}
       >
         {sidebar}
       </aside>

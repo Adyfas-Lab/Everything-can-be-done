@@ -5,16 +5,20 @@ import type { ActionProposalWidgetProps } from "@/lib/ai-ui/schemas";
 import type { PendingAction } from "@/lib/analysis/types";
 import { WidgetCardShell } from "./WidgetState";
 
-function statusBadge(status: PendingAction["status"]) {
+function statusStyle(status: PendingAction["status"]): {
+  dot: string;
+  text: string;
+  label: string;
+} {
   switch (status) {
     case "diterapkan":
-      return "border-emerald-200 bg-emerald-50 text-emerald-700";
+      return { dot: "bg-positive", text: "text-positive", label: "Diterapkan" };
     case "ditolak":
-      return "border-rose-200 bg-rose-50 text-rose-700";
+      return { dot: "bg-danger", text: "text-danger", label: "Ditolak" };
     case "dibatalkan":
-      return "border-slate-200 bg-slate-100 text-slate-600";
+      return { dot: "bg-ink-muted", text: "text-ink-secondary", label: "Dibatalkan" };
     default:
-      return "border-amber-200 bg-amber-50 text-amber-700";
+      return { dot: "bg-warning", text: "text-warning", label: "Diusulkan" };
   }
 }
 
@@ -45,7 +49,10 @@ export function ActionProposalWidget({
     const orig = item.parameter[editKey];
     const parsedVal =
       typeof orig === "number" ? Number(editValue) : editValue.trim();
-    if (typeof orig === "number" && (!Number.isFinite(parsedVal) || (parsedVal as number) <= 0)) {
+    if (
+      typeof orig === "number" &&
+      (!Number.isFinite(parsedVal) || (parsedVal as number) <= 0)
+    ) {
       return;
     }
     onDecide(item.id, "ubah", {
@@ -54,6 +61,8 @@ export function ActionProposalWidget({
     });
     setEditingId(null);
   }
+
+  const pendingCount = items.filter((i) => i.status === "diusulkan").length;
 
   return (
     <WidgetCardShell
@@ -65,8 +74,8 @@ export function ActionProposalWidget({
       emptyMessage="Belum ada usulan tindakan yang menunggu persetujuan."
       badge={
         items.length > 0 ? (
-          <span className="rounded-full border border-[#dce6f5] bg-[#edf4ff] px-2 py-0.5 text-[11px] font-medium text-[#2868d7]">
-            {items.filter((i) => i.status === "diusulkan").length} menunggu
+          <span className="text-xs font-normal text-ink-muted">
+            {pendingCount} menunggu
           </span>
         ) : null
       }
@@ -76,70 +85,71 @@ export function ActionProposalWidget({
           const isPending = item.status === "diusulkan";
           const isBusy = busyActionId === item.id;
           const isEditing = editingId === item.id;
+          const status = statusStyle(item.status);
 
           return (
             <div
               key={item.id}
-              className="rounded-xl border border-[#e8edf4] bg-[#fafbfd] p-3.5"
+              className="rounded-lg border border-line bg-surface-warm p-4"
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <div className="text-[12.5px] leading-[1.4] font-medium text-[#17191c]">
+                <div className="min-w-0">
+                  <div className="text-sm leading-snug font-medium text-ink">
                     {item.preview}
                   </div>
-                  <div className="mt-0.5 text-[11px] font-normal text-[#646d7a]">
-                    Target: <span className="font-medium text-[#374151]">{item.target}</span>
+                  <div className="mt-1 text-xs font-normal text-ink-secondary">
+                    Target:{" "}
+                    <span className="font-medium text-ink">
+                      {item.target}
+                    </span>
                   </div>
                 </div>
                 <span
-                  className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${statusBadge(
-                    item.status,
-                  )}`}
+                  className={`inline-flex shrink-0 items-center gap-1.5 text-xs font-medium ${status.text}`}
                 >
-                  {item.status}
+                  <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
+                  {status.label}
                 </span>
               </div>
 
-              <p className="mt-2 text-[12px] leading-[1.55] font-normal text-[#525d6b]">
+              <p className="mt-2.5 text-xs leading-relaxed font-normal text-ink-secondary">
                 {item.alasan}
               </p>
 
               {Object.keys(item.bukti).length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1.5">
+                <dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
                   {Object.entries(item.bukti).map(([k, v]) => (
-                    <span
-                      key={k}
-                      className="rounded-full border border-[#e5e8ed] bg-white px-2.5 py-0.5 text-[11px] font-normal text-[#596371]"
-                    >
-                      {k}: <span className="font-medium text-[#17191c]">{String(v)}</span>
-                    </span>
+                    <div key={k} className="inline-flex gap-1">
+                      <dt className="text-ink-muted">{k}</dt>
+                      <dd className="font-medium text-ink">{String(v)}</dd>
+                    </div>
                   ))}
-                </div>
+                </dl>
               )}
 
               {isEditing && (
-                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-[#d6e3f8] bg-white p-2.5">
-                  <label className="text-[11px] font-medium text-[#4c5868]">
-                    {editKey}:
+                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface p-3">
+                  <label className="text-xs font-medium text-ink-secondary">
+                    {editKey}
                   </label>
                   <input
                     type="text"
                     value={editValue}
                     onChange={(e) => setEditValue(e.target.value)}
-                    className="min-w-0 flex-1 rounded-md border border-[#d0d8e4] px-2 py-1 text-[12px] text-[#17191c] focus:border-[#2868d7] focus:ring-2 focus:ring-[#2868d7]/25"
+                    className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
                   />
                   <button
                     type="button"
                     disabled={isBusy}
                     onClick={() => submitEdit(item)}
-                    className="rounded-md bg-[#4285f4] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#2868d7] disabled:opacity-50"
+                    className="inline-flex h-8 items-center rounded-lg bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
                   >
                     Simpan
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditingId(null)}
-                    className="rounded-md border border-[#e2e7ef] px-2 py-1 text-[11px] font-medium text-[#5b6676] hover:bg-[#f5f7fa]"
+                    className="inline-flex h-8 items-center rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink"
                   >
                     Batal
                   </button>
@@ -147,20 +157,20 @@ export function ActionProposalWidget({
               )}
 
               {isPending && onDecide && !isEditing && (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
+                <div className="mt-4 flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     disabled={isBusy}
                     onClick={() => onDecide(item.id, "setuju")}
-                    className="rounded-lg bg-[#14704b] px-3 py-1.5 text-[12px] font-medium text-white transition hover:bg-[#0f5c3d] disabled:opacity-50"
+                    className="inline-flex h-8 items-center rounded-lg bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
                   >
-                    {isBusy ? "Memproses..." : "Setuju"}
+                    {isBusy ? "Memproses" : "Setuju"}
                   </button>
                   <button
                     type="button"
                     disabled={isBusy}
                     onClick={() => openEdit(item)}
-                    className="rounded-lg border border-[#d8e1ec] bg-white px-3 py-1.5 text-[12px] font-medium text-[#334050] transition hover:bg-[#f2f6fb] disabled:opacity-50"
+                    className="inline-flex h-8 items-center rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-50"
                   >
                     Ubah
                   </button>
@@ -168,7 +178,7 @@ export function ActionProposalWidget({
                     type="button"
                     disabled={isBusy}
                     onClick={() => onDecide(item.id, "tolak")}
-                    className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-[12px] font-medium text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
+                    className="inline-flex h-8 items-center rounded-lg border border-line bg-surface px-3 text-xs font-medium text-danger transition-colors hover:bg-danger-soft disabled:opacity-50"
                   >
                     Tolak
                   </button>

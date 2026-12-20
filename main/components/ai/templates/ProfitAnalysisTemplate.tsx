@@ -53,7 +53,7 @@ export function ProfitAnalysisTemplate({ snapshot }: TemplateComponentProps) {
 
   return (
     <TemplateShell
-      title="Analisis Profit & Margin SKU"
+      title="Analisis profit & margin SKU"
       description="Bedah omzet, total HPP, laba bersih, rincian per produk, produk rugi, dan sumber data."
       selfCheck={snapshot?.selfCheck}
     >
@@ -101,12 +101,12 @@ export function ProfitAnalysisTemplate({ snapshot }: TemplateComponentProps) {
       </div>
 
       <div className="col-span-1 md:col-span-8 lg:col-span-6">
-        <FindingListWidget title="Produk Rugi & Margin Tipis" items={findings} />
+        <FindingListWidget title="Produk rugi & margin tipis" items={findings} />
       </div>
 
       <div className="col-span-1 md:col-span-8 lg:col-span-12">
         <DataTable
-          title="Detail Profit Produk"
+          title="Detail profit produk"
           columns={
             tableWidget?.type === "tabel"
               ? tableWidget.data.kolom

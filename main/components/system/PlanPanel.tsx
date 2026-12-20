@@ -2,28 +2,19 @@
 
 import type { PlanTask, PlanTaskStatus } from "@/lib/agent/state";
 
-function statusMeta(status: PlanTaskStatus): { label: string; cls: string } {
+function statusMeta(status: PlanTaskStatus): {
+  label: string;
+  dot: string;
+} {
   switch (status) {
     case "done":
-      return {
-        label: "Selesai",
-        cls: "border-emerald-200 bg-emerald-50 text-emerald-700",
-      };
+      return { label: "Selesai", dot: "bg-positive" };
     case "in_progress":
-      return {
-        label: "Berjalan",
-        cls: "border-blue-200 bg-blue-50 text-blue-700",
-      };
+      return { label: "Berjalan", dot: "bg-accent" };
     case "blocked":
-      return {
-        label: "Terblokir",
-        cls: "border-rose-200 bg-rose-50 text-rose-700",
-      };
+      return { label: "Terblokir", dot: "bg-danger" };
     default:
-      return {
-        label: "Menunggu",
-        cls: "border-slate-200 bg-slate-100 text-slate-600",
-      };
+      return { label: "Menunggu", dot: "bg-ink-muted" };
   }
 }
 
@@ -31,24 +22,23 @@ export function PlanPanel({ steps }: { steps: PlanTask[] }) {
   if (steps.length === 0) return null;
 
   return (
-    <div className="rounded-[12px] border border-[#e4e9f0] bg-[#fafbfd] p-2.5">
-      <div className="mb-2 text-[9px] font-extrabold tracking-[0.08em] text-[#7c8796] uppercase">
-        Rencana Agen
+    <div className="rounded-xl border border-line bg-surface-warm p-3">
+      <div className="mb-2 text-xs font-medium text-ink-secondary">
+        Rencana agen
       </div>
-      <ul className="space-y-1.5">
+      <ul className="space-y-2">
         {steps.map((step) => {
           const meta = statusMeta(step.status);
           return (
             <li
               key={step.id}
-              className="flex items-center justify-between gap-2 text-[11px]"
+              className="flex items-center justify-between gap-2 text-[13px]"
             >
-              <span className="min-w-0 truncate font-medium text-[#303947]">
+              <span className="min-w-0 truncate font-medium text-ink">
                 {step.judul}
               </span>
-              <span
-                className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-semibold ${meta.cls}`}
-              >
+              <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-ink-secondary">
+                <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
                 {meta.label}
               </span>
             </li>

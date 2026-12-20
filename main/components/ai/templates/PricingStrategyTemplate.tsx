@@ -29,13 +29,13 @@ export function PricingStrategyTemplate({
 
   return (
     <TemplateShell
-      title="Strategi Harga & Break-Even"
-      description="Evaluasi titik impas (BEP), margin efektif, dan usulan harga jual baru."
+      title="Strategi harga & titik impas"
+      description="Evaluasi titik impas, margin efektif, dan usulan harga jual baru."
       selfCheck={snapshot?.selfCheck}
     >
       <div className="col-span-1 md:col-span-4 lg:col-span-4">
         <MetricCard
-          title="Produk Rugi / Perlu Revisi"
+          title="Produk rugi / perlu revisi"
           value={rugiCount}
           unit="angka"
           subtitle="SKU di bawah target margin"
@@ -45,7 +45,7 @@ export function PricingStrategyTemplate({
 
       <div className="col-span-1 md:col-span-8 lg:col-span-8">
         <BarChartWidget
-          title="Harga Saat Ini vs Rekomendasi"
+          title="Harga saat ini vs rekomendasi"
           categories={
             chart?.type === "grafik_batang"
               ? chart.data.kategori
@@ -65,7 +65,7 @@ export function PricingStrategyTemplate({
 
       <div className="col-span-1 md:col-span-8 lg:col-span-12">
         <DataTable
-          title="Harga Impas dan Target Margin"
+          title="Harga impas dan target margin"
           columns={
             table?.type === "tabel"
               ? table.data.kolom
@@ -86,7 +86,7 @@ export function PricingStrategyTemplate({
 
       <div className="col-span-1 md:col-span-8 lg:col-span-6">
         <InsightCard
-          title="Penjelasan Harga"
+          title="Penjelasan harga"
           summary="Rekomendasi harga dihitung dari HPP ditambah tarif potongan efektif marketplace dan target margin bersih."
           tone="waspada"
           evidenceRef="Mesin Strategi Harga Deterministik"
@@ -95,7 +95,7 @@ export function PricingStrategyTemplate({
 
       <div className="col-span-1 md:col-span-8 lg:col-span-6">
         <ActionProposalWidget
-          title="Usulan Harga Baru"
+          title="Usulan harga baru"
           items={snapshot?.pendingActions ?? []}
           onDecide={onDecide}
           busyActionId={busyActionId}

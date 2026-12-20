@@ -1,6 +1,23 @@
 "use client";
 
+import {
+  Hand,
+  LayoutGrid,
+  LayoutTemplate,
+  Maximize2,
+  Minus,
+  MousePointer2,
+  Plus,
+  RefreshCw,
+  StickyNote,
+} from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
+
+const iconProps = {
+  className: "h-4 w-4",
+  strokeWidth: 1.5,
+  "aria-hidden": true,
+} as const;
 
 export function CanvasToolbar() {
   const {
@@ -14,24 +31,27 @@ export function CanvasToolbar() {
     zoomBy,
     fitCanvas,
     refreshWorkspace,
-    auditOpen,
-    setAuditOpen,
     toastMessage,
     showToast,
   } = useWorkspace();
 
   return (
     <>
-      <div className="athena-toolbar athena-glass" role="toolbar" aria-label="Canvas tools">
+      <div
+        className="athena-toolbar"
+        role="toolbar"
+        aria-label="Alat kanvas"
+      >
         <button
           type="button"
           className={activeTool === "select" ? "active" : undefined}
           onClick={() => {
             setActiveTool("select");
-            showToast("Mode Select aktif");
+            showToast("Mode pilih aktif");
           }}
         >
-          ↖ Select
+          <MousePointer2 {...iconProps} />
+          <span>Pilih</span>
         </button>
 
         <button
@@ -39,92 +59,113 @@ export function CanvasToolbar() {
           className={activeTool === "hand" ? "active" : undefined}
           onClick={() => {
             setActiveTool("hand");
-            showToast("Mode Hand: seret untuk geser canvas");
+            showToast("Mode geser: seret kanvas untuk memindahkan");
           }}
         >
-          ✋ Hand
+          <Hand {...iconProps} />
+          <span>Geser</span>
         </button>
 
-        <button type="button" onClick={addNote}>
-          ▤ Note
+        <button
+          type="button"
+          aria-label="Tambah catatan"
+          title="Tambah catatan"
+          onClick={addNote}
+        >
+          <StickyNote {...iconProps} />
+          <span>Catatan</span>
         </button>
 
         <span className="athena-toolbar-sep" />
 
         <button
           type="button"
+          aria-label="Rapikan posisi kartu"
           title="Rapikan posisi kartu"
           onClick={resetCardPositions}
         >
-          ▦
+          <LayoutGrid {...iconProps} />
         </button>
 
         <button
           type="button"
+          aria-label={
+            viewMode === "template"
+              ? "Tampilkan tampilan kartu"
+              : "Tampilkan tampilan template"
+          }
+          title={
+            viewMode === "template"
+              ? "Tampilkan tampilan kartu"
+              : "Tampilkan tampilan template"
+          }
           className={viewMode === "template" ? "active" : undefined}
-          title="Ubah tampilan Canvas Tree / Template"
           onClick={() => {
             const next = viewMode === "tree" ? "template" : "tree";
             setViewMode(next);
             showToast(
               next === "template"
-                ? "Tampilan Template aktif"
-                : "Tampilan Infinite Cards aktif",
+                ? "Tampilan template aktif"
+                : "Tampilan kartu aktif",
             );
           }}
         >
-          ◉
+          <LayoutTemplate {...iconProps} />
         </button>
 
         <button
           type="button"
-          title="Muat ulang snapshot canvas"
+          aria-label="Muat ulang snapshot kanvas"
+          title="Muat ulang snapshot kanvas"
           onClick={() => {
             void refreshWorkspace();
-            showToast("Canvas diperbarui");
+            showToast("Kanvas diperbarui");
           }}
         >
-          ↻
-        </button>
-
-        <button type="button" title="Tambah catatan cepat" onClick={addNote}>
-          ＋
+          <RefreshCw {...iconProps} />
         </button>
       </div>
 
-      <div className="athena-canvas-controls athena-glass">
+      <div className="athena-canvas-controls" aria-label="Kontrol zoom">
         <button
           type="button"
           aria-label="Perkecil zoom"
+          title="Perkecil zoom"
           onClick={() => zoomBy(-0.1)}
         >
-          −
+          <Minus {...iconProps} />
         </button>
-        <span className="athena-zoom-label">{Math.round(scale * 100)}%</span>
+        <span className="athena-zoom-label" aria-live="polite">
+          {Math.round(scale * 100)}%
+        </span>
         <button
           type="button"
           aria-label="Perbesar zoom"
+          title="Perbesar zoom"
           onClick={() => zoomBy(0.1)}
         >
-          ＋
-        </button>
-        <button type="button" onClick={fitCanvas}>
-          Fit
+          <Plus {...iconProps} />
         </button>
         <button
           type="button"
-          aria-label="Audit dan aksi lainnya"
-          onClick={() => setAuditOpen(!auditOpen)}
+          aria-label="Paskan tampilan ke layar"
+          title="Paskan tampilan ke layar"
+          onClick={fitCanvas}
         >
-          ···
+          <Maximize2 {...iconProps} />
+          <span>Pas</span>
         </button>
       </div>
 
       <div className="athena-hint">
-        Drag empty space to pan · Select and drag a card to move · Use controls to zoom
+        Seret area kosong untuk menggeser kanvas · Seret kartu untuk memindahkan
       </div>
 
-      <div className={`athena-toast ${toastMessage ? "show" : ""}`} role="status">
+      <div
+        className={`athena-toast ${toastMessage ? "show" : ""}`}
+        role="status"
+        aria-live="polite"
+      >
         {toastMessage ?? ""}
       </div>
     </>

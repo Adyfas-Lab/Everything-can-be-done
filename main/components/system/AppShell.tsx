@@ -14,7 +14,7 @@ const DEMO_THREADS: SidebarThread[] = [
     id: "thread-demo-1",
     title: "Contoh percakapan",
     updatedAt: "10:42",
-    dateLabel: "HARI INI · 10:42",
+    dateLabel: "Hari ini · 10:42",
     messages: [
       {
         id: "msg-demo-1",
@@ -25,7 +25,7 @@ const DEMO_THREADS: SidebarThread[] = [
       {
         id: "msg-demo-2",
         role: "assistant",
-        content: "Halo! Ini contoh balasan untuk preview komponen sidebar.",
+        content: "Halo, ini contoh balasan untuk pratinjau sidebar.",
         timestamp: "10:42",
       },
     ],
@@ -34,7 +34,7 @@ const DEMO_THREADS: SidebarThread[] = [
     id: "thread-demo-2",
     title: "Ide fitur baru",
     updatedAt: "Kemarin",
-    dateLabel: "KEMARIN · 16:20",
+    dateLabel: "Kemarin · 16:20",
     messages: [
       {
         id: "msg-demo-3",
@@ -45,7 +45,7 @@ const DEMO_THREADS: SidebarThread[] = [
       {
         id: "msg-demo-4",
         role: "assistant",
-        content: "Siap, ini contoh thread kedua di sidebar.",
+        content: "Siap, ini contoh percakapan kedua di sidebar.",
         timestamp: "16:20",
       },
     ],
@@ -63,7 +63,6 @@ function WorkspaceShellInner() {
         <CanvasRenderer />
       </CanvasViewport>
 
-      {/* Sidebar asli tetap dipertahankan tanpa mengubah file sidebar */}
       <WorkspaceSidebar
         initialThreads={DEMO_THREADS}
         isOpen={sidebarOpen}

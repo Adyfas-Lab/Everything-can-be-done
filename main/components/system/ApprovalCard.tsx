@@ -33,24 +33,26 @@ export function ApprovalCard({
   );
 
   return (
-    <div className="rounded-[12px] border border-amber-200 bg-amber-50/75 p-3">
-      <div className="text-[9px] font-extrabold tracking-[0.08em] text-amber-800 uppercase">
-        Persetujuan Diperlukan
+    <div className="rounded-xl border border-warning/25 bg-warning-soft p-3">
+      <div className="text-xs font-medium text-warning">
+        Persetujuan diperlukan
       </div>
-      <p className="mt-1 text-[11px] font-bold text-[#1d2530]">
+      <p className="mt-1 text-[13px] leading-snug font-medium text-ink">
         {approval.preview || `Usulan tindakan untuk ${approval.target ?? "-"}`}
       </p>
       {approval.alasan && (
-        <p className="mt-0.5 text-[10px] text-[#5e646e]">{approval.alasan}</p>
+        <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+          {approval.alasan}
+        </p>
       )}
 
       {editing && firstEntry && (
-        <div className="mt-2 flex items-center gap-1.5">
+        <div className="mt-3 flex items-center gap-1.5">
           <input
             type="text"
             value={editVal}
             onChange={(e) => setEditVal(e.target.value)}
-            className="min-w-0 flex-1 rounded-lg border border-amber-300 bg-white px-2 py-1 text-[11px] outline-none"
+            className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 text-[13px] text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
           />
           <button
             type="button"
@@ -68,7 +70,7 @@ export function ApprovalCard({
               });
               setEditing(false);
             }}
-            className="rounded-lg bg-[#4285f4] px-2.5 py-1 text-[10px] font-semibold text-white"
+            className="h-8 rounded-lg bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
           >
             Simpan
           </button>
@@ -76,12 +78,12 @@ export function ApprovalCard({
       )}
 
       {!editing && (
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
+        <div className="mt-3 flex flex-wrap gap-1.5">
           <button
             type="button"
             disabled={disabled}
             onClick={() => onDecide({ decision: "setuju" })}
-            className="rounded-lg bg-[#168757] px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-[#127149] disabled:opacity-50"
+            className="h-8 rounded-lg bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
           >
             Setuju
           </button>
@@ -90,7 +92,7 @@ export function ApprovalCard({
               type="button"
               disabled={disabled}
               onClick={() => setEditing(true)}
-              className="rounded-lg border border-[#d6dde8] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#334050] hover:bg-[#f5f7fa] disabled:opacity-50"
+              className="h-8 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-50"
             >
               Ubah
             </button>
@@ -99,7 +101,7 @@ export function ApprovalCard({
             type="button"
             disabled={disabled}
             onClick={() => onDecide({ decision: "tolak" })}
-            className="rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-[10px] font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+            className="h-8 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-danger transition-colors hover:bg-danger-soft disabled:opacity-50"
           >
             Tolak
           </button>

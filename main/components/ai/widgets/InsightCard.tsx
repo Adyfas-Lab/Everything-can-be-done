@@ -1,5 +1,6 @@
 "use client";
 
+import { Check } from "lucide-react";
 import { getToneClasses } from "@/lib/ai-ui/format";
 import type { InsightCardProps } from "@/lib/ai-ui/schemas";
 import { WidgetCardShell } from "./WidgetState";
@@ -24,26 +25,30 @@ export function InsightCard({
       emptyMessage="Belum ada ringkasan insight dari hasil tool."
       badge={
         evidenceRef ? (
-          <span
-            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${toneStyles.badge}`}
-          >
-            <span className={`h-1.5 w-1.5 rounded-full ${toneStyles.dot}`} />
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary">
+            <Check
+              className={`h-4 w-4 ${toneStyles.text}`}
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
             Terverifikasi
           </span>
         ) : null
       }
     >
       <div className="space-y-3">
-        <p className="text-[12.5px] leading-[1.6] font-normal text-[#374151]">{summary}</p>
+        <p className="text-sm leading-relaxed font-normal text-ink">
+          {summary}
+        </p>
 
         {highlights && highlights.length > 0 && (
-          <ul className="space-y-1.5 rounded-xl bg-[#f8fafc] p-3">
+          <ul className="space-y-2 rounded-lg border border-line bg-surface-warm p-3.5">
             {highlights.map((point) => (
               <li
                 key={point}
-                className="flex items-start gap-2 text-[12px] leading-[1.5] font-normal text-[#525d6b]"
+                className="flex items-start gap-2 text-xs leading-relaxed font-normal text-ink-secondary"
               >
-                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#4285f4]" />
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
                 <span>{point}</span>
               </li>
             ))}
@@ -51,8 +56,9 @@ export function InsightCard({
         )}
 
         {evidenceRef && (
-          <div className="border-t border-[#f0f3f7] pt-2 text-[11px] font-normal text-[#646d7a]">
-            Bukti rujukan: <span className="font-medium text-[#374151]">{evidenceRef}</span>
+          <div className="border-t border-line pt-3 text-xs font-normal text-ink-muted">
+            Bukti rujukan:{" "}
+            <span className="font-medium text-ink-secondary">{evidenceRef}</span>
           </div>
         )}
       </div>

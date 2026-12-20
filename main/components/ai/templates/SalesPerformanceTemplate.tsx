@@ -27,13 +27,13 @@ export function SalesPerformanceTemplate({
 
   return (
     <TemplateShell
-      title="Performa Penjualan (P1)"
+      title="Performa penjualan"
       description="Pantauan total penjualan, nilai rata-rata order, tren waktu, dan produk terlaris."
       selfCheck={snapshot?.selfCheck}
     >
       <div className="col-span-1 md:col-span-4 lg:col-span-6">
         <MetricCard
-          title="Total Penjualan"
+          title="Total penjualan"
           value={omzet}
           unit="rupiah"
           subtitle="Akumulasi dataset aktif"
@@ -42,7 +42,7 @@ export function SalesPerformanceTemplate({
       </div>
       <div className="col-span-1 md:col-span-4 lg:col-span-6">
         <MetricCard
-          title="Average Order Value"
+          title="Rata-rata nilai order"
           value={aov}
           unit="rupiah"
           subtitle={`${orderCount} transaksi`}
@@ -52,7 +52,7 @@ export function SalesPerformanceTemplate({
 
       <div className="col-span-1 md:col-span-8 lg:col-span-6">
         <LineChartWidget
-          title="Tren Penjualan"
+          title="Tren penjualan"
           subtitle="Distribusi harian"
           labels={["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]}
           series={[
@@ -69,7 +69,7 @@ export function SalesPerformanceTemplate({
 
       <div className="col-span-1 md:col-span-8 lg:col-span-6">
         <BarChartWidget
-          title="Produk Terlaris"
+          title="Produk terlaris"
           categories={["Kemeja Linen", "Sepatu Kanvas", "Topi Polos"]}
           series={[{ name: "Omzet", values: [5400000, 4200000, 2950000] }]}
           unit="rupiah"
@@ -78,7 +78,7 @@ export function SalesPerformanceTemplate({
 
       <div className="col-span-1 md:col-span-8 lg:col-span-8">
         <DataTable
-          title="Penjualan per Produk"
+          title="Penjualan per produk"
           columns={[
             { key: "produk", label: "Produk", format: "text" },
             { key: "qty", label: "Qty", format: "angka" },
@@ -94,7 +94,7 @@ export function SalesPerformanceTemplate({
 
       <div className="col-span-1 md:col-span-8 lg:col-span-4">
         <InsightCard
-          title="Pola Penjualan"
+          title="Pola penjualan"
           summary="Akhir pekan mendorong lonjakan transaksi tertinggi, dengan dua SKU utama menyumbang lebih dari 60% omzet."
           tone="positif"
           evidenceRef="Dataset Penjualan Aktif"

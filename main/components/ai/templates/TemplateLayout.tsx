@@ -28,29 +28,29 @@ export function TemplateShell({
   children: ReactNode;
 }) {
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3 rounded-[16px] border border-[#e6ebf1] bg-white px-5 py-4 shadow-[0_4px_16px_rgba(35,51,72,0.04)]">
-        <div>
-          <h2 className="text-[16px] font-extrabold tracking-[-0.02em] text-[#1c232d]">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-line bg-surface px-5 py-4">
+        <div className="min-w-0">
+          <h2 className="text-xl leading-snug font-semibold tracking-tight text-ink">
             {title}
           </h2>
-          <p className="mt-0.5 text-[12px] text-[#6d7887]">{description}</p>
+          <p className="mt-1 text-xs leading-relaxed font-normal text-ink-secondary">
+            {description}
+          </p>
         </div>
 
         {selfCheck && (
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold ${
-              selfCheck.lulus
-                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                : "border-amber-200 bg-amber-50 text-amber-700"
+            className={`inline-flex shrink-0 items-center gap-1.5 text-xs font-medium ${
+              selfCheck.lulus ? "text-positive" : "text-warning"
             }`}
           >
             <span
-              className={`h-2 w-2 rounded-full ${
-                selfCheck.lulus ? "bg-emerald-500" : "bg-amber-500"
+              className={`h-1.5 w-1.5 rounded-full ${
+                selfCheck.lulus ? "bg-positive" : "bg-warning"
               }`}
             />
-            Self-Check: {selfCheck.lulus ? "Lulus" : "Perlu Dicek"}
+            Pemeriksaan {selfCheck.lulus ? "lulus" : "perlu dicek"}
           </span>
         )}
       </div>

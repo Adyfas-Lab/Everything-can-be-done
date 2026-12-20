@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { X } from "lucide-react";
 import {
   computeDefaultWorldPlacements,
   flattenCanvasWidgets,
@@ -39,14 +40,11 @@ export function CanvasRenderer() {
     const TemplateComponent = TEMPLATE_REGISTRY[activeTemplateKey];
     return (
       <div
-        className="athena-obj"
+        className="athena-obj template-board"
         data-obj-id="template-board"
         style={{
           left: cardPositions["template-board"]?.x ?? 620,
           top: cardPositions["template-board"]?.y ?? 260,
-          width: 1120,
-          padding: 20,
-          background: "rgba(255,255,255,0.92)",
         }}
       >
         <TemplateComponent
@@ -115,7 +113,7 @@ export function CanvasRenderer() {
               top: pos.y,
             }}
           >
-            <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#6b6550]">
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-ink-secondary">
               <span>Catatan</span>
               <button
                 type="button"
@@ -124,9 +122,9 @@ export function CanvasRenderer() {
                   e.stopPropagation();
                   deleteNote(note.id);
                 }}
-                className="grid h-5 w-5 place-items-center rounded text-[14px] leading-none text-[#8a8268] hover:bg-black/5 hover:text-[#2a2822]"
+                className="grid h-6 w-6 place-items-center rounded-md text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
               >
-                ×
+                <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
               </button>
             </div>
             <textarea

@@ -5,28 +5,28 @@ import type { FindingItem, FindingListWidgetProps } from "@/lib/ai-ui/schemas";
 import { WidgetCardShell } from "./WidgetState";
 
 function severityStyle(severity: FindingItem["severity"]): {
-  badge: string;
+  dot: string;
   label: string;
 } {
   switch (severity) {
     case "tinggi":
       return {
-        badge: "border-rose-200 bg-rose-50 text-rose-700",
-        label: "Prioritas Tinggi",
+        dot: "bg-danger",
+        label: "Prioritas tinggi",
       };
     case "sedang":
       return {
-        badge: "border-amber-200 bg-amber-50 text-amber-700",
-        label: "Waspada",
+        dot: "bg-warning",
+        label: "Perlu perhatian",
       };
     case "rendah":
       return {
-        badge: "border-blue-200 bg-blue-50 text-blue-700",
-        label: "Perhatikan",
+        dot: "bg-ink-muted",
+        label: "Pantau",
       };
     default:
       return {
-        badge: "border-slate-200 bg-slate-100 text-slate-700",
+        dot: "bg-ink-muted",
         label: "Info",
       };
   }
@@ -49,8 +49,8 @@ export function FindingListWidget({
       emptyMessage="Tidak ada temuan masalah pada dataset ini."
       badge={
         items.length > 0 ? (
-          <span className="rounded-full border border-[#e3e8f0] bg-[#f8fafc] px-2 py-0.5 text-[11px] font-medium text-[#596371]">
-            {items.length} item
+          <span className="text-xs font-normal text-ink-muted">
+            {items.length} temuan
           </span>
         ) : null
       }
@@ -61,24 +61,22 @@ export function FindingListWidget({
           return (
             <li
               key={item.id}
-              className="rounded-xl border border-[#eef1f6] bg-[#fafbfd] p-3 transition hover:border-[#d5e0ef] hover:bg-white"
+              className="rounded-lg border border-line bg-surface-warm p-3.5 transition-colors hover:border-line-strong"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <span
-                    className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${sev.badge}`}
-                  >
-                    {item.category || sev.label}
-                  </span>
-                  <span className="truncate text-[12.5px] font-medium text-[#17191c]">
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${sev.dot}`}
+                  />
+                  <span className="truncate text-sm font-medium text-ink">
                     {item.label}
                   </span>
                 </div>
 
                 {typeof item.amount === "number" && (
                   <span
-                    className={`shrink-0 text-[12px] font-medium tabular-nums ${
-                      item.amount < 0 ? "text-rose-700" : "text-[#17191c]"
+                    className={`shrink-0 text-xs font-medium tabular-nums ${
+                      item.amount < 0 ? "text-danger" : "text-ink"
                     }`}
                   >
                     {formatMetricValue(item.amount, item.unit ?? "rupiah")}
@@ -86,7 +84,10 @@ export function FindingListWidget({
                 )}
               </div>
 
-              <p className="mt-1.5 text-[12px] leading-[1.55] font-normal text-[#596371]">
+              <div className="mt-1.5 text-xs font-normal text-ink-muted">
+                {item.category || sev.label}
+              </div>
+              <p className="mt-1 text-xs leading-relaxed font-normal text-ink-secondary">
                 {item.detail}
               </p>
             </li>
