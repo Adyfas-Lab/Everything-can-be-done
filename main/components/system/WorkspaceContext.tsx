@@ -25,7 +25,7 @@ import type {
 import type { PlanTask } from "@/lib/agent/state";
 import type { ToolTraceEntry } from "@/lib/agent/trace";
 import type { FileJenis } from "@/lib/analysis/types";
-import { streamAgentSse } from "@/lib/sse";
+import { streamAgentSse, type AgentStreamPayload } from "@/lib/sse";
 import type { SidebarThread } from "@/lib/type/sidebar-types";
 import type { ApprovalInterruptData } from "./ApprovalCard";
 import type { QuestionInterruptData } from "./QuestionCard";
@@ -128,6 +128,18 @@ const INITIAL_THREADS: SidebarThread[] = [
 
 const MIN_SCALE = 0.45;
 const MAX_SCALE = 1.8;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type RunPayload =
+  | { kind: "message"; workspaceId: string; message: string }
+  | { kind: "resume"; resume: unknown };
+
+function titleFromProject(projectName: string | undefined): string {
+  const words = (projectName ?? "").replace(/-+/g, " ").trim();
+  if (!words) return "Percakapan baru";
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
@@ -141,15 +153,33 @@ function currentTimeLabel(): string {
 
 export function WorkspaceProvider({
   workspaceId = "default",
+  threadId,
+  projectName,
+  initialPrompt = null,
   children,
 }: {
   workspaceId?: string;
+  threadId?: string;
+  projectName?: string;
+  initialPrompt?: string | null;
   children: ReactNode;
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [threads, setThreads] = useState<SidebarThread[]>(INITIAL_THREADS);
+  const [threads, setThreads] = useState<SidebarThread[]>(() =>
+    threadId
+      ? [
+          {
+            id: threadId,
+            title: titleFromProject(projectName),
+            updatedAt: "Baru saja",
+            dateLabel: "Hari ini",
+            messages: [],
+          },
+        ]
+      : INITIAL_THREADS,
+  );
   const [activeThreadId, setActiveThreadId] = useState<string>(
-    INITIAL_THREADS[0].id,
+    threadId ?? INITIAL_THREADS[0].id,
   );
   const [agentStatus, setAgentStatus] = useState<AgentStatus>("siap");
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("memuat");
@@ -182,6 +212,7 @@ export function WorkspaceProvider({
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
 
   const counterRef = useRef(1);
+  const backendThreadIdsRef = useRef<Record<string, string>>({});
   const nextId = (prefix: string) => {
     const id = `${prefix}-${counterRef.current}`;
     counterRef.current += 1;
@@ -343,12 +374,19 @@ export function WorkspaceProvider({
   );
 
   const runStream = useCallback(
-    async (
-      threadId: string,
-      payload:
-        | { threadId: string; workspaceId: string; message: string }
-        | { threadId: string; resume: unknown },
-    ) => {
+    async (threadId: string, payload: RunPayload) => {
+      const backendId =
+        backendThreadIdsRef.current[threadId] ??
+        (UUID_RE.test(threadId) ? threadId : undefined);
+      const ssePayload: AgentStreamPayload =
+        payload.kind === "message"
+          ? {
+              workspaceId: payload.workspaceId,
+              message: payload.message,
+              ...(backendId ? { threadId: backendId } : {}),
+            }
+          : { threadId: backendId ?? threadId, resume: payload.resume };
+
       setAgentStatus("berjalan");
       setAgentError(null);
       setTraces([]);
@@ -356,8 +394,12 @@ export function WorkspaceProvider({
       let interrupted = false;
 
       try {
-        await streamAgentSse(payload, (ev) => {
-          if (ev.event === "plan_updated") {
+        await streamAgentSse(ssePayload, (ev) => {
+          if (ev.event === "run_started") {
+            if (ev.data.thread_id) {
+              backendThreadIdsRef.current[threadId] = ev.data.thread_id;
+            }
+          } else if (ev.event === "plan_updated") {
             setPlanSteps(ev.data.steps);
           } else if (ev.event === "tool_started") {
             setTraces((prev) => [
@@ -438,7 +480,7 @@ export function WorkspaceProvider({
       setPendingQuestion(null);
       setPendingApproval(null);
       await runStream(targetThreadId, {
-        threadId: targetThreadId,
+        kind: "message",
         workspaceId,
         message,
       });
@@ -446,13 +488,21 @@ export function WorkspaceProvider({
     [activeThread.id, appendMessage, runStream, workspaceId],
   );
 
+  const initialPromptSentRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialPrompt) return;
+    if (initialPromptSentRef.current === initialPrompt) return;
+    initialPromptSentRef.current = initialPrompt;
+    void sendMessage(initialPrompt);
+  }, [initialPrompt, sendMessage]);
+
   const answerQuestion = useCallback(
     async (answer: string) => {
       const targetThreadId = activeThread.id;
       setPendingQuestion(null);
       appendMessage(targetThreadId, "user", answer);
       await runStream(targetThreadId, {
-        threadId: targetThreadId,
+        kind: "resume",
         resume: answer,
       });
     },
@@ -473,7 +523,7 @@ export function WorkspaceProvider({
         `Keputusan dikirim: ${payload.decision}`,
       );
       await runStream(targetThreadId, {
-        threadId: targetThreadId,
+        kind: "resume",
         resume: payload,
       });
     },

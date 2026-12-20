@@ -1,0 +1,126 @@
+/* Latar ASCII diagonal: dua cincin karakter berputar dan medali logo Athena 3D. */
+
+.athena-ascii {
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  position: absolute;
+  top: 50%;
+  left: calc(50% + (var(--sidebar-w) + 24px) / 2);
+  z-index: 0;
+  display: grid;
+  width: min(94vw, 900px);
+  aspect-ratio: 1;
+  place-items: center;
+  transform: translate(-50%, -52%);
+  transition: left 0.3s ease;
+  pointer-events: none;
+  user-select: none;
+}
+
+.athena-welcome.sidebar-hidden .athena-ascii {
+  left: 50%;
+}
+
+.athena-ascii-ring {
+  position: absolute;
+  inset: 0;
+  color: var(--accent);
+  opacity: 0.24;
+  animation: athena-ascii-spin 110s linear infinite;
+}
+
+.athena-ascii-ring svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.athena-ascii-ring text {
+  fill: currentColor;
+  font-family: var(--mono);
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: 7px;
+}
+
+.athena-ascii-ring-inner {
+  color: var(--ink);
+  opacity: 0.16;
+  animation-direction: reverse;
+  animation-duration: 80s;
+}
+
+.athena-ascii-ring-inner text {
+  font-size: 15px;
+  letter-spacing: 6px;
+}
+
+.athena-ascii-medallion {
+  width: 56%;
+  aspect-ratio: 1;
+  perspective: 1200px;
+}
+
+.athena-ascii-coin {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  animation: athena-ascii-coin 38s linear infinite;
+}
+
+.athena-ascii-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  backface-visibility: hidden;
+}
+
+.athena-ascii-face pre {
+  margin: 0;
+  color: var(--ink);
+  opacity: 0.14;
+  font-family: var(--mono);
+  font-size: clamp(5px, 1.05vw, 10px);
+  line-height: 1.08;
+  white-space: pre;
+}
+
+.athena-ascii-face-back {
+  transform: rotateY(180deg);
+}
+
+@keyframes athena-ascii-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes athena-ascii-coin {
+  to {
+    transform: rotateY(360deg);
+  }
+}
+
+@media (max-width: 860px) {
+  .athena-ascii,
+  .athena-welcome.sidebar-hidden .athena-ascii {
+    left: 50%;
+    width: 130vw;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .athena-ascii-ring,
+  .athena-ascii-coin {
+    animation: none;
+  }
+
+  .athena-ascii-face-back {
+    display: none;
+  }
+
+  .athena-ascii {
+    transition: none;
+  }
+}

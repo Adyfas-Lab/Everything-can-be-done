@@ -1,8 +1,7 @@
-"use client";
-
-import "./workspace.css";
-import { AppShell } from "@/components/system/AppShell";
+import "./welcome.css";
+import "./welcome-ascii.css";
+import { WorkspaceWelcome } from "@/components/Welcome/WorkspaceWelcome";
 
 export default function WorkspacePage() {
-  return <AppShell workspaceId="default" />;
+  return <WorkspaceWelcome />;
 }

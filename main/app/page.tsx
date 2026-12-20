@@ -1,18 +1,5 @@
-// import { AnalysisWorkbench } from "@/components/workbench/AnalysisWorkbench";
+import { redirect } from "next/navigation";
 
-// export default function Home() {
-//   return <AnalysisWorkbench />;
-// }
-
-
-import React from 'react'
-
-const page = () => {
-  return (
-    <div>
-      Ini landing page
-    </div>
-  )
+export default function HomePage() {
+  redirect("/workspace");
 }
-
-export default page

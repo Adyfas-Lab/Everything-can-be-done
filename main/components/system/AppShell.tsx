@@ -1,59 +1,17 @@
 "use client";
 
-import { WorkspaceSidebar } from "@/components/Sidebar/sidebarMessageListt";
-import type { SidebarThread } from "@/lib/type/sidebar-types";
+import { useEffect, useState } from "react";
+import { takePendingPrompt } from "@/lib/workspace-sessions";
 import { AuditPanel } from "./AuditPanel";
+import { CanvasChatSidebar } from "./CanvasChatSidebar";
 import { CanvasRenderer } from "./CanvasRenderer";
 import { CanvasToolbar } from "./CanvasToolbar";
 import { CanvasViewport } from "./CanvasViewport";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 import { useWorkspace, WorkspaceProvider } from "./WorkspaceContext";
 
-const DEMO_THREADS: SidebarThread[] = [
-  {
-    id: "thread-demo-1",
-    title: "Contoh percakapan",
-    updatedAt: "10:42",
-    dateLabel: "Hari ini · 10:42",
-    messages: [
-      {
-        id: "msg-demo-1",
-        role: "user",
-        content: "Halo, apa kabar?",
-        timestamp: "10:42",
-      },
-      {
-        id: "msg-demo-2",
-        role: "assistant",
-        content: "Halo, ini contoh balasan untuk pratinjau sidebar.",
-        timestamp: "10:42",
-      },
-    ],
-  },
-  {
-    id: "thread-demo-2",
-    title: "Ide fitur baru",
-    updatedAt: "Kemarin",
-    dateLabel: "Kemarin · 16:20",
-    messages: [
-      {
-        id: "msg-demo-3",
-        role: "user",
-        content: "Catat ide fitur untuk minggu depan.",
-        timestamp: "16:20",
-      },
-      {
-        id: "msg-demo-4",
-        role: "assistant",
-        content: "Siap, ini contoh percakapan kedua di sidebar.",
-        timestamp: "16:20",
-      },
-    ],
-  },
-];
-
 function WorkspaceShellInner() {
-  const { sidebarOpen, setSidebarOpen } = useWorkspace();
+  const { sidebarOpen } = useWorkspace();
 
   return (
     <div
@@ -63,11 +21,7 @@ function WorkspaceShellInner() {
         <CanvasRenderer />
       </CanvasViewport>
 
-      <WorkspaceSidebar
-        initialThreads={DEMO_THREADS}
-        isOpen={sidebarOpen}
-        onToggleOpen={setSidebarOpen}
-      />
+      <CanvasChatSidebar />
 
       <WorkspaceHeader />
       <CanvasToolbar />
@@ -76,9 +30,36 @@ function WorkspaceShellInner() {
   );
 }
 
-export function AppShell({ workspaceId = "default" }: { workspaceId?: string }) {
+type AppShellProps = {
+  workspaceId?: string;
+  threadId?: string;
+  projectName?: string;
+};
+
+export function AppShell({
+  workspaceId = "default",
+  threadId,
+  projectName,
+}: AppShellProps) {
+  const [pendingPrompt, setPendingPrompt] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!threadId) return;
+    const timer = window.setTimeout(() => {
+      const prompt = takePendingPrompt(threadId);
+      if (prompt) setPendingPrompt(prompt);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [threadId]);
+
   return (
-    <WorkspaceProvider workspaceId={workspaceId}>
+    <WorkspaceProvider
+      key={threadId ?? "default"}
+      workspaceId={workspaceId}
+      threadId={threadId}
+      projectName={projectName}
+      initialPrompt={pendingPrompt}
+    >
       <WorkspaceShellInner />
     </WorkspaceProvider>
   );
