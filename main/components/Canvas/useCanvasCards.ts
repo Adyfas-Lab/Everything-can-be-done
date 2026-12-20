@@ -16,12 +16,12 @@ export function useCanvasCards(notify: (message: string) => void) {
         kind: "note",
         x: world.x - 110,
         y: world.y - 65,
-        title: "Untitled note",
-        content: "Write your thoughts here…",
+        title: "Catatan baru",
+        content: "Tulis ide Anda di sini...",
       },
     ]);
     setSelectedId(id);
-    notify("Note added — click the text to edit");
+    notify("Catatan ditambahkan, klik teks untuk mengedit");
   };
 
   const updateNote = (id: string, content: string) => {
@@ -39,11 +39,11 @@ export function useCanvasCards(notify: (message: string) => void) {
     if (!selectedId) return;
     const selected = cards.find((card) => card.id === selectedId);
     if (selected?.kind !== "note") {
-      notify("Only notes can be deleted in this prototype");
+      notify("Hanya catatan yang bisa dihapus di prototipe ini");
       return;
     }
     deleteCard(selectedId);
-    notify("Note deleted");
+    notify("Catatan dihapus");
   }, [cards, selectedId, notify, deleteCard]);
 
   return {

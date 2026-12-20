@@ -76,16 +76,20 @@ export function CanvasWorkspace() {
       <section
         ref={canvasRef}
         className={`canvas-viewport ${tool === "hand" ? "tool-hand" : "tool-select"} ${isPanning ? "is-panning" : ""}`}
-        aria-label="Infinite canvas"
+        aria-label="Kanvas analisis"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onWheel={handleWheel}
       >
-        <div className="canvas-grid" style={{ backgroundPosition: `${offset.x}px ${offset.y}px` }} />
+        <div
+          className="canvas-grid"
+          style={{ backgroundPosition: `${offset.x}px ${offset.y}px` }}
+        />
         <div className="canvas-title">
-          <strong>Untitled canvas</strong><span>· Auto-saved</span>
+          <strong>Kanvas tanpa judul</strong>
+          <span>· Tersimpan</span>
         </div>
 
         <div
@@ -118,7 +122,7 @@ export function CanvasWorkspace() {
         toast={toast}
         onSelectTool={setTool}
         onAddNote={addNote}
-        onMoreActions={() => showToast("More canvas actions are coming soon")}
+        onMoreActions={() => showToast("Aksi kanvas lainnya segera hadir")}
         onZoomOut={() => zoomAt(zoom - 0.1)}
         onZoomIn={() => zoomAt(zoom + 0.1)}
         onFit={fitCanvas}

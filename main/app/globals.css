@@ -1,24 +1,93 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f7f6f2;
-  --foreground: #18181b;
+  --paper: #fcfdfe;
+  --surface: #ffffff;
+  --surface-warm: #f8fafc;
+  --surface-sunken: #f5f7fa;
+  --surface-hover: #eef3fa;
+  --ink: #17191c;
+  --ink-secondary: #5b6571;
+  --ink-muted: #8c95a0;
+  --line: #e5e8ed;
+  --line-strong: #d2dbe8;
+  --accent: #4285f4;
+  --accent-hover: #2868d7;
+  --accent-soft: #eaf2ff;
+  --positive: #18865b;
+  --positive-soft: #ecfdf5;
+  --warning: #b45309;
+  --warning-soft: #fffbeb;
+  --danger: #be123c;
+  --danger-soft: #fff1f2;
+  --chart-neutral: #cbdcf8;
+  --background: var(--paper);
+  --foreground: var(--ink);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-surface-warm: var(--surface-warm);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-surface-hover: var(--surface-hover);
+  --color-ink: var(--ink);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-chart-neutral: var(--chart-neutral);
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
 body {
-  background: var(--background);
+  background-color: var(--paper);
   color: var(--foreground);
   font-family: var(--font-sans);
 }
 
+::selection {
+  background-color: var(--accent-soft);
+  color: var(--ink);
+}
 
-button{
+button,
+[role="button"],
+select,
+summary {
   cursor: pointer;
+}
+
+button:disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Signature detail: double rule under totals, borrowed from a ledger book. */
+.ledger-rule {
+  border-bottom: 3px double var(--line-strong);
 }

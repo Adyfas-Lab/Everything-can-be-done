@@ -2,7 +2,7 @@ import type { AgentSseEvent } from "@/lib/agent";
 
 export type AgentStreamPayload =
   | {
-      threadId: string;
+      threadId?: string;
       workspaceId: string;
       message: string;
     }

@@ -134,7 +134,7 @@ export function useCanvasViewport({
     setZoom(DEFAULT_ZOOM);
     setOffset({ x: 0, y: 0 });
     setSelectedId(null);
-    notify("Canvas view reset");
+    notify("Tampilan kanvas direset");
   };
 
   return {

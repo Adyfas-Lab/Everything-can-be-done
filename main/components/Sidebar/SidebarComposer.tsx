@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { SendArrowIcon } from "./sidebar-icons";
+import { ArrowUp } from "lucide-react";
 
 type SidebarComposerProps = {
   prompt: string;
@@ -57,7 +57,7 @@ export function SidebarComposer({
             aria-label="Kirim pesan"
             className="grid h-[31px] w-[31px] place-items-center rounded-[9px] bg-[#4285f4] text-white transition hover:bg-[#2868d7] disabled:cursor-not-allowed disabled:opacity-45"
           >
-            <SendArrowIcon className="h-4 w-4" />
+            <ArrowUp className="h-4 w-4" />
           </button>
         </div>
       </div>
