@@ -1,16 +1,6 @@
 "use client";
 
-import {
-  Hand,
-  LayoutGrid,
-  LayoutTemplate,
-  Maximize2,
-  Minus,
-  MousePointer2,
-  Plus,
-  RefreshCw,
-  StickyNote,
-} from "lucide-react";
+import { Database, Redo2, RefreshCw, Undo2 } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 
 const iconProps = {
@@ -21,153 +11,82 @@ const iconProps = {
 
 export function CanvasToolbar() {
   const {
-    activeTool,
-    setActiveTool,
-    addNote,
-    resetCardPositions,
-    viewMode,
-    setViewMode,
-    scale,
-    zoomBy,
-    fitCanvas,
+    canUndoLayout,
+    canRedoLayout,
+    undoLayout,
+    redoLayout,
     refreshWorkspace,
+    seedDemo,
+    snapshot,
+    accountActive,
     toastMessage,
     showToast,
   } = useWorkspace();
 
+  const canSeed = accountActive && (snapshot?.files.length ?? 0) === 0;
+
   return (
     <>
       <div
-        className="athena-toolbar"
+        className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1.5 rounded-xl border border-line bg-surface/95 p-1.5 shadow-[0_8px_24px_rgba(24,35,52,0.08)]"
         role="toolbar"
         aria-label="Alat kanvas"
       >
         <button
           type="button"
-          className={activeTool === "select" ? "active" : undefined}
-          onClick={() => {
-            setActiveTool("select");
-            showToast("Mode pilih aktif");
-          }}
+          disabled={!canUndoLayout}
+          onClick={() => void undoLayout()}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-40"
         >
-          <MousePointer2 {...iconProps} />
-          <span>Pilih</span>
+          <Undo2 {...iconProps} />
+          <span className="hidden sm:inline">Urungkan</span>
         </button>
 
         <button
           type="button"
-          className={activeTool === "hand" ? "active" : undefined}
-          onClick={() => {
-            setActiveTool("hand");
-            showToast("Mode geser: seret kanvas untuk memindahkan");
-          }}
+          disabled={!canRedoLayout}
+          onClick={() => void redoLayout()}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-40"
         >
-          <Hand {...iconProps} />
-          <span>Geser</span>
+          <Redo2 {...iconProps} />
+          <span className="hidden sm:inline">Ulangi</span>
         </button>
+
+        <span className="h-5 w-px bg-line" aria-hidden="true" />
 
         <button
           type="button"
-          aria-label="Tambah catatan"
-          title="Tambah catatan"
-          onClick={addNote}
-        >
-          <StickyNote {...iconProps} />
-          <span>Catatan</span>
-        </button>
-
-        <span className="athena-toolbar-sep" />
-
-        <button
-          type="button"
-          aria-label="Rapikan posisi kartu"
-          title="Rapikan posisi kartu"
-          onClick={resetCardPositions}
-        >
-          <LayoutGrid {...iconProps} />
-        </button>
-
-        <button
-          type="button"
-          aria-label={
-            viewMode === "template"
-              ? "Tampilkan tampilan kartu"
-              : "Tampilkan tampilan template"
-          }
-          title={
-            viewMode === "template"
-              ? "Tampilkan tampilan kartu"
-              : "Tampilkan tampilan template"
-          }
-          className={viewMode === "template" ? "active" : undefined}
-          onClick={() => {
-            const next = viewMode === "tree" ? "template" : "tree";
-            setViewMode(next);
-            showToast(
-              next === "template"
-                ? "Tampilan template aktif"
-                : "Tampilan kartu aktif",
-            );
-          }}
-        >
-          <LayoutTemplate {...iconProps} />
-        </button>
-
-        <button
-          type="button"
-          aria-label="Muat ulang snapshot kanvas"
-          title="Muat ulang snapshot kanvas"
           onClick={() => {
             void refreshWorkspace();
             showToast("Kanvas diperbarui");
           }}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink"
         >
           <RefreshCw {...iconProps} />
+          <span>Muat ulang</span>
         </button>
+
+        {canSeed && (
+          <button
+            type="button"
+            onClick={() => void seedDemo()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent-soft px-2.5 text-xs font-medium text-accent-hover transition-colors hover:bg-[#dbe9ff]"
+          >
+            <Database {...iconProps} />
+            <span className="hidden sm:inline">Muat Demo</span>
+          </button>
+        )}
       </div>
 
-      <div className="athena-canvas-controls" aria-label="Kontrol zoom">
-        <button
-          type="button"
-          aria-label="Perkecil zoom"
-          title="Perkecil zoom"
-          onClick={() => zoomBy(-0.1)}
+      {toastMessage && (
+        <div
+          className="fixed bottom-16 left-1/2 z-50 -translate-x-1/2 rounded-lg border border-line bg-ink px-3.5 py-2 text-xs font-medium text-white shadow-md"
+          role="status"
+          aria-live="polite"
         >
-          <Minus {...iconProps} />
-        </button>
-        <span className="athena-zoom-label" aria-live="polite">
-          {Math.round(scale * 100)}%
-        </span>
-        <button
-          type="button"
-          aria-label="Perbesar zoom"
-          title="Perbesar zoom"
-          onClick={() => zoomBy(0.1)}
-        >
-          <Plus {...iconProps} />
-        </button>
-        <button
-          type="button"
-          aria-label="Paskan tampilan ke layar"
-          title="Paskan tampilan ke layar"
-          onClick={fitCanvas}
-        >
-          <Maximize2 {...iconProps} />
-          <span>Pas</span>
-        </button>
-      </div>
-
-      <div className="athena-hint">
-        Seret area kosong untuk menggeser kanvas · Seret kartu untuk memindahkan
-      </div>
-
-      <div
-        className={`athena-toast ${toastMessage ? "show" : ""}`}
-        role="status"
-        aria-live="polite"
-      >
-        {toastMessage ?? ""}
-      </div>
+          {toastMessage}
+        </div>
+      )}
     </>
   );
 }

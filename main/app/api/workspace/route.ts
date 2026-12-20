@@ -1,13 +1,15 @@
 import { z } from "zod";
-import type { AnalysisTemplateId } from "@/lib/analysis";
 import { apiErrorToResponse, AppApiError, jsonError } from "@/lib/api-error";
 import { checkSameOrigin, requireUser } from "@/lib/auth/server";
 import { resolveAccountContext } from "@/lib/db/services/account";
-import { applyTemplateService } from "@/lib/db/services/analysis";
 import {
   decidePendingActionService,
   undoAuditEntryService,
 } from "@/lib/db/services/approvals";
+import {
+  saveLayoutService,
+  setInputValueService,
+} from "@/lib/db/services/canvas";
 import {
   loadWorkspaceSnapshot,
   seedDemoAction,
@@ -34,18 +36,6 @@ const SeedDemoSchema = z.object({
   action: z.literal("seed_demo"),
 });
 
-const ApplyTemplateSchema = z.object({
-  workspaceId: z.string().min(1).optional(),
-  action: z.literal("apply_template"),
-  templateId: z.enum([
-    "estimasi_laba",
-    "rekonsiliasi_income",
-    "strategi_harga",
-    "ringkasan_eksekutif",
-  ]),
-  targetMarginPersen: z.number().min(1).max(70).optional(),
-});
-
 const DecideActionSchema = z.object({
   workspaceId: z.string().min(1).optional(),
   action: z.literal("decide_action"),
@@ -63,11 +53,26 @@ const UndoAuditSchema = z.object({
   auditId: z.string().uuid(),
 });
 
+const SaveLayoutSchema = z.object({
+  workspaceId: z.string().min(1).optional(),
+  action: z.literal("save_layout"),
+  canvasId: z.string().uuid(),
+  order: z.array(z.string().uuid()),
+});
+
+const SetInputValueSchema = z.object({
+  workspaceId: z.string().min(1).optional(),
+  action: z.literal("set_input_value"),
+  componentId: z.string().uuid(),
+  value: z.union([z.number().finite(), z.string(), z.null()]),
+});
+
 const WorkspacePostSchema = z.discriminatedUnion("action", [
   SeedDemoSchema,
-  ApplyTemplateSchema,
   DecideActionSchema,
   UndoAuditSchema,
+  SaveLayoutSchema,
+  SetInputValueSchema,
 ]);
 
 export async function POST(request: Request) {
@@ -129,16 +134,6 @@ export async function POST(request: Request) {
       return Response.json(await loadWorkspaceSnapshot(context.workspaceId));
     }
 
-    if (parsed.data.action === "apply_template") {
-      await applyTemplateService({
-        workspaceId: context.workspaceId,
-        actorId: user.id,
-        templateId: parsed.data.templateId as AnalysisTemplateId,
-        targetMarginPersen: parsed.data.targetMarginPersen ?? 15,
-      });
-      return Response.json(await loadWorkspaceSnapshot(context.workspaceId));
-    }
-
     if (parsed.data.action === "decide_action") {
       await decidePendingActionService({
         workspaceId: context.workspaceId,
@@ -148,6 +143,26 @@ export async function POST(request: Request) {
         parameterFinal: parsed.data.parameterFinal,
         catatan: parsed.data.catatan,
         mode: "http",
+      });
+      return Response.json(await loadWorkspaceSnapshot(context.workspaceId));
+    }
+
+    if (parsed.data.action === "save_layout") {
+      await saveLayoutService({
+        workspaceId: context.workspaceId,
+        actorId: user.id,
+        canvasId: parsed.data.canvasId,
+        order: parsed.data.order,
+      });
+      return Response.json(await loadWorkspaceSnapshot(context.workspaceId));
+    }
+
+    if (parsed.data.action === "set_input_value") {
+      await setInputValueService({
+        workspaceId: context.workspaceId,
+        actorId: user.id,
+        componentId: parsed.data.componentId,
+        value: parsed.data.value,
       });
       return Response.json(await loadWorkspaceSnapshot(context.workspaceId));
     }

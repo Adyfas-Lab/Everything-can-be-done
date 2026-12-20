@@ -1,13 +1,15 @@
 import { createHash } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { AppApiError } from "@/lib/api-error";
 import {
-  applyTemplateToWorkspace,
+  runCocokkanIncome,
+  runHitungEstimasiLaba,
+  runRingkasanEksekutif,
+  runStrategiHarga,
+  seedDefaultSuggestedActions,
   type WorkspaceData,
 } from "@/lib/analysis";
 import {
-  canvases,
-  canvasWidgets,
   datasets,
   feeRules,
   fileMappings,
@@ -312,7 +314,6 @@ export async function seedDemoWorkspaceDb(
     })),
   );
 
-  // Build deterministic datasets and widgets using an isolated transient workspace object.
   const transientWs: WorkspaceData = {
     workspaceId: params.workspaceId,
     feeRule: {
@@ -335,15 +336,24 @@ export async function seedDemoWorkspaceDb(
     incomeRows: rawIncome,
     files: [],
     datasets: {},
-    activeTemplateId: "ringkasan_eksekutif",
-    canvasWidgets: [],
+    canvases: [],
+    canvasComponents: [],
+    canvasLinks: [],
     pendingActions: [],
     approvalDecisions: new Map(),
     auditLogs: [],
     drafts: [],
   };
 
-  applyTemplateToWorkspace(transientWs, "ringkasan_eksekutif");
+  runHitungEstimasiLaba(transientWs);
+  if (transientWs.datasets.estimasi && transientWs.incomeRows.length > 0) {
+    runCocokkanIncome(transientWs);
+  }
+  runStrategiHarga(transientWs, 15);
+  if (transientWs.datasets.estimasi) {
+    runRingkasanEksekutif(transientWs);
+  }
+  seedDefaultSuggestedActions(transientWs);
 
   const datasetInserts = [
     transientWs.datasets.estimasi && {
@@ -388,46 +398,6 @@ export async function seedDemoWorkspaceDb(
       createdBy: params.uploadedBy,
       createdAt: now,
     });
-  }
-
-  await tx
-    .insert(canvases)
-    .values({
-      workspaceId: params.workspaceId,
-      name: "Utama",
-      templateId: "ringkasan_eksekutif",
-      updatedAt: now,
-    })
-    .onConflictDoUpdate({
-      target: canvases.workspaceId,
-      set: {
-        templateId: "ringkasan_eksekutif",
-        updatedAt: now,
-      },
-    });
-
-  const [canvas] = await tx
-    .select({ id: canvases.id })
-    .from(canvases)
-    .where(eq(canvases.workspaceId, params.workspaceId))
-    .limit(1);
-
-  if (canvas && transientWs.canvasWidgets.length > 0) {
-    await tx.delete(canvasWidgets).where(eq(canvasWidgets.canvasId, canvas.id));
-    await tx.insert(canvasWidgets).values(
-      transientWs.canvasWidgets.map((w, idx) => ({
-        canvasId: canvas.id,
-        workspaceId: params.workspaceId,
-        widgetKey: w.id,
-        section: w.section,
-        type: w.type,
-        title: w.judul,
-        sourceKey: w.sumber,
-        options: w.opsi ?? {},
-        position: idx,
-        updatedAt: now,
-      })),
-    );
   }
 
   if (transientWs.pendingActions.length > 0) {

@@ -9,16 +9,15 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useRouter } from "next/navigation";
 import {
-  backendTemplateToKey,
-  createFallbackDemoSnapshot,
   getSalesPerformanceSyntheticTree,
   resolveSnapshotToCanvasTree,
-  templateKeyToBackendId,
 } from "@/lib/ai-ui/resolver";
 import type {
   ActionDecisionHandler,
   CanvasTree,
+  ResolvedCanvasComponent,
   TemplateKey,
   WorkspaceSnapshotData,
 } from "@/lib/ai-ui/schemas";
@@ -42,10 +41,28 @@ export type CanvasNoteItem = {
   content: string;
 };
 
+export type UsageSummaryState = {
+  dailyTokensRemaining: number;
+  dailyTokensLimit: number;
+  dailyRunsUsed: number;
+  dailyRunsLimit: number;
+  isActive: boolean;
+};
+
+type LayoutHistoryEntry = {
+  canvasId: string;
+  prevOrder: string[];
+  nextOrder: string[];
+};
+
 type Point = { x: number; y: number };
 
 type WorkspaceContextValue = {
   workspaceId: string;
+  userEmail: string;
+  userRole: "user" | "admin";
+  accountActive: boolean;
+  usageSummary: UsageSummaryState | null;
   sidebarOpen: boolean;
   setSidebarOpen: (open: boolean) => void;
   threads: SidebarThread[];
@@ -87,6 +104,19 @@ type WorkspaceContextValue = {
   pendingQuestion: QuestionInterruptData | null;
   pendingApproval: ApprovalInterruptData | null;
   busyActionId: string | null;
+  canUndoLayout: boolean;
+  canRedoLayout: boolean;
+  reorderComponent: (
+    canvasId: string,
+    componentId: string,
+    delta: -1 | 1,
+  ) => Promise<void>;
+  undoLayout: () => Promise<void>;
+  redoLayout: () => Promise<void>;
+  setInputValue: (
+    componentId: string,
+    value: number | string | null,
+  ) => Promise<{ ok: boolean; error?: string }>;
   createThread: () => void;
   selectThread: (threadId: string) => void;
   deleteThread: (threadId: string) => void;
@@ -111,7 +141,7 @@ type WorkspaceContextValue = {
 const INITIAL_THREADS: SidebarThread[] = [
   {
     id: "thread-athena-1",
-    title: "Analisis profit & rekonsiliasi",
+    title: "Analisis profit dan rekonsiliasi",
     updatedAt: "Siap",
     dateLabel: "Hari ini · 09:00",
     messages: [
@@ -119,15 +149,13 @@ const INITIAL_THREADS: SidebarThread[] = [
         id: "msg-welcome-1",
         role: "assistant",
         content:
-          "Halo, saya Athena. Unggah CSV/XLSX penjualan & income atau tanyakan analisis profit, rekonsiliasi dana, atau strategi harga.",
+          "Halo, saya Athena. Unggah CSV/XLSX penjualan dan income atau tanyakan analisis profit, rekonsiliasi dana, atau strategi harga.",
         timestamp: "09:00",
       },
     ],
   },
 ];
 
-const MIN_SCALE = 0.45;
-const MAX_SCALE = 1.8;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -139,6 +167,19 @@ function titleFromProject(projectName: string | undefined): string {
   const words = (projectName ?? "").replace(/-+/g, " ").trim();
   if (!words) return "Percakapan baru";
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function applyOrderLocally(
+  components: ResolvedCanvasComponent[],
+  canvasId: string,
+  order: string[],
+): ResolvedCanvasComponent[] {
+  const rank = new Map(order.map((id, idx) => [id, idx]));
+  return components.map((comp) => {
+    if (comp.canvas_id !== canvasId) return comp;
+    const nextUrutan = rank.get(comp.id);
+    return nextUrutan === undefined ? comp : { ...comp, urutan: nextUrutan };
+  });
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -156,14 +197,21 @@ export function WorkspaceProvider({
   threadId,
   projectName,
   initialPrompt = null,
+  userEmail = "",
+  userRole = "user",
+  accountActive = true,
   children,
 }: {
   workspaceId?: string;
   threadId?: string;
   projectName?: string;
   initialPrompt?: string | null;
+  userEmail?: string;
+  userRole?: "user" | "admin";
+  accountActive?: boolean;
   children: ReactNode;
 }) {
+  const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [threads, setThreads] = useState<SidebarThread[]>(() =>
     threadId
@@ -190,9 +238,10 @@ export function WorkspaceProvider({
   const [activeTemplateKey, setActiveTemplateKey] =
     useState<TemplateKey>("executive_summary");
   const [viewMode, setViewMode] = useState<CanvasViewMode>("tree");
+  const [usageSummary, setUsageSummary] = useState<UsageSummaryState | null>(null);
+  const [resolvedActive, setResolvedActive] = useState<boolean>(accountActive);
 
-  // Infinite canvas camera & interaction state
-  const [scale, setScale] = useState<number>(0.92);
+  const [scale, setScale] = useState<number>(1);
   const [tx, setTx] = useState<number>(0);
   const [ty, setTy] = useState<number>(0);
   const [activeTool, setActiveTool] = useState<CanvasTool>("select");
@@ -210,6 +259,8 @@ export function WorkspaceProvider({
   const [pendingApproval, setPendingApproval] =
     useState<ApprovalInterruptData | null>(null);
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
+  const [undoStack, setUndoStack] = useState<LayoutHistoryEntry[]>([]);
+  const [redoStack, setRedoStack] = useState<LayoutHistoryEntry[]>([]);
 
   const counterRef = useRef(1);
   const backendThreadIdsRef = useRef<Record<string, string>>({});
@@ -226,7 +277,7 @@ export function WorkspaceProvider({
     }
     toastTimerRef.current = setTimeout(() => {
       setToastMessage(null);
-    }, 1800);
+    }, 2200);
   }, []);
 
   useEffect(() => {
@@ -235,11 +286,78 @@ export function WorkspaceProvider({
     };
   }, []);
 
+  const fetchUsage = useCallback(async () => {
+    try {
+      const res = await fetch("/api/me/usage");
+      if (!res.ok) return;
+      const body = (await res.json()) as {
+        limits?: {
+          daily_tokens?: number;
+          daily_runs?: number;
+          is_active?: boolean;
+        };
+        usage?: {
+          today?: { runs?: number };
+        };
+        remaining?: {
+          daily_tokens?: number;
+        };
+      };
+      if (body.limits) {
+        setResolvedActive(Boolean(body.limits.is_active));
+        setUsageSummary({
+          dailyTokensRemaining: Number(body.remaining?.daily_tokens ?? 0),
+          dailyTokensLimit: Number(body.limits.daily_tokens ?? 0),
+          dailyRunsUsed: Number(body.usage?.today?.runs ?? 0),
+          dailyRunsLimit: Number(body.limits.daily_runs ?? 0),
+          isActive: Boolean(body.limits.is_active),
+        });
+      }
+    } catch {
+      // Usage badge is supplementary and should not block workspace load.
+    }
+  }, []);
+
+  const fetchSnapshot = useCallback(async () => {
+    setCanvasLoading(true);
+    setCanvasError(null);
+    try {
+      const url = `/api/workspace?workspaceId=${encodeURIComponent(workspaceId)}`;
+      const res = await fetch(url);
+      if (res.status === 401) {
+        router.push("/auth/login?next=/workspace");
+        return;
+      }
+      if (!res.ok) {
+        const errBody = (await res.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        throw new Error(errBody.error ?? "Gagal mengambil snapshot workspace.");
+      }
+      const data = (await res.json()) as WorkspaceSnapshotData;
+      setSnapshot(data);
+      setSyncStatus("tersinkron");
+    } catch (err) {
+      setCanvasError(
+        err instanceof Error ? err.message : "Gagal memuat ruang kerja.",
+      );
+      setSyncStatus("gagal");
+    } finally {
+      setCanvasLoading(false);
+    }
+  }, [router, workspaceId]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void fetchSnapshot();
+      void fetchUsage();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [fetchSnapshot, fetchUsage]);
+
   const setCamera = useCallback(
     (next: { scale?: number; tx?: number; ty?: number }) => {
-      if (next.scale !== undefined) {
-        setScale(Math.min(MAX_SCALE, Math.max(MIN_SCALE, next.scale)));
-      }
+      if (next.scale !== undefined) setScale(next.scale);
       if (next.tx !== undefined) setTx(next.tx);
       if (next.ty !== undefined) setTy(next.ty);
     },
@@ -247,49 +365,29 @@ export function WorkspaceProvider({
   );
 
   const zoomBy = useCallback((delta: number) => {
-    setScale((prev) =>
-      Math.min(MAX_SCALE, Math.max(MIN_SCALE, Number((prev + delta).toFixed(2)))),
-    );
+    setScale((prev) => Math.max(0.5, Math.min(1.6, Number((prev + delta).toFixed(2)))));
   }, []);
 
   const fitCanvas = useCallback(() => {
-    setScale(0.92);
+    setScale(1);
     setTx(0);
     setTy(0);
-    showToast("Tampilan kanvas dipaskan");
-  }, [showToast]);
+  }, []);
 
   const moveCard = useCallback((id: string, pos: Point) => {
-    setCardPositions((prev) => ({
-      ...prev,
-      [id]: pos,
-    }));
+    setCardPositions((prev) => ({ ...prev, [id]: pos }));
   }, []);
 
   const resetCardPositions = useCallback(() => {
     setCardPositions({});
-    setScale(0.92);
-    setTx(0);
-    setTy(0);
-    showToast("Tata letak kartu dirapikan");
-  }, [showToast]);
+  }, []);
 
   const addNote = useCallback(() => {
-    const id = nextId("note");
-    const noteX = Math.round(960 - tx / scale);
-    const noteY = Math.round(520 - ty / scale);
-    setNotes((prev) => [
-      ...prev,
-      { id, x: noteX, y: noteY, content: "Tulis catatan analisis di sini..." },
-    ]);
-    setSelectedCardId(id);
-    showToast("Catatan ditambahkan, klik untuk edit");
-  }, [scale, showToast, tx, ty]);
+    showToast("Gunakan percakapan sidebar untuk menambah komponen kanvas");
+  }, [showToast]);
 
   const updateNote = useCallback((id: string, content: string) => {
-    setNotes((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, content } : n)),
-    );
+    setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, content } : n)));
   }, []);
 
   const deleteNote = useCallback((id: string) => {
@@ -300,47 +398,9 @@ export function WorkspaceProvider({
   const activeThread =
     threads.find((t) => t.id === activeThreadId) ?? threads[0];
 
-  const fetchSnapshot = useCallback(
-    async (withSeed = false) => {
-      setCanvasLoading(true);
-      setCanvasError(null);
-      try {
-        const url = `/api/workspace?workspaceId=${encodeURIComponent(workspaceId)}${withSeed ? "&seed=1" : ""}`;
-        const res = await fetch(url);
-        if (!res.ok) {
-          throw new Error("Gagal mengambil snapshot workspace.");
-        }
-        const data = (await res.json()) as WorkspaceSnapshotData;
-        setSnapshot(data);
-        setActiveTemplateKey((prev) =>
-          prev === "sales_performance"
-            ? prev
-            : backendTemplateToKey(data.activeTemplateId),
-        );
-        setSyncStatus(data.files.length > 0 ? "tersinkron" : "demo");
-      } catch {
-        setSnapshot((prev) =>
-          prev ?? createFallbackDemoSnapshot("executive_summary", workspaceId),
-        );
-        setCanvasError(null);
-        setSyncStatus("demo");
-      } finally {
-        setCanvasLoading(false);
-      }
-    },
-    [workspaceId],
-  );
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void fetchSnapshot(true);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [fetchSnapshot]);
-
   const appendMessage = useCallback(
     (
-      threadId: string,
+      threadIdToAppend: string,
       role: "user" | "assistant" | "system",
       content: string,
       isError = false,
@@ -349,17 +409,16 @@ export function WorkspaceProvider({
       const msgId = nextId("msg");
       setThreads((prev) =>
         prev.map((thread) => {
-          if (thread.id !== threadId) return thread;
+          if (thread.id !== threadIdToAppend) return thread;
           const shouldRetitle =
             role === "user" &&
             (thread.title.startsWith("Percakapan baru") ||
-              thread.title.startsWith("Percakapan baru") ||
               thread.title.startsWith("Sesi baru") ||
               thread.messages.length <= 1);
           return {
             ...thread,
             title: shouldRetitle
-              ? `${content.slice(0, 34)}${content.length > 34 ? "…" : ""}`
+              ? `${content.slice(0, 34)}${content.length > 34 ? "..." : ""}`
               : thread.title,
             updatedAt: timestamp,
             messages: [
@@ -374,10 +433,10 @@ export function WorkspaceProvider({
   );
 
   const runStream = useCallback(
-    async (threadId: string, payload: RunPayload) => {
+    async (targetThreadId: string, payload: RunPayload) => {
       const backendId =
-        backendThreadIdsRef.current[threadId] ??
-        (UUID_RE.test(threadId) ? threadId : undefined);
+        backendThreadIdsRef.current[targetThreadId] ??
+        (UUID_RE.test(targetThreadId) ? targetThreadId : undefined);
       const ssePayload: AgentStreamPayload =
         payload.kind === "message"
           ? {
@@ -385,7 +444,7 @@ export function WorkspaceProvider({
               message: payload.message,
               ...(backendId ? { threadId: backendId } : {}),
             }
-          : { threadId: backendId ?? threadId, resume: payload.resume };
+          : { threadId: backendId ?? targetThreadId, resume: payload.resume };
 
       setAgentStatus("berjalan");
       setAgentError(null);
@@ -397,7 +456,7 @@ export function WorkspaceProvider({
         await streamAgentSse(ssePayload, (ev) => {
           if (ev.event === "run_started") {
             if (ev.data.thread_id) {
-              backendThreadIdsRef.current[threadId] = ev.data.thread_id;
+              backendThreadIdsRef.current[targetThreadId] = ev.data.thread_id;
             }
           } else if (ev.event === "plan_updated") {
             setPlanSteps(ev.data.steps);
@@ -430,18 +489,26 @@ export function WorkspaceProvider({
               prev
                 ? {
                     ...prev,
-                    activeTemplateId: ev.data.active_template_id,
-                    canvas: ev.data.canvas,
+                    canvases: ev.data.canvases,
+                    components: ev.data.components,
+                    links: ev.data.links,
                   }
                 : prev,
             );
-            setActiveTemplateKey(
-              backendTemplateToKey(ev.data.active_template_id),
-            );
-            setCardPositions({});
+            setUndoStack([]);
+            setRedoStack([]);
+          } else if (ev.event === "usage_updated" && ev.data.quota) {
+            const q = ev.data.quota;
+            setUsageSummary((prev) => ({
+              dailyTokensRemaining: q.remaining_daily_tokens,
+              dailyTokensLimit: q.daily_tokens_limit,
+              dailyRunsUsed: prev?.dailyRunsUsed ?? 0,
+              dailyRunsLimit: prev?.dailyRunsLimit ?? 0,
+              isActive: resolvedActive,
+            }));
           } else if (ev.event === "message_delta") {
             if (ev.data.teks.trim()) {
-              appendMessage(threadId, "assistant", ev.data.teks);
+              appendMessage(targetThreadId, "assistant", ev.data.teks);
             }
           } else if (ev.event === "input_required") {
             interrupted = true;
@@ -453,12 +520,12 @@ export function WorkspaceProvider({
             setAgentStatus("menunggu_input");
           } else if (ev.event === "error") {
             setAgentError(ev.data.pesan);
-            appendMessage(threadId, "assistant", ev.data.pesan, true);
+            appendMessage(targetThreadId, "assistant", ev.data.pesan, true);
             setAgentStatus("error");
           }
         });
 
-        await fetchSnapshot(false);
+        await Promise.all([fetchSnapshot(), fetchUsage()]);
         if (!interrupted) {
           setAgentStatus((prev) => (prev === "error" ? "error" : "siap"));
         }
@@ -466,15 +533,16 @@ export function WorkspaceProvider({
         const message =
           err instanceof Error ? err.message : "Gagal terhubung ke agen.";
         setAgentError(message);
-        appendMessage(threadId, "assistant", message, true);
+        appendMessage(targetThreadId, "assistant", message, true);
         setAgentStatus("error");
       }
     },
-    [appendMessage, fetchSnapshot],
+    [appendMessage, fetchSnapshot, fetchUsage, resolvedActive],
   );
 
   const sendMessage = useCallback(
     async (message: string) => {
+      if (!resolvedActive) return;
       const targetThreadId = activeThread.id;
       appendMessage(targetThreadId, "user", message);
       setPendingQuestion(null);
@@ -485,28 +553,33 @@ export function WorkspaceProvider({
         message,
       });
     },
-    [activeThread.id, appendMessage, runStream, workspaceId],
+    [activeThread.id, appendMessage, resolvedActive, runStream, workspaceId],
   );
 
   const initialPromptSentRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!initialPrompt) return;
+    if (!initialPrompt || !resolvedActive) return;
     if (initialPromptSentRef.current === initialPrompt) return;
     initialPromptSentRef.current = initialPrompt;
     void sendMessage(initialPrompt);
-  }, [initialPrompt, sendMessage]);
+  }, [initialPrompt, resolvedActive, sendMessage]);
 
   const answerQuestion = useCallback(
     async (answer: string) => {
       const targetThreadId = activeThread.id;
+      const questionId = pendingQuestion?.question_id;
       setPendingQuestion(null);
       appendMessage(targetThreadId, "user", answer);
       await runStream(targetThreadId, {
         kind: "resume",
-        resume: answer,
+        resume: {
+          kind: "question",
+          ...(questionId ? { question_id: questionId } : {}),
+          answer,
+        },
       });
     },
-    [activeThread.id, appendMessage, runStream],
+    [activeThread.id, appendMessage, pendingQuestion?.question_id, runStream],
   );
 
   const decideApprovalInterrupt = useCallback(
@@ -515,6 +588,8 @@ export function WorkspaceProvider({
       parameter_final?: Record<string, string | number>;
       catatan?: string;
     }) => {
+      const actionId = pendingApproval?.action_id;
+      if (!actionId) return;
       const targetThreadId = activeThread.id;
       setPendingApproval(null);
       appendMessage(
@@ -524,10 +599,14 @@ export function WorkspaceProvider({
       );
       await runStream(targetThreadId, {
         kind: "resume",
-        resume: payload,
+        resume: {
+          kind: "approval",
+          action_id: actionId,
+          ...payload,
+        },
       });
     },
-    [activeThread.id, appendMessage, runStream],
+    [activeThread.id, appendMessage, pendingApproval?.action_id, runStream],
   );
 
   const uploadFile = useCallback(
@@ -550,7 +629,7 @@ export function WorkspaceProvider({
           return { ok: false, error: body.error ?? "Gagal mengunggah file." };
         }
         showToast(`File ${body.file?.nama ?? file.name} berhasil diunggah`);
-        await fetchSnapshot(false);
+        await fetchSnapshot();
         return { ok: true };
       } catch (err) {
         return {
@@ -576,60 +655,149 @@ export function WorkspaceProvider({
         throw new Error(body.error ?? "Gagal memperbarui workspace.");
       }
       setSnapshot(body);
-      setSyncStatus(body.files.length > 0 ? "tersinkron" : "demo");
+      setSyncStatus("tersinkron");
       return body;
     },
     [workspaceId],
+  );
+
+  const persistOrder = useCallback(
+    async (
+      canvasId: string,
+      order: string[],
+      rollbackSnapshot: WorkspaceSnapshotData,
+    ) => {
+      try {
+        await postWorkspaceAction({
+          action: "save_layout",
+          canvasId,
+          order,
+        });
+        return true;
+      } catch (err) {
+        setSnapshot(rollbackSnapshot);
+        showToast(
+          err instanceof Error ? err.message : "Gagal menyimpan urutan layout.",
+        );
+        return false;
+      }
+    },
+    [postWorkspaceAction, showToast],
+  );
+
+  const reorderComponent = useCallback(
+    async (canvasId: string, componentId: string, delta: -1 | 1) => {
+      if (!snapshot) return;
+      const frameComps = snapshot.components
+        .filter((c) => c.canvas_id === canvasId)
+        .sort((a, b) => a.urutan - b.urutan);
+      const prevOrder = frameComps.map((c) => c.id);
+      const currentIdx = prevOrder.indexOf(componentId);
+      const targetIdx = currentIdx + delta;
+      if (currentIdx === -1 || targetIdx < 0 || targetIdx >= prevOrder.length) {
+        return;
+      }
+
+      const nextOrder = [...prevOrder];
+      const [moved] = nextOrder.splice(currentIdx, 1);
+      nextOrder.splice(targetIdx, 0, moved);
+
+      const rollbackSnapshot = snapshot;
+      setSnapshot({
+        ...snapshot,
+        components: applyOrderLocally(snapshot.components, canvasId, nextOrder),
+      });
+
+      const ok = await persistOrder(canvasId, nextOrder, rollbackSnapshot);
+      if (ok) {
+        setUndoStack((prev) => [...prev, { canvasId, prevOrder, nextOrder }]);
+        setRedoStack([]);
+      }
+    },
+    [persistOrder, snapshot],
+  );
+
+  const undoLayout = useCallback(async () => {
+    if (!snapshot || undoStack.length === 0) return;
+    const entry = undoStack[undoStack.length - 1];
+    const rollbackSnapshot = snapshot;
+    setSnapshot({
+      ...snapshot,
+      components: applyOrderLocally(
+        snapshot.components,
+        entry.canvasId,
+        entry.prevOrder,
+      ),
+    });
+    const ok = await persistOrder(entry.canvasId, entry.prevOrder, rollbackSnapshot);
+    if (ok) {
+      setUndoStack((prev) => prev.slice(0, -1));
+      setRedoStack((prev) => [...prev, entry]);
+      showToast("Urutan layout dibatalkan");
+    }
+  }, [persistOrder, showToast, snapshot, undoStack]);
+
+  const redoLayout = useCallback(async () => {
+    if (!snapshot || redoStack.length === 0) return;
+    const entry = redoStack[redoStack.length - 1];
+    const rollbackSnapshot = snapshot;
+    setSnapshot({
+      ...snapshot,
+      components: applyOrderLocally(
+        snapshot.components,
+        entry.canvasId,
+        entry.nextOrder,
+      ),
+    });
+    const ok = await persistOrder(entry.canvasId, entry.nextOrder, rollbackSnapshot);
+    if (ok) {
+      setRedoStack((prev) => prev.slice(0, -1));
+      setUndoStack((prev) => [...prev, entry]);
+      showToast("Urutan layout diterapkan kembali");
+    }
+  }, [persistOrder, redoStack, showToast, snapshot]);
+
+  const setInputValue = useCallback(
+    async (componentId: string, value: number | string | null) => {
+      try {
+        await postWorkspaceAction({
+          action: "set_input_value",
+          componentId,
+          value,
+        });
+        showToast("Nilai input disimpan");
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error ? err.message : "Gagal menyimpan nilai input.",
+        };
+      }
+    },
+    [postWorkspaceAction, showToast],
   );
 
   const seedDemo = useCallback(async () => {
     setCanvasLoading(true);
     setCanvasError(null);
     try {
-      const data = await postWorkspaceAction({ action: "seed_demo" });
-      setActiveTemplateKey(backendTemplateToKey(data.activeTemplateId));
-      setCardPositions({});
-      showToast("Data demo berhasil dimuat ulang");
-    } catch {
-      setSnapshot(createFallbackDemoSnapshot("executive_summary", workspaceId));
-      setActiveTemplateKey("executive_summary");
-      setCardPositions({});
-      setCanvasError(null);
-      setSyncStatus("demo");
-      showToast("Data demo lokal dimuat ulang");
+      await postWorkspaceAction({ action: "seed_demo" });
+      showToast("Data demo berhasil dimuat");
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Gagal memuat data demo.",
+      );
     } finally {
       setCanvasLoading(false);
     }
-  }, [postWorkspaceAction, showToast, workspaceId]);
+  }, [postWorkspaceAction, showToast]);
 
   const switchTemplate = useCallback(
     async (key: TemplateKey) => {
       setActiveTemplateKey(key);
-      setCardPositions({});
-      const backendId = templateKeyToBackendId(key);
-      if (!backendId) {
-        showToast("Template performa penjualan ditampilkan");
-        return;
-      }
-
-      setCanvasLoading(true);
-      setCanvasError(null);
-      try {
-        await postWorkspaceAction({
-          action: "apply_template",
-          templateId: backendId,
-        });
-        showToast("Template kanvas diperbarui");
-      } catch {
-        setSnapshot(createFallbackDemoSnapshot(key, workspaceId));
-        setCanvasError(null);
-        setSyncStatus("demo");
-        showToast("Template demo ditampilkan");
-      } finally {
-        setCanvasLoading(false);
-      }
     },
-    [postWorkspaceAction, showToast, workspaceId],
+    [],
   );
 
   const decideAction: ActionDecisionHandler = useCallback(
@@ -645,7 +813,7 @@ export function WorkspaceProvider({
         });
         showToast(`Keputusan ${decision} diterapkan`);
       } catch (err) {
-        setCanvasError(
+        showToast(
           err instanceof Error ? err.message : "Gagal memproses keputusan.",
         );
       } finally {
@@ -664,7 +832,7 @@ export function WorkspaceProvider({
         });
         showToast("Perubahan berhasil dibatalkan");
       } catch (err) {
-        setCanvasError(
+        showToast(
           err instanceof Error ? err.message : "Gagal melakukan undo.",
         );
       }
@@ -696,16 +864,16 @@ export function WorkspaceProvider({
     setPendingApproval(null);
   }, [threads.length]);
 
-  const selectThread = useCallback((threadId: string) => {
-    setActiveThreadId(threadId);
+  const selectThread = useCallback((nextThreadId: string) => {
+    setActiveThreadId(nextThreadId);
   }, []);
 
   const deleteThread = useCallback(
-    (threadId: string) => {
+    (targetId: string) => {
       if (threads.length <= 1) return;
-      const remaining = threads.filter((t) => t.id !== threadId);
+      const remaining = threads.filter((t) => t.id !== targetId);
       setThreads(remaining);
-      if (activeThreadId === threadId) {
+      if (activeThreadId === targetId) {
         setActiveThreadId(remaining[0].id);
       }
     },
@@ -723,6 +891,10 @@ export function WorkspaceProvider({
     <WorkspaceContext.Provider
       value={{
         workspaceId,
+        userEmail,
+        userRole,
+        accountActive: resolvedActive,
+        usageSummary,
         sidebarOpen,
         setSidebarOpen,
         threads,
@@ -764,6 +936,12 @@ export function WorkspaceProvider({
         pendingQuestion,
         pendingApproval,
         busyActionId,
+        canUndoLayout: undoStack.length > 0,
+        canRedoLayout: redoStack.length > 0,
+        reorderComponent,
+        undoLayout,
+        redoLayout,
+        setInputValue,
         createThread,
         selectThread,
         deleteThread,
@@ -771,7 +949,7 @@ export function WorkspaceProvider({
         answerQuestion,
         decideApprovalInterrupt,
         uploadFile,
-        refreshWorkspace: () => fetchSnapshot(false),
+        refreshWorkspace: fetchSnapshot,
         seedDemo,
         switchTemplate,
         decideAction,
@@ -786,7 +964,7 @@ export function WorkspaceProvider({
 export function useWorkspace(): WorkspaceContextValue {
   const ctx = useContext(WorkspaceContext);
   if (!ctx) {
-    throw new Error("useWorkspace harus digunakan di dalam WorkspaceProvider.");
+    throw new Error("useWorkspace must be used inside WorkspaceProvider");
   }
   return ctx;
 }

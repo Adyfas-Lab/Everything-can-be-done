@@ -3,6 +3,7 @@ import type {
   AnalysisTemplateId,
   AuditLogEntry,
   CanvasSection,
+  CanvasSize,
   PendingAction,
   SelfCheckResult,
   UploadedFileSummary,
@@ -18,9 +19,67 @@ export const WIDGET_COMPONENT_TYPES = [
   "insight",
   "action_proposal",
   "source_detail",
+  "input_field",
 ] as const;
 
 export type WidgetComponentType = (typeof WIDGET_COMPONENT_TYPES)[number];
+
+export const CANVAS_SIZES = ["penuh", "setengah", "sepertiga"] as const;
+export type { CanvasSize };
+
+export type PortShape = "number" | "text";
+
+export type PortManifest = {
+  name: string;
+  shape: PortShape | "from_input_type";
+  description: string;
+  effect?: "override_primary_value" | "override_side" | "mirror_read_only";
+};
+
+export type PropSpec = {
+  type: "string" | "number" | "enum" | "string_array";
+  required: boolean;
+  description: string;
+  allowedValues?: string[];
+};
+
+export type ComponentManifest = {
+  type: WidgetComponentType;
+  label: string;
+  description: string;
+  expectedShape:
+    | "scalar"
+    | "array"
+    | "series"
+    | "pair"
+    | "findings"
+    | "narrative"
+    | "pending_action"
+    | "provenance"
+    | "input";
+  goodFor: string[];
+  avoidWhen: string[];
+  acceptedSources: string[];
+  sourceRequired: boolean;
+  requiresApproval: boolean;
+  priority: "P0" | "P1";
+  defaultSize: CanvasSize;
+  defaultLayout: ResponsiveLayout;
+  configProps: Record<string, PropSpec>;
+  resolvedDataShape: string;
+  inputs: PortManifest[];
+  outputs: PortManifest[];
+  renderer: string;
+};
+
+export type SourceManifest = {
+  key: string;
+  datasetOrigin: string;
+  shape: "scalar" | "array" | "series" | "pair" | "findings" | "narrative" | "pending_action" | "provenance";
+  description: string;
+  acceptedComponents: WidgetComponentType[];
+  isNewTarget: boolean;
+};
 
 export const TEMPLATE_KEYS = [
   "executive_summary",
@@ -194,6 +253,163 @@ export type SourceDetailWidgetProps = {
   error?: string | null;
 };
 
+export type InputFieldData = {
+  inputType: "number" | "text" | "select";
+  value: number | string | null;
+  unit: MetricUnit | null;
+  placeholder: string | null;
+  min: number | null;
+  max: number | null;
+  step: number | null;
+  options: string[] | null;
+  readOnly: boolean;
+  linkedFrom: { linkId: string; componentId: string; port: string } | null;
+};
+
+export type InputFieldWidgetProps = {
+  title: string;
+  data?: InputFieldData;
+  loading?: boolean;
+  error?: string | null;
+};
+
+const UnitEnumSchema = z.enum(["rupiah", "persen", "angka"]);
+
+const EmptyConfigSchema = z.object({}).strict();
+const MetricCardConfigSchema = z.object({ unit: UnitEnumSchema.optional() }).strict();
+const ComparisonConfigSchema = z.object({ unit: UnitEnumSchema.optional() }).strict();
+const TableConfigSchema = z
+  .object({ maxRows: z.number().int().min(1).max(50).optional() })
+  .strict();
+
+const InputFieldNumberConfigSchema = z
+  .object({
+    input_type: z.literal("number"),
+    unit: UnitEnumSchema.optional(),
+    placeholder: z.string().max(120).optional(),
+    min: z.number().finite().optional(),
+    max: z.number().finite().optional(),
+    step: z.number().finite().positive().optional(),
+  })
+  .strict()
+  .refine(
+    (val) => val.min === undefined || val.max === undefined || val.max >= val.min,
+    { message: "Nilai max harus lebih besar atau sama dengan min." },
+  );
+
+const InputFieldTextConfigSchema = z
+  .object({
+    input_type: z.literal("text"),
+    placeholder: z.string().max(120).optional(),
+  })
+  .strict();
+
+const InputFieldSelectConfigSchema = z
+  .object({
+    input_type: z.literal("select"),
+    options: z
+      .array(z.string().trim().min(1).max(80))
+      .min(2)
+      .max(20)
+      .refine((arr) => new Set(arr).size === arr.length, {
+        message: "Daftar options harus unik.",
+      }),
+    placeholder: z.string().max(120).optional(),
+  })
+  .strict();
+
+export const InputFieldConfigPropsSchema = z.discriminatedUnion("input_type", [
+  InputFieldNumberConfigSchema,
+  InputFieldTextConfigSchema,
+  InputFieldSelectConfigSchema,
+]);
+
+export type InputFieldConfigProps = z.infer<typeof InputFieldConfigPropsSchema>;
+
+export const CONFIG_PROPS_SCHEMAS: Record<WidgetComponentType, z.ZodTypeAny> = {
+  metric_card: MetricCardConfigSchema,
+  table: TableConfigSchema,
+  bar_chart: EmptyConfigSchema,
+  line_chart: EmptyConfigSchema,
+  comparison: ComparisonConfigSchema,
+  finding_list: EmptyConfigSchema,
+  insight: EmptyConfigSchema,
+  action_proposal: EmptyConfigSchema,
+  source_detail: EmptyConfigSchema,
+  input_field: InputFieldConfigPropsSchema,
+};
+
+export function validateComponentConfigProps(
+  componentType: WidgetComponentType,
+  props: unknown,
+):
+  | { ok: true; data: Record<string, unknown> }
+  | { ok: false; error: string } {
+  const schema = CONFIG_PROPS_SCHEMAS[componentType];
+  const candidate = props ?? {};
+  const parsed = schema.safeParse(candidate);
+  if (!parsed.success) {
+    const first = parsed.error.issues[0];
+    const msg = first
+      ? `Props tidak valid untuk ${componentType}: ${first.message}`
+      : `Props tidak valid untuk ${componentType}.`;
+    return { ok: false, error: msg };
+  }
+  return { ok: true, data: parsed.data as Record<string, unknown> };
+}
+
+export type LinkedFromRef = {
+  link_id: string;
+  component_id: string;
+  port: string;
+};
+
+export type CanvasFrameDto = {
+  id: string;
+  nama: string;
+  deskripsi: string | null;
+  urutan: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CanvasLinkDto = {
+  id: string;
+  source_component_id: string;
+  source_port: string;
+  target_component_id: string;
+  target_port: string;
+  source_canvas_id: string;
+  target_canvas_id: string;
+  created_at: string;
+};
+
+export type ResolvedCanvasComponent = {
+  id: string;
+  canvas_id: string;
+  component_type: WidgetComponentType;
+  title: string;
+  source_key: string | null;
+  props: Record<string, unknown>;
+  input_value: number | string | null;
+  urutan: number;
+  ukuran: CanvasSize;
+  layout: ResponsiveLayout;
+  data: unknown;
+  status: "ready" | "empty" | "error";
+  error: string | null;
+  linked_from: LinkedFromRef | null;
+  read_only: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type WorkspaceCanvasSnapshot = {
+  canvases: CanvasFrameDto[];
+  components: ResolvedCanvasComponent[];
+  links: CanvasLinkDto[];
+};
+
 export type CanvasWidgetNode = {
   id: string;
   kind: "widget";
@@ -299,13 +515,9 @@ export type TemplateMeta = {
 
 export type WorkspaceSnapshotData = {
   workspaceId: string;
-  activeTemplateId: AnalysisTemplateId;
-  templates: Array<{
-    id: AnalysisTemplateId;
-    nama: string;
-    deskripsi: string;
-    fokus: string;
-  }>;
+  canvases: CanvasFrameDto[];
+  components: ResolvedCanvasComponent[];
+  links: CanvasLinkDto[];
   feeRule: {
     kanal: string;
     persenPotongan: number;
@@ -313,7 +525,6 @@ export type WorkspaceSnapshotData = {
     updatedAt: string;
   };
   files: UploadedFileSummary[];
-  canvas: import("@/lib/analysis/types").ResolvedCanvasWidget[];
   pendingActions: PendingAction[];
   auditLogs: AuditLogEntry[];
   selfCheck: SelfCheckResult | null;

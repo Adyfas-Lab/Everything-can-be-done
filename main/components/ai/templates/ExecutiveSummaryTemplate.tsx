@@ -12,14 +12,15 @@ export function ExecutiveSummaryTemplate({
   onDecide,
   busyActionId,
 }: TemplateComponentProps) {
-  const execCard = snapshot?.canvas.find((w) => w.sumber === "eksekutif.kpi");
-  const rekonCard = snapshot?.canvas.find(
+  const canvasWidgets = snapshot?.canvas ?? [];
+  const execCard = canvasWidgets.find((w) => w.sumber === "eksekutif.kpi");
+  const rekonCard = canvasWidgets.find(
     (w) => w.sumber === "rekonsiliasi.selisih_total",
   );
-  const chartWidget = snapshot?.canvas.find(
+  const chartWidget = canvasWidgets.find(
     (w) => w.type === "grafik_batang" && w.sumber === "estimasi.per_produk",
   );
-  const prioritasWidget = snapshot?.canvas.find(
+  const prioritasWidget = canvasWidgets.find(
     (w) => w.sumber === "eksekutif.prioritas",
   );
 

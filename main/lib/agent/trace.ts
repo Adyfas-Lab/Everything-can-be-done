@@ -1,8 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type {
-  AnalysisTemplateId,
-  ResolvedCanvasWidget,
-} from "@/lib/analysis";
+  CanvasFrameDto,
+  CanvasLinkDto,
+  ResolvedCanvasComponent,
+} from "@/lib/ai-ui/schemas";
 import type {
   QuotaManager,
   QuotaSnapshot,
@@ -57,9 +58,9 @@ export type AgentSseEvent =
   | {
       event: "canvas_updated";
       data: {
-        active_template_id: AnalysisTemplateId;
-        widget_ids: string[];
-        canvas: ResolvedCanvasWidget[];
+        canvases: CanvasFrameDto[];
+        components: ResolvedCanvasComponent[];
+        links: CanvasLinkDto[];
       };
     }
   | {
@@ -81,7 +82,6 @@ export type AgentSseEvent =
         status: "completed" | "interrupted" | "failed";
         mode: "llm" | "mock";
         thread_id: string;
-        active_template_id: AnalysisTemplateId;
         traces: ToolTraceEntry[];
         usage: UsageTokens;
         error_code?: string;
@@ -269,9 +269,8 @@ export function summarizeToolResult(
       const total = parsed.total as { selisihTotal?: number } | undefined;
       return `Rekonsiliasi v${String(parsed.versi ?? 1)} selesai (selisih Rp${Number(total?.selisihTotal ?? 0).toLocaleString("id-ID")})`;
     }
-    if (toolName === "analisis_bisnis") {
-      const tpl = parsed.templateAktif as { nama?: string; id?: string } | undefined;
-      return `Template ${tpl?.nama ?? tpl?.id ?? ""} diterapkan ke kanvas`;
+    if (toolName === "jalankan_analisis") {
+      return `Analisis ${String(parsed.jenis ?? "")} selesai`;
     }
     if (toolName === "verifikasi_hasil") {
       const lulus = Boolean(parsed.lulus);
@@ -280,11 +279,39 @@ export function summarizeToolResult(
         : 0;
       return `Self-check ${String(parsed.jenis ?? "")}: ${lulus ? "lulus" : "perlu dicek"} (${count} pemeriksaan)`;
     }
-    if (toolName === "buat_kanvas") {
-      return `Kanvas diperbarui (${String(parsed.jumlahWidget ?? 0)} widget)`;
+    if (toolName === "daftar_komponen") {
+      const count = Array.isArray(parsed.komponen) ? parsed.komponen.length : 0;
+      return `Katalog komponen dibaca (${count} tipe)`;
     }
-    if (toolName === "ubah_widget") {
-      return "Widget kanvas diperbarui";
+    if (toolName === "buat_kanvas") {
+      const k = parsed.kanvas as { nama?: string } | undefined;
+      return `Frame kanvas dibuat: ${k?.nama ?? "-"}`;
+    }
+    if (toolName === "daftar_kanvas") {
+      const count = Array.isArray(parsed.kanvas) ? parsed.kanvas.length : 0;
+      return `Daftar kanvas dibaca (${count} frame)`;
+    }
+    if (toolName === "tambah_komponen") {
+      const k = parsed.komponen as { tipe?: string; judul?: string } | undefined;
+      return `Komponen ditambahkan: ${k?.judul ?? k?.tipe ?? "-"}`;
+    }
+    if (toolName === "ubah_komponen") {
+      return "Komponen kanvas diperbarui";
+    }
+    if (toolName === "hapus_komponen") {
+      const removed = Array.isArray(parsed.removed_link_ids)
+        ? parsed.removed_link_ids.length
+        : 0;
+      return `Komponen dihapus (${removed} link ikut terhapus)`;
+    }
+    if (toolName === "pindah_komponen") {
+      return `Urutan komponen diubah ke posisi ${String(parsed.urutan ?? 0)}`;
+    }
+    if (toolName === "hubungkan_kanvas") {
+      return "Link antar-komponen berhasil dibuat";
+    }
+    if (toolName === "putus_hubungan") {
+      return "Link antar-komponen diputus";
     }
     if (toolName === "usulkan_tindakan") {
       const act = parsed.action as { preview?: string } | undefined;

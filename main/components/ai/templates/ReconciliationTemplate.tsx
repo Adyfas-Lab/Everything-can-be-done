@@ -13,7 +13,8 @@ export function ReconciliationTemplate({
   onDecide,
   busyActionId,
 }: TemplateComponentProps) {
-  const rekonCard = snapshot?.canvas.find(
+  const canvasWidgets = snapshot?.canvas ?? [];
+  const rekonCard = canvasWidgets.find(
     (w) => w.sumber === "rekonsiliasi.selisih_total",
   );
   const subMetrics =
@@ -30,10 +31,10 @@ export function ReconciliationTemplate({
     subMetrics.find((m) => m.label.toLowerCase().includes("tertahan"))?.nilai ??
     620000;
 
-  const orderTable = snapshot?.canvas.find(
+  const orderTable = canvasWidgets.find(
     (w) => w.type === "tabel" && w.sumber === "rekonsiliasi.per_pesanan",
   );
-  const temuanTable = snapshot?.canvas.find(
+  const temuanTable = canvasWidgets.find(
     (w) => w.type === "tabel" && w.sumber === "rekonsiliasi.temuan",
   );
 

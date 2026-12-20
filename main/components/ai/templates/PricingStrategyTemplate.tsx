@@ -12,13 +12,14 @@ export function PricingStrategyTemplate({
   onDecide,
   busyActionId,
 }: TemplateComponentProps) {
-  const ringkasan = snapshot?.canvas.find(
+  const canvasWidgets = snapshot?.canvas ?? [];
+  const ringkasan = canvasWidgets.find(
     (w) => w.sumber === "strategi_harga.ringkasan",
   );
-  const chart = snapshot?.canvas.find(
+  const chart = canvasWidgets.find(
     (w) => w.type === "grafik_batang" && w.sumber === "strategi_harga.per_produk",
   );
-  const table = snapshot?.canvas.find(
+  const table = canvasWidgets.find(
     (w) => w.type === "tabel" && w.sumber === "strategi_harga.per_produk",
   );
 

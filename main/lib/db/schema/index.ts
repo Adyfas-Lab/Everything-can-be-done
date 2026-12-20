@@ -30,11 +30,13 @@ export {
 } from "./files";
 
 export {
+  canvasComponents,
   canvases,
-  canvasWidgets,
+  canvasLinks,
   datasets,
+  type CanvasComponentRow,
+  type CanvasLinkRow,
   type CanvasRow,
-  type CanvasWidgetRow,
   type DatasetRow,
 } from "./datasets";
 
