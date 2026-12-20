@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { buildPgPoolConfig } from "@/lib/agent/checkpointer";
 import {
   ResumePayloadSchema,
   normalizeResumePayload,
@@ -123,5 +124,29 @@ describe("agent tools and resume contract", () => {
     );
     expect(graphSource).not.toContain("MemorySaver");
     expect(graphSource).not.toContain("__athenaCheckpointer");
+  });
+
+  it("configures pg Pool SSL safely for Supabase pooler and local URLs", () => {
+    const supa = buildPgPoolConfig(
+      "postgresql://postgres.ref:pwd@aws-1-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=require",
+    );
+    expect(supa.connectionString).not.toContain("sslmode=");
+    expect(supa.ssl).toEqual({ rejectUnauthorized: false });
+
+    const verified = buildPgPoolConfig(
+      "postgresql://postgres:pwd@example.com:5432/postgres?sslmode=verify-full",
+    );
+    expect(verified.connectionString).not.toContain("sslmode=");
+    expect(verified.ssl).toEqual({ rejectUnauthorized: true });
+
+    const disabled = buildPgPoolConfig(
+      "postgresql://postgres:pwd@example.com:5432/postgres?sslmode=disable",
+    );
+    expect(disabled.ssl).toBeUndefined();
+
+    const local = buildPgPoolConfig(
+      "postgresql://postgres:pwd@localhost:5432/postgres",
+    );
+    expect(local.ssl).toBeUndefined();
   });
 });

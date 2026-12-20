@@ -1,5 +1,5 @@
 import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
-import { Pool } from "pg";
+import { Pool, type PoolConfig } from "pg";
 import { getDatabaseUrl, getServerEnv } from "@/lib/env";
 
 const globalForCheckpointer = globalThis as typeof globalThis & {
@@ -7,9 +7,36 @@ const globalForCheckpointer = globalThis as typeof globalThis & {
   __athenaPostgresSaver?: PostgresSaver;
 };
 
+// Strip sslmode from URL so pg-connection-string does not promote it to verify-full
+// and override the explicit ssl option required for Supabase Supavisor poolers.
+export function buildPgPoolConfig(rawConnectionString: string): PoolConfig {
+  const parsed = new URL(rawConnectionString);
+  const sslmode = parsed.searchParams.get("sslmode")?.toLowerCase();
+  parsed.searchParams.delete("sslmode");
+
+  let ssl: PoolConfig["ssl"];
+  if (sslmode === "disable") {
+    ssl = false;
+  } else if (sslmode === "verify-full" || sslmode === "verify-ca") {
+    ssl = { rejectUnauthorized: true };
+  } else if (
+    !sslmode &&
+    (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+  ) {
+    ssl = false;
+  } else {
+    ssl = { rejectUnauthorized: false };
+  }
+
+  return {
+    connectionString: parsed.toString(),
+    ...(ssl ? { ssl } : {}),
+  };
+}
+
 export function createSetupCheckpointerPool(connectionString: string): Pool {
   return new Pool({
-    connectionString,
+    ...buildPgPoolConfig(connectionString),
     max: 2,
     idleTimeoutMillis: 20_000,
     connectionTimeoutMillis: 10_000,
@@ -24,7 +51,7 @@ export function getCheckpointerPool(): Pool {
       serverEnv.CHECKPOINTER_DATABASE_URL ?? getDatabaseUrl();
 
     globalForCheckpointer.__athenaCheckpointerPool = new Pool({
-      connectionString,
+      ...buildPgPoolConfig(connectionString),
       max: 5,
       idleTimeoutMillis: 20_000,
       connectionTimeoutMillis: 10_000,
