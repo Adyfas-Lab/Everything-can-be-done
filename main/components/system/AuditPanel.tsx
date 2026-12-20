@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { CloseIcon } from "@/components/Sidebar/sidebar-icons";
+import { X } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 
 export function AuditPanel() {
@@ -41,7 +41,7 @@ export function AuditPanel() {
           aria-label="Tutup Audit Log"
           className="grid h-8 w-8 place-items-center rounded-lg text-[#596371] hover:bg-[#f4f6fa] hover:text-[#17191c]"
         >
-          <CloseIcon className="h-4 w-4" aria-hidden="true" />
+          <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 

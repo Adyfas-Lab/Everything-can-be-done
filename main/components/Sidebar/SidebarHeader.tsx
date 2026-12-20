@@ -1,7 +1,7 @@
 "use client";
 
 import { APP_NAME } from "@/lib/brand";
-import { PlusIcon, SidebarCollapseIcon, SparkleIcon } from "./sidebar-icons";
+import { PanelLeftClose, Plus, Sparkles } from "lucide-react";
 
 type SidebarHeaderProps = {
   onNewChat: () => void;
@@ -14,7 +14,7 @@ export function SidebarHeader({ onNewChat, onCollapse }: SidebarHeaderProps) {
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <div className="grid h-6 w-6 place-items-center rounded-[8px] bg-[#17191c] text-white">
-            <SparkleIcon className="h-3.5 w-3.5" />
+            <Sparkles className="h-3.5 w-3.5" />
           </div>
           <h1 className="m-0 text-[14px] font-bold tracking-[-0.02em] text-[#17191c]">
             {APP_NAME}
@@ -27,7 +27,7 @@ export function SidebarHeader({ onNewChat, onCollapse }: SidebarHeaderProps) {
             onClick={onNewChat}
             className="flex items-center gap-1 rounded-[10px] border border-[#e5e8ed] bg-white px-2.5 py-1.5 text-[10px] font-semibold text-[#4d5865] transition hover:bg-[#f5f7fa]"
           >
-            <PlusIcon className="h-3 w-3" />
+            <Plus className="h-3 w-3" />
             <span>New chat</span>
           </button>
 
@@ -38,7 +38,7 @@ export function SidebarHeader({ onNewChat, onCollapse }: SidebarHeaderProps) {
             title="Collapse sidebar"
             className="grid h-7 w-7 place-items-center rounded-[9px] border border-transparent text-[#68717d] transition hover:border-[#e5e8ed] hover:bg-white hover:text-[#17191c]"
           >
-            <SidebarCollapseIcon className="h-3.5 w-3.5" />
+            <PanelLeftClose className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>

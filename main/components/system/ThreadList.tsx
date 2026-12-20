@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDownIcon, TrashIcon } from "@/components/Sidebar/sidebar-icons";
+import { ChevronDown, Trash2 } from "lucide-react";
 import type { SidebarThread } from "@/lib/type/sidebar-types";
 
 type ThreadListProps = {
@@ -29,7 +29,7 @@ export function ThreadList({
         <span className="text-[9px] font-extrabold tracking-[0.1em] text-[#929aa5] uppercase">
           SESI ANALISIS ({threads.length})
         </span>
-        <ChevronDownIcon
+        <ChevronDown
           className={`h-3 w-3 text-[#929aa5] transition-transform ${
             open ? "rotate-0" : "-rotate-90"
           }`}
@@ -69,7 +69,7 @@ export function ThreadList({
                     aria-label={`Hapus percakapan ${thread.title}`}
                     className="ml-1.5 rounded p-0.5 text-[#9aa2ad] opacity-0 transition group-hover:opacity-100 hover:bg-white hover:text-rose-600"
                   >
-                    <TrashIcon className="h-3 w-3" />
+                    <Trash2 className="h-3 w-3" />
                   </button>
                 )}
               </div>

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { APP_NAME } from "@/lib/brand";
 import type { SidebarThread } from "@/lib/type/sidebar-types";
-import { ChevronDownIcon, SparkleIcon, TrashIcon } from "./sidebar-icons";
+import { ChevronDown, Sparkles, Trash2 } from "lucide-react";
 
 type SidebarMessageListProps = {
   threads: SidebarThread[];
@@ -39,7 +39,7 @@ export function SidebarMessageList({
           <span className="text-[9px] font-extrabold tracking-[0.1em] text-[#929aa5] uppercase">
             RECENT CONVERSATIONS ({threads.length})
           </span>
-          <ChevronDownIcon
+          <ChevronDown
             className={`h-3 w-3 text-[#929aa5] transition-transform ${recentOpen ? "rotate-0" : "-rotate-90"
               }`}
           />
@@ -74,7 +74,7 @@ export function SidebarMessageList({
                       aria-label={`Hapus percakapan ${thread.title}`}
                       className="ml-1.5 rounded p-0.5 text-[#9aa2ad] opacity-0 transition group-hover:opacity-100 hover:bg-white hover:text-rose-600"
                     >
-                      <TrashIcon className="h-3 w-3" />
+                      <Trash2 className="h-3 w-3" />
                     </button>
                   )}
                 </div>
@@ -108,7 +108,7 @@ export function SidebarMessageList({
                 }`}
             >
               <div className="mb-1.5 flex items-center gap-1.5 font-extrabold text-[#4285f4]">
-                <SparkleIcon className="h-3 w-3" />
+                <Sparkles className="h-3 w-3" />
                 <span>{APP_NAME}</span>
               </div>
               <p className="whitespace-pre-line">{msg.content}</p>

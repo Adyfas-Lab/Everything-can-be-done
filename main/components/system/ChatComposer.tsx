@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { PaperclipIcon, SendArrowIcon } from "@/components/Sidebar/sidebar-icons";
+import { ArrowUp, Paperclip } from "lucide-react";
 
 type ChatComposerProps = {
   disabled?: boolean;
@@ -82,7 +82,7 @@ export function ChatComposer({
                     : "border-[#e5e8ed] bg-[#f8fafc] text-[#5c6674] hover:bg-[#f0f4fa]"
                 }`}
               >
-                <PaperclipIcon className="h-3 w-3" />
+                <Paperclip className="h-3 w-3" />
                 <span>Upload CSV/XLSX</span>
               </button>
             )}
@@ -95,7 +95,7 @@ export function ChatComposer({
             aria-label="Kirim pesan"
             className="grid h-[30px] w-[30px] place-items-center rounded-[9px] bg-[#4285f4] text-white transition hover:bg-[#2868d7] disabled:cursor-not-allowed disabled:opacity-45"
           >
-            <SendArrowIcon className="h-4 w-4" />
+            <ArrowUp className="h-4 w-4" />
           </button>
         </div>
       </div>

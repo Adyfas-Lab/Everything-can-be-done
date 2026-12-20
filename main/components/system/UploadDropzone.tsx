@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { FileSpreadsheetIcon } from "@/components/Sidebar/sidebar-icons";
+import { FileSpreadsheet } from "lucide-react";
 import type { FileJenis, UploadedFileSummary } from "@/lib/analysis/types";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -110,7 +110,7 @@ export function UploadDropzone({ files, onUpload }: UploadDropzoneProps) {
             e.target.value = "";
           }}
         />
-        <FileSpreadsheetIcon className="mx-auto mb-1 h-4 w-4 text-[#4285f4]" />
+        <FileSpreadsheet className="mx-auto mb-1 h-4 w-4 text-[#4285f4]" />
         <p className="text-[11px] font-semibold text-[#2d3744]">
           Tarik file atau klik untuk unggah {jenis}
         </p>

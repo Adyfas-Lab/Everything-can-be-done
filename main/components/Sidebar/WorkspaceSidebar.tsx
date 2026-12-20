@@ -5,7 +5,7 @@ import type {
   SidebarThread,
   WorkspaceSidebarProps,
 } from "@/lib/type/sidebar-types";
-import { MenuIcon } from "./sidebar-icons";
+import { Menu } from "lucide-react";
 import { DEFAULT_THREADS, formatTimeNow } from "./sidebar-data";
 import { SidebarComposer } from "./SidebarComposer";
 import { SidebarHeader } from "./SidebarHeader";
@@ -117,7 +117,7 @@ export function WorkspaceSidebar({
           aria-label="Buka sidebar"
           className="fixed top-4 left-4 z-[60] flex items-center gap-2 rounded-[12px] border border-[#e5e8ed] bg-white/85 px-3.5 py-2.5 text-[11px] font-semibold text-[#17191c] shadow-[0_12px_36px_rgba(24,35,52,0.10)] backdrop-blur-[18px] transition hover:bg-white"
         >
-          <MenuIcon className="h-3.5 w-3.5 text-[#4d5865]" />
+          <Menu className="h-3.5 w-3.5 text-[#4d5865]" />
           <span>Open sidebar</span>
         </button>
       )}

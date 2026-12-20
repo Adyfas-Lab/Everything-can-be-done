@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { SparkleIcon } from "@/components/Sidebar/sidebar-icons";
+import { Sparkles } from "lucide-react";
 import { APP_NAME } from "@/lib/brand";
 import type { SidebarThread } from "@/lib/type/sidebar-types";
 
@@ -63,7 +63,7 @@ export function MessageList({
           >
             <div className="mb-1 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 font-extrabold text-[#4285f4]">
-                <SparkleIcon className="h-3 w-3" />
+                <Sparkles className="h-3 w-3" />
                 <span>{APP_NAME}</span>
               </div>
               <span className="text-[9px] text-[#9aa3b0]">{msg.timestamp}</span>
