@@ -1,385 +1,452 @@
+/* Fixed competition design: AI Workspace — Full-Screen Infinite Canvas
+   Compatible with untouched WorkspaceSidebar (fixed top:16px left:16px w:344px). */
 
-/* Workspace layout: sidebar is fixed by its own component; canvas uses the remaining width. */
-.workspace-shell {
-  min-height: 100dvh;
-}
+.athena-workspace {
+  --white: #fff;
+  --ink: #17191c;
+  --muted: #646d7a;
+  --line: #e5e8ed;
+  --soft: #f5f7fa;
+  --blue: #4285f4;
+  --blue-dark: #2868d7;
+  --blue-soft: #eaf2ff;
+  --green: #18865b;
+  --canvas: #fcfdfe;
+  --glass: rgba(255, 255, 255, 0.82);
+  --shadow: 0 12px 36px rgba(24, 35, 52, 0.1);
+  --sidebar-w: 344px;
+  --radius: 18px;
+  --font: var(--font-manrope), Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
-.workspace-canvas-area {
   position: fixed;
-  inset: 0 0 0 376px;
-  min-width: 0;
-  transition: left 300ms ease;
-}
-
-.workspace-shell.sidebar-closed .workspace-canvas-area {
-  left: 0;
-}
-
-@media (max-width: 760px) {
-  .workspace-canvas-area {
-    left: 0;
-  }
-}
-
-/* Workspace canvas styles only. Keep global Tailwind and app tokens in globals.css. */
-
-.workspace-canvas {
-  --canvas-blue: #4285f4;
-  --canvas-ink: #20242b;
-  --canvas-muted: #929ba8;
-  position: relative;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
+  inset: 0;
   overflow: hidden;
-  color: var(--canvas-ink);
-  background: #fcfdfe;
-  font-family: var(--font-sans), Inter, Arial, sans-serif;
-  isolation: isolate;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font);
 }
 
-.canvas-viewport {
+.athena-canvas {
   position: absolute;
   inset: 0;
   overflow: hidden;
   touch-action: none;
-  user-select: none;
-  background: #fcfdfe;
-}
-
-.canvas-grid {
-  position: absolute;
-  inset: -40px;
-  pointer-events: none;
-  background-image: radial-gradient(#d9dfe8 0.85px, transparent 0.85px);
+  cursor: grab;
+  background-color: var(--canvas);
+  background-image: radial-gradient(#dfe4eb 1px, transparent 1px);
   background-size: 22px 22px;
-  will-change: background-position;
+  background-position: 0 0;
 }
 
-.canvas-viewport.tool-hand { cursor: grab; }
-.canvas-viewport.is-panning { cursor: grabbing; }
-.canvas-viewport.tool-select { cursor: default; }
-
-.canvas-title {
-  position: absolute;
-  z-index: 20;
-  top: 24px;
-  left: 24px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 11px 15px;
-  border: 1px solid rgba(226, 231, 238, 0.8);
-  border-radius: 13px;
-  background: rgba(255, 255, 255, 0.82);
-  box-shadow: 0 5px 22px rgba(30, 45, 65, 0.045);
-  backdrop-filter: blur(16px);
-  font-size: 12px;
-  letter-spacing: -0.01em;
+.athena-canvas.tool-select {
+  cursor: default;
 }
 
-.canvas-title strong { font-weight: 700; color: #303844; }
-.canvas-title span { color: #9aa2ad; }
+.athena-canvas.tool-hand {
+  cursor: grab;
+}
 
-.canvas-world {
+.athena-canvas.dragging {
+  cursor: grabbing;
+}
+
+.athena-world {
   position: absolute;
-  top: 50%;
+  width: 2200px;
+  height: 1500px;
   left: 50%;
-  width: 1px;
-  height: 1px;
+  top: 50%;
   transform-origin: center center;
   will-change: transform;
 }
 
-.canvas-object-position {
+.athena-obj {
   position: absolute;
-  width: max-content;
-  height: max-content;
-}
-
-.canvas-object {
-  position: relative;
-  box-sizing: border-box;
-  padding: 17px 18px;
-  border: 1px solid #e9edf2;
+  background: #fff;
+  border: 1px solid #edf0f4;
   border-radius: 15px;
-  background: rgba(255, 255, 255, 0.97);
-  box-shadow: 0 7px 24px rgba(35, 51, 72, 0.055);
-  color: #28313d;
-  cursor: grab;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  box-shadow: 0 7px 24px rgba(26, 38, 55, 0.07);
+  min-width: 220px;
+  user-select: none;
+  cursor: move;
+  transition: box-shadow 150ms ease, border-color 150ms ease;
 }
 
-.canvas-object:hover {
-  border-color: #cbd9ef;
-  box-shadow: 0 10px 28px rgba(35, 51, 72, 0.09);
+.athena-obj:hover {
+  border-color: #d2e0f5;
+  box-shadow: 0 10px 28px rgba(26, 38, 55, 0.09);
 }
 
-.canvas-object.is-selected {
-  border-color: var(--canvas-blue);
-  box-shadow: 0 0 0 2px rgba(66, 133, 244, 0.14), 0 10px 28px rgba(35, 51, 72, 0.08);
+.athena-obj.selected {
+  outline: 2px solid var(--blue);
+  box-shadow: 0 0 0 5px rgba(66, 133, 244, 0.1), 0 10px 28px rgba(26, 38, 55, 0.09);
 }
 
-.object-eyebrow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  color: #929ba8;
-  font-size: 8px;
-  font-weight: 750;
-  letter-spacing: 0.055em;
-  text-transform: uppercase;
-}
-
-.object-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 18px;
-}
-
-.object-heading p {
-  margin: 7px 0 0;
-  color: #8b95a2;
-  font-size: 10px;
-}
-
-.metric-object { width: 230px; }
-.metric-object h2 {
-  margin: 12px 0 3px;
-  color: #242b34;
-  font-size: 27px;
-  font-weight: 750;
-  letter-spacing: -0.055em;
-}
-.metric-object p { margin: 0; color: #7f8996; font-size: 10px; }
-.object-positive { margin-top: 12px; color: #18865b; font-size: 9px; }
-
-.chart-object { width: 360px; height: 210px; }
-.object-chart {
-  display: flex;
-  height: 128px;
-  align-items: flex-end;
-  gap: 15px;
-  margin-top: 14px;
-  padding: 0 4px;
-}
-.object-chart-column {
-  display: flex;
-  height: 100%;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 7px;
-}
-.object-chart-column span { color: #a0a8b3; font-size: 8px; }
-.object-chart-bar {
-  width: min(100%, 25px);
-  min-height: 8px;
-  border-radius: 5px 5px 2px 2px;
-  background: #b8cdef;
-}
-.object-chart-column:nth-child(even) .object-chart-bar { background: #4d86d9; }
-
-.insight-object { width: 270px; }
-.insight-object h3 {
-  margin: 18px 0 8px;
-  color: #303844;
-  font-size: 13px;
-  font-weight: 750;
-}
-.insight-object p, .suggestion-object p {
-  margin: 0;
-  color: #818c99;
-  font-size: 10px;
-  line-height: 1.75;
-}
-
-.table-object { width: 360px; }
-.table-object table {
-  width: 100%;
-  margin-top: 14px;
-  border-collapse: collapse;
-  font-size: 10px;
-}
-.table-object th, .table-object td {
-  padding: 10px 5px;
-  border-bottom: 1px solid #f0f2f5;
-  text-align: left;
-}
-.table-object th { color: #9aa3ae; font-weight: 550; }
-.table-object td { color: #596473; }
-.table-object td:last-child { color: #18865b; font-weight: 650; }
-
-.suggestion-object { width: 275px; }
-.suggestion-object p { margin: 17px 0 12px; }
-.object-tag {
-  display: inline-flex;
-  margin-right: 6px;
-  padding: 5px 9px;
-  border: 1px solid #e9edf2;
-  border-radius: 7px;
-  color: #7c8795;
-  font-size: 9px;
-}
-
-.note-object {
-  width: 230px;
-  min-height: 145px;
+.athena-obj.note-obj {
   border-color: #eee7c7;
   background: #fffdf2;
-  cursor: grab;
+  width: 240px;
+  min-height: 140px;
+  padding: 15px 16px;
 }
-.note-object textarea {
+
+.athena-obj.note-obj textarea {
   display: block;
   width: 100%;
-  min-height: 88px;
-  margin-top: 12px;
+  min-height: 82px;
+  margin-top: 10px;
   resize: vertical;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: #55534a;
-  font: inherit;
-  font-size: 11px;
-  line-height: 1.6;
-  user-select: text;
-}
-.note-delete {
-  width: 22px;
-  height: 22px;
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #92908a;
-  cursor: pointer;
-  font-size: 17px;
-  line-height: 1;
+  color: #3f3e38;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.6;
+  user-select: text;
+  cursor: text;
 }
-.note-delete:hover { background: rgba(0, 0, 0, 0.06); }
 
-.canvas-toolbar, .canvas-controls {
+.athena-obj.note-obj textarea:focus-visible {
+  outline: 2px solid var(--blue-dark);
+  outline-offset: 2px;
+}
+
+.athena-glass {
+  background: var(--glass);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: var(--shadow);
+}
+
+/* Floating top strip shifted right of untouched WorkspaceSidebar */
+.athena-topbar {
   position: absolute;
-  z-index: 30;
-  bottom: 24px;
+  z-index: 16;
+  top: 16px;
+  left: calc(var(--sidebar-w) + 32px);
+  right: 16px;
   display: flex;
   align-items: center;
-  gap: 3px;
-  padding: 7px;
-  border: 1px solid rgba(228, 233, 240, 0.9);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.88);
-  box-shadow: 0 8px 30px rgba(35, 51, 72, 0.09);
-  backdrop-filter: blur(18px);
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+  transition: left 0.28s ease;
 }
 
-.canvas-toolbar {
-  left: 50%;
-  transform: translateX(-50%);
+.athena-workspace.sidebar-hidden .athena-topbar {
+  left: 152px;
 }
-.canvas-toolbar button, .canvas-controls button {
+
+.athena-topbar > * {
+  pointer-events: auto;
+}
+
+.athena-topbar-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.athena-canvas-title {
+  padding: 9px 14px;
+  border-radius: 13px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: -0.005em;
+  color: #596371;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 7px;
-  min-height: 36px;
-  padding: 0 13px;
+  white-space: nowrap;
+}
+
+.athena-canvas-title strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.athena-canvas-title span {
+  color: #646d7a;
+}
+
+.athena-canvas-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 13px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.athena-canvas-tabs button {
   border: 0;
-  border-radius: 999px;
   background: transparent;
-  color: #596574;
-  cursor: pointer;
-  font-size: 11px;
+  border-radius: 9px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: #596371;
+  white-space: nowrap;
   transition: background 140ms ease, color 140ms ease;
 }
-.canvas-toolbar button:hover, .canvas-controls button:hover { background: #f0f4fa; }
-.canvas-toolbar button.active {
+
+.athena-canvas-tabs button:hover {
+  background: #eef3fa;
+  color: var(--ink);
+}
+
+.athena-canvas-tabs button.active {
   background: #edf4ff;
+  color: var(--blue-dark);
+  font-weight: 500;
+}
+
+.athena-navright {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.athena-iconbtn {
+  border: 0;
+  background: transparent;
+  color: #4e5864;
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.athena-iconbtn:hover {
+  background: #eef3fa;
+  color: var(--ink);
+}
+
+.athena-iconbtn.active {
+  background: #edf4ff;
+  color: var(--blue-dark);
+}
+
+.athena-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #eaf2ff;
   color: #2868d7;
-  font-weight: 750;
-}
-.toolbar-separator, .control-separator {
-  width: 1px;
-  height: 21px;
-  margin: 0 4px;
-  background: #e9edf2;
-}
-.canvas-controls { right: 24px; gap: 5px; }
-.canvas-controls button { min-width: 34px; padding: 0 10px; }
-.zoom-label {
-  min-width: 43px;
-  color: #667180;
-  font-size: 10px;
-  text-align: center;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
 }
 
-.canvas-hint {
+/* Floating bottom toolbar */
+.athena-toolbar {
   position: absolute;
-  z-index: 5;
-  bottom: 34px;
-  left: 26px;
-  color: #9aa3af;
-  font-size: 10px;
-  pointer-events: none;
+  z-index: 14;
+  bottom: 24px;
+  left: calc(50% + (var(--sidebar-w) / 2));
+  transform: translateX(-50%);
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  border-radius: 999px;
+  padding: 7px;
+  max-width: calc(100vw - var(--sidebar-w) - 240px);
+  transition: left 0.28s ease;
 }
 
-.canvas-toast {
-  position: absolute;
-  z-index: 50;
-  top: 76px;
+.athena-workspace.sidebar-hidden .athena-toolbar {
   left: 50%;
+  max-width: calc(100vw - 240px);
+}
+
+.athena-toolbar button {
+  border: 0;
+  background: transparent;
+  border-radius: 999px;
+  padding: 9px 13px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: #4d5865;
+  white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.athena-toolbar button:hover {
+  background: #eef3fa;
+}
+
+.athena-toolbar button.active {
+  background: #edf4ff;
+  color: var(--blue-dark);
+  font-weight: 600;
+}
+
+.athena-toolbar-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: #e5e8ed;
+  flex-shrink: 0;
+}
+
+/* Floating bottom-right zoom controls */
+.athena-canvas-controls {
+  position: absolute;
+  z-index: 14;
+  right: 24px;
+  bottom: 24px;
+  border-radius: 999px;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.athena-canvas-controls button {
+  border: 0;
+  background: transparent;
+  border-radius: 999px;
+  padding: 8px 11px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #596371;
+  transition: background 140ms ease;
+}
+
+.athena-canvas-controls button:hover {
+  background: #eef3fa;
+}
+
+.athena-zoom-label {
+  min-width: 44px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: #596371;
+}
+
+.athena-hint {
+  position: absolute;
+  z-index: 8;
+  bottom: 32px;
+  left: calc(var(--sidebar-w) + 32px);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: #646d7a;
+  pointer-events: none;
+  transition: left 0.28s ease;
+}
+
+.athena-workspace.sidebar-hidden .athena-hint {
+  left: 24px;
+}
+
+.athena-toast {
+  position: absolute;
+  z-index: 35;
+  left: 50%;
+  top: 74px;
+  transform: translateX(-50%);
+  background: #17191c;
+  color: #fff;
   padding: 9px 15px;
   border-radius: 999px;
-  background: #20252d;
-  color: white;
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
   opacity: 0;
+  transition: opacity 0.2s ease;
   pointer-events: none;
-  transform: translate(-50%, -6px);
-  transition: opacity 160ms ease, transform 160ms ease;
 }
-.canvas-toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-.selection-action {
-  position: absolute;
-  z-index: 31;
-  right: 24px;
-  bottom: 82px;
-  padding: 8px 12px;
-  border: 1px solid #f0dada;
-  border-radius: 9px;
-  background: #fff;
-  color: #a54a4a;
-  cursor: pointer;
-  font-size: 10px;
-  box-shadow: 0 4px 15px rgba(35, 51, 72, 0.06);
+.athena-toast.show {
+  opacity: 1;
+}
+
+@media (max-width: 1280px) {
+  .athena-hint {
+    display: none;
+  }
 }
 
 @media (max-width: 760px) {
-  .canvas-title { top: 14px; left: 14px; }
-  .canvas-toolbar {
+  .athena-workspace {
+    --sidebar-w: 0px;
+  }
+  .athena-topbar {
+    top: 12px;
+    left: 146px;
+    right: 10px;
+  }
+  .athena-workspace.sidebar-hidden .athena-topbar {
+    left: 146px;
+  }
+  .athena-canvas-tabs {
+    display: none;
+  }
+  .athena-navright .hide-mobile {
+    display: none;
+  }
+  .athena-toolbar {
     bottom: 14px;
     left: 12px;
-    max-width: calc(100vw - 24px);
     transform: none;
+    max-width: calc(100vw - 175px);
     overflow-x: auto;
   }
-  .canvas-toolbar button { padding: 0 10px; white-space: nowrap; }
-  .canvas-controls { right: 12px; bottom: 76px; }
-  .canvas-hint { display: none; }
-  .selection-action { right: 12px; bottom: 132px; }
-}
-
-@media (max-width: 430px) {
-  .canvas-toolbar button span { font-size: 10px; }
-  .canvas-toolbar { gap: 0; }
-  .canvas-controls { bottom: 72px; }
+  .athena-workspace.sidebar-hidden .athena-toolbar {
+    left: 12px;
+    transform: none;
+    max-width: calc(100vw - 175px);
+  }
+  .athena-toolbar button {
+    min-height: 44px;
+    padding: 8px 12px;
+  }
+  .athena-canvas-controls {
+    right: 10px;
+    bottom: 14px;
+  }
+  .athena-canvas-controls button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px;
+  }
+  .athena-iconbtn {
+    min-height: 44px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .canvas-object, .canvas-toast, .canvas-toolbar button, .canvas-controls button {
+  .athena-obj,
+  .athena-topbar,
+  .athena-toolbar,
+  .athena-hint,
+  .athena-toast,
+  .athena-toolbar button,
+  .athena-canvas-controls button,
+  .athena-canvas-tabs button,
+  .athena-iconbtn {
     transition: none;
   }
 }
