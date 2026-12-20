@@ -1,26 +1,26 @@
 @import "tailwindcss";
 
 :root {
-  --paper: #faf8f4;
+  --paper: #fcfdfe;
   --surface: #ffffff;
-  --surface-warm: #fdfbf7;
-  --surface-sunken: #f5f2ec;
-  --surface-hover: #f4f0e9;
-  --ink: #1f1d1a;
-  --ink-secondary: #5e5a53;
-  --ink-muted: #8a847a;
-  --line: rgba(31, 29, 26, 0.1);
-  --line-strong: rgba(31, 29, 26, 0.18);
-  --accent: #0f766e;
-  --accent-hover: #115e59;
-  --accent-soft: #e8f1ef;
-  --positive: #166534;
-  --positive-soft: #ecf4ee;
-  --warning: #92400e;
-  --warning-soft: #fbf3e6;
-  --danger: #9f2d2d;
-  --danger-soft: #faf0ef;
-  --chart-neutral: #c7bfb2;
+  --surface-warm: #f8fafc;
+  --surface-sunken: #f5f7fa;
+  --surface-hover: #eef3fa;
+  --ink: #17191c;
+  --ink-secondary: #5b6571;
+  --ink-muted: #8c95a0;
+  --line: #e5e8ed;
+  --line-strong: #d2dbe8;
+  --accent: #4285f4;
+  --accent-hover: #2868d7;
+  --accent-soft: #eaf2ff;
+  --positive: #18865b;
+  --positive-soft: #ecfdf5;
+  --warning: #b45309;
+  --warning-soft: #fffbeb;
+  --danger: #be123c;
+  --danger-soft: #fff1f2;
+  --chart-neutral: #cbdcf8;
   --background: var(--paper);
   --foreground: var(--ink);
 }

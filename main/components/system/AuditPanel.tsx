@@ -26,7 +26,7 @@ export function AuditPanel() {
     <aside
       role="dialog"
       aria-label="Panel log audit"
-      className="fixed top-[68px] right-4 bottom-20 z-40 flex w-[min(92vw,380px)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_12px_32px_rgba(31,29,26,0.12)]"
+      className="fixed top-[68px] right-4 bottom-20 z-40 flex w-[min(92vw,380px)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_12px_32px_rgba(24,35,52,0.12)]"
     >
       <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
         <div className="min-w-0">

@@ -56,7 +56,7 @@ export function ChatSidebar() {
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 [scrollbar-color:rgba(138,132,122,0.35)_transparent] [scrollbar-width:thin]">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 [scrollbar-color:rgba(148,163,184,0.35)_transparent] [scrollbar-width:thin]">
         <ThreadList
           threads={threads}
           activeThreadId={activeThreadId}

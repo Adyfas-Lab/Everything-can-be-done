@@ -7,7 +7,7 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
-  box-shadow: 0 2px 10px rgba(31, 29, 26, 0.04);
+  box-shadow: 0 2px 10px rgba(24, 35, 52, 0.05);
   color: var(--ink);
   cursor: grab;
   transition:
@@ -17,7 +17,7 @@
 
 .canvas-object:hover {
   border-color: var(--line-strong);
-  box-shadow: 0 4px 16px rgba(31, 29, 26, 0.06);
+  box-shadow: 0 4px 16px rgba(24, 35, 52, 0.08);
 }
 
 .canvas-object.is-selected {
@@ -191,8 +191,8 @@
 .note-object {
   width: 240px;
   min-height: 145px;
-  border-color: rgba(146, 64, 14, 0.22);
-  background: var(--warning-soft);
+  border-color: #eee7c7;
+  background: #fffdf2;
   cursor: grab;
 }
 

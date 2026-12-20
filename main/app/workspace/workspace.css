@@ -2,7 +2,7 @@
    Token warna, font, dan fokus berasal dari app/globals.css. */
 
 .athena-workspace {
-  --sidebar-w: 280px;
+  --sidebar-w: 344px;
   --font: var(--font-manrope), ui-sans-serif, system-ui, -apple-system,
     "Segoe UI", sans-serif;
 
@@ -21,7 +21,7 @@
   touch-action: none;
   cursor: grab;
   background-color: var(--paper);
-  background-image: radial-gradient(rgba(31, 29, 26, 0.11) 1px, transparent 1px);
+  background-image: radial-gradient(#dfe4eb 1px, transparent 1px);
   background-size: 24px 24px;
   background-position: 0 0;
 }
@@ -53,7 +53,7 @@
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 12px;
-  box-shadow: 0 2px 10px rgba(31, 29, 26, 0.04);
+  box-shadow: 0 2px 10px rgba(24, 35, 52, 0.05);
   min-width: 220px;
   user-select: none;
   cursor: move;
@@ -64,7 +64,7 @@
 
 .athena-obj:hover {
   border-color: var(--line-strong);
-  box-shadow: 0 4px 16px rgba(31, 29, 26, 0.06);
+  box-shadow: 0 4px 16px rgba(24, 35, 52, 0.08);
 }
 
 .athena-obj.selected {
@@ -82,8 +82,8 @@
 }
 
 .athena-obj.note-obj {
-  border-color: rgba(146, 64, 14, 0.22);
-  background: var(--warning-soft);
+  border-color: #eee7c7;
+  background: #fffdf2;
   width: 240px;
   min-height: 140px;
   padding: 14px 16px;
@@ -121,7 +121,7 @@
   align-items: center;
   justify-content: center;
   padding: 24px;
-  padding-left: calc(var(--sidebar-w) + 24px);
+  padding-left: calc(var(--sidebar-w) + 32px);
   transition: padding-left 0.25s ease;
 }
 
@@ -134,7 +134,7 @@
   position: absolute;
   z-index: 16;
   top: 16px;
-  left: calc(var(--sidebar-w) + 24px);
+  left: calc(var(--sidebar-w) + 32px);
   right: 24px;
   display: flex;
   align-items: center;
@@ -289,7 +289,7 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
-  box-shadow: 0 6px 20px rgba(31, 29, 26, 0.08);
+  box-shadow: 0 6px 20px rgba(24, 35, 52, 0.1);
   padding: 6px;
   max-width: calc(100vw - var(--sidebar-w) - 220px);
   transition: left 0.25s ease;
@@ -344,7 +344,7 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
-  box-shadow: 0 6px 20px rgba(31, 29, 26, 0.08);
+  box-shadow: 0 6px 20px rgba(24, 35, 52, 0.1);
   padding: 5px;
   display: flex;
   align-items: center;
@@ -385,7 +385,7 @@
   position: absolute;
   z-index: 8;
   bottom: 32px;
-  left: calc(var(--sidebar-w) + 24px);
+  left: calc(var(--sidebar-w) + 32px);
   font-size: 12px;
   font-weight: 400;
   color: var(--ink-muted);

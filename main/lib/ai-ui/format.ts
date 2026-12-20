@@ -73,8 +73,8 @@ export function getToneClasses(tone: SemanticTone = "netral"): {
 export const CHART_SERIES_COLORS = [
   "var(--accent)",
   "var(--chart-neutral)",
-  "rgba(31, 29, 26, 0.28)",
-  "rgba(31, 29, 26, 0.16)",
+  "#18865b",
+  "#6366f1",
 ] as const;
 
 export const CHART_NEGATIVE_COLOR = "var(--danger)";
