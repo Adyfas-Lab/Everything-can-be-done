@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { PaperclipIcon, SendArrowIcon } from "@/components/Sidebar/sidebar-icons";
+import { SendArrowIcon } from "@/components/Sidebar/sidebar-icons";
+import { PaperclipIcon } from "./system-icons";
 
 type ChatComposerProps = {
   disabled?: boolean;

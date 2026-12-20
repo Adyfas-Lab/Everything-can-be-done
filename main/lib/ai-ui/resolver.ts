@@ -469,6 +469,307 @@ export function resolveSnapshotToCanvasTree(
   };
 }
 
+export function createFallbackDemoSnapshot(
+  templateKey: TemplateKey = "executive_summary",
+  workspaceId = "default",
+): WorkspaceSnapshotData {
+  const activeTemplateId: AnalysisTemplateId =
+    templateKeyToBackendId(templateKey) ?? "ringkasan_eksekutif";
+
+  const baseTemplates: WorkspaceSnapshotData["templates"] = [
+    {
+      id: "ringkasan_eksekutif",
+      nama: "Ringkasan Eksekutif",
+      deskripsi: "Gambaran menyeluruh kesehatan bisnis.",
+      fokus: "Keputusan bisnis menyeluruh",
+    },
+    {
+      id: "estimasi_laba",
+      nama: "Estimasi Laba & Margin SKU",
+      deskripsi: "Membedah omzet, HPP, potongan, dan margin bersih.",
+      fokus: "Profitabilitas penjualan",
+    },
+    {
+      id: "rekonsiliasi_income",
+      nama: "Rekonsiliasi & Audit Selisih",
+      deskripsi: "Mencocokkan estimasi pesanan dengan pencairan aktual.",
+      fokus: "Audit uang cair per pesanan",
+    },
+    {
+      id: "strategi_harga",
+      nama: "Strategi Harga & Break-Even",
+      deskripsi: "Menghitung harga impas dan rekomendasi harga jual.",
+      fokus: "Penetapan harga & target margin",
+    },
+  ];
+
+  const pendingActions: WorkspaceSnapshotData["pendingActions"] = [
+    {
+      id: "demo-act-1",
+      jenis: "usulkan_harga_baru",
+      target: "Topi Polos",
+      parameter: { harga_baru: 89000 },
+      alasan: "Margin saat ini negatif setelah potongan marketplace 11,5%.",
+      bukti: { harga_lama: 75000, harga_impas: 81500 },
+      preview: "Ubah harga jual Topi Polos menjadi Rp89.000",
+      status: "diusulkan",
+      createdAt: "Mode Demo",
+    },
+  ];
+
+  const widgetsByTemplate: Record<AnalysisTemplateId, ResolvedCanvasWidget[]> = {
+    ringkasan_eksekutif: [
+      {
+        id: "w_exec_kpi",
+        section: "estimasi",
+        type: "kartu",
+        judul: "Kesehatan Laba & Omzet",
+        sumber: "eksekutif.kpi",
+        data: {
+          nilai: 2650000,
+          label: "Estimasi Laba Keseluruhan (Demo)",
+          satuan: "rupiah",
+          status: { label: "Kondisi WASPADA", tone: "waspada" },
+          subMetrics: [
+            { label: "Total Omzet", nilai: 12400000, satuan: "rupiah" },
+            { label: "Laba Pasti", nilai: 1980000, satuan: "rupiah" },
+            { label: "Dana Tertahan", nilai: 620000, satuan: "rupiah" },
+            { label: "Kebocoran Potongan", nilai: 420000, satuan: "rupiah" },
+          ],
+        },
+      },
+      {
+        id: "w_exec_grafik",
+        section: "estimasi",
+        type: "grafik_batang",
+        judul: "Perbandingan Laba per Produk",
+        sumber: "estimasi.per_produk",
+        data: {
+          kategori: ["Kemeja Linen", "Sepatu Kanvas", "Tas Selempang", "Topi Polos"],
+          seri: [{ nama: "Laba Estimasi", nilai: [1420000, 980000, 395000, -145000] }],
+          satuan: "rupiah",
+        },
+      },
+      {
+        id: "w_exec_prioritas",
+        section: "perlu_ditindak",
+        type: "tabel",
+        judul: "Prioritas Tindak Lanjut Bisnis",
+        sumber: "eksekutif.prioritas",
+        data: {
+          kolom: [
+            { key: "prioritas", label: "Prioritas", format: "badge" },
+            { key: "kategori", label: "Area", format: "text" },
+            { key: "dampakEstimasi", label: "Nilai Dampak", format: "rupiah" },
+            { key: "rekomendasi", label: "Tindakan Disarankan", format: "text" },
+          ],
+          baris: [
+            {
+              prioritas: "Tinggi",
+              kategori: "Produk Rugi",
+              dampakEstimasi: -145000,
+              rekomendasi: "Naikkan harga Topi Polos ke Rp89.000 agar menutup HPP dan potongan.",
+            },
+            {
+              prioritas: "Sedang",
+              kategori: "Dana Tertahan",
+              dampakEstimasi: 620000,
+              rekomendasi: "Pantau pencairan 2 pesanan yang melewati batas waktu normal.",
+            },
+          ],
+        },
+      },
+      {
+        id: "w_exec_usulan",
+        section: "perlu_ditindak",
+        type: "usulan",
+        judul: "Usulan Tindakan",
+        sumber: "usulan.daftar",
+        data: { items: pendingActions },
+      },
+    ],
+    estimasi_laba: [
+      {
+        id: "w_est_total",
+        section: "estimasi",
+        type: "kartu",
+        judul: "Total Estimasi Laba",
+        sumber: "estimasi.total",
+        data: {
+          nilai: 2650000,
+          label: "Estimasi Laba Bersih (Demo)",
+          satuan: "rupiah",
+          status: { label: "Margin 21,4%", tone: "positif" },
+          subMetrics: [
+            { label: "Total Omzet", nilai: 12400000, satuan: "rupiah" },
+            { label: "Total HPP", nilai: 7950000, satuan: "rupiah" },
+            { label: "Potongan (10%)", nilai: 1800000, satuan: "rupiah" },
+            { label: "Baris Dianalisis", nilai: 24, satuan: "angka" },
+          ],
+        },
+      },
+      {
+        id: "w_est_grafik",
+        section: "estimasi",
+        type: "grafik_batang",
+        judul: "Laba Estimasi per Produk",
+        sumber: "estimasi.per_produk",
+        data: {
+          kategori: ["Kemeja Linen", "Sepatu Kanvas", "Tas Selempang", "Topi Polos"],
+          seri: [{ nama: "Laba Estimasi", nilai: [1420000, 980000, 395000, -145000] }],
+          satuan: "rupiah",
+        },
+      },
+      {
+        id: "w_est_produk",
+        section: "estimasi",
+        type: "tabel",
+        judul: "Rincian Margin per Produk",
+        sumber: "estimasi.per_produk",
+        data: {
+          kolom: [
+            { key: "produk", label: "Produk", format: "text" },
+            { key: "qtyTerjual", label: "Qty", format: "angka" },
+            { key: "omzet", label: "Omzet", format: "rupiah" },
+            { key: "labaEstimasi", label: "Laba", format: "rupiah" },
+            { key: "marginPersen", label: "Margin", format: "persen" },
+            { key: "statusMargin", label: "Status", format: "badge" },
+          ],
+          baris: [
+            { produk: "Kemeja Linen", qtyTerjual: 30, omzet: 5400000, labaEstimasi: 1420000, marginPersen: 26.3, statusMargin: "sehat" },
+            { produk: "Sepatu Kanvas", qtyTerjual: 15, omzet: 3450000, labaEstimasi: 980000, marginPersen: 28.4, statusMargin: "sehat" },
+            { produk: "Tas Selempang", qtyTerjual: 12, omzet: 1600000, labaEstimasi: 395000, marginPersen: 24.7, statusMargin: "sehat" },
+            { produk: "Topi Polos", qtyTerjual: 26, omzet: 1950000, labaEstimasi: -145000, marginPersen: -7.4, statusMargin: "rugi" },
+          ],
+        },
+      },
+    ],
+    rekonsiliasi_income: [
+      {
+        id: "w_rek_total",
+        section: "sudah_pasti",
+        type: "kartu",
+        judul: "Laba Pasti & Selisih Pencairan",
+        sumber: "rekonsiliasi.selisih_total",
+        data: {
+          nilai: 1980000,
+          label: "Laba Pasti Pesanan Cair (Demo)",
+          satuan: "rupiah",
+          status: { label: "Selisih -Rp420.000", tone: "bahaya" },
+          subMetrics: [
+            { label: "Aktual Cair", nilai: 8120000, satuan: "rupiah" },
+            { label: "Dana Tertahan", nilai: 620000, satuan: "rupiah" },
+            { label: "Tarif Efektif", nilai: 11.5, satuan: "persen" },
+            { label: "Selisih Bersih", nilai: -420000, satuan: "rupiah" },
+          ],
+        },
+      },
+      {
+        id: "w_rek_temuan",
+        section: "perlu_ditindak",
+        type: "tabel",
+        judul: "Temuan Selisih & Bukti",
+        sumber: "rekonsiliasi.temuan",
+        data: {
+          kolom: [
+            { key: "orderId", label: "Order ID", format: "text" },
+            { key: "produk", label: "Produk", format: "text" },
+            { key: "klasifikasi", label: "Klasifikasi", format: "badge" },
+            { key: "selisih", label: "Selisih", format: "rupiah" },
+            { key: "dugaanPenyebab", label: "Keterangan", format: "text" },
+          ],
+          baris: [
+            {
+              orderId: "INV-2026-014",
+              produk: "Topi Polos",
+              klasifikasi: "potongan_lebih_besar",
+              selisih: -240000,
+              dugaanPenyebab: "Biaya layanan kampanye melebihi estimasi tarif 10%.",
+            },
+            {
+              orderId: "INV-2026-019",
+              produk: "Kemeja Linen",
+              klasifikasi: "dana_belum_cair",
+              selisih: -180000,
+              dugaanPenyebab: "Status pesanan selesai namun dana belum masuk mutasi.",
+            },
+          ],
+        },
+      },
+    ],
+    strategi_harga: [
+      {
+        id: "w_str_ringkasan",
+        section: "estimasi",
+        type: "kartu",
+        judul: "Kesehatan Harga Produk",
+        sumber: "strategi_harga.ringkasan",
+        data: {
+          nilai: 14000,
+          label: "Potensi Tambahan Laba per Unit (Demo)",
+          satuan: "rupiah",
+          status: { label: "1 Produk Rugi", tone: "bahaya" },
+          subMetrics: [
+            { label: "Tarif Dipakai", nilai: 11.5, satuan: "persen" },
+            { label: "Target Margin", nilai: 15, satuan: "persen" },
+          ],
+        },
+      },
+      {
+        id: "w_str_grafik",
+        section: "estimasi",
+        type: "grafik_batang",
+        judul: "Harga Jual Sekarang vs Rekomendasi",
+        sumber: "strategi_harga.per_produk",
+        data: {
+          kategori: ["Topi Polos", "Tas Selempang", "Kemeja Linen"],
+          seri: [
+            { nama: "Harga Sekarang", nilai: [75000, 133000, 180000] },
+            { nama: "Harga Rekomendasi", nilai: [89000, 138000, 185000] },
+          ],
+          satuan: "rupiah",
+        },
+      },
+      {
+        id: "w_str_usulan",
+        section: "perlu_ditindak",
+        type: "usulan",
+        judul: "Usulan Penyesuaian Harga",
+        sumber: "usulan.daftar",
+        data: { items: pendingActions },
+      },
+    ],
+  };
+
+  return {
+    workspaceId,
+    activeTemplateId,
+    templates: baseTemplates,
+    feeRule: {
+      kanal: "Marketplace Demo",
+      persenPotongan: 10,
+      biayaTetap: 1500,
+      updatedAt: "Mode Demo",
+    },
+    files: [],
+    canvas: widgetsByTemplate[activeTemplateId],
+    pendingActions,
+    auditLogs: [],
+    selfCheck: {
+      jenis: "estimasi",
+      lulus: true,
+      pemeriksaan: [
+        {
+          kode: "SC_DEMO_01",
+          nama: "Konservasi Baris & Total",
+          lulus: true,
+          detail: "Snapshot demo lokal aktif (tanpa login/database).",
+        },
+      ],
+    },
+  };
+}
+
 export function getSalesPerformanceSyntheticTree(): CanvasTree {
   return {
     id: "canvas_synthetic_sales_performance",

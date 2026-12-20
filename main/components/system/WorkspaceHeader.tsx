@@ -1,6 +1,6 @@
 "use client";
 
-import { ActivityIcon } from "@/components/Sidebar/sidebar-icons";
+import { ActivityIcon } from "./system-icons";
 import { TEMPLATE_CATALOG } from "@/lib/ai-ui/resolver";
 import { CanvasTabs } from "./CanvasTabs";
 import { useWorkspace } from "./WorkspaceContext";

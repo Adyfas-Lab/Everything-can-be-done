@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { FileSpreadsheetIcon } from "@/components/Sidebar/sidebar-icons";
+import { FileSpreadsheetIcon } from "./system-icons";
 import type { FileJenis, UploadedFileSummary } from "@/lib/analysis/types";
 
 const MAX_BYTES = 5 * 1024 * 1024;

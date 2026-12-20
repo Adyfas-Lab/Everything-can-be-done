@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { CloseIcon } from "@/components/Sidebar/sidebar-icons";
+import { CloseIcon } from "./system-icons";
 import { useWorkspace } from "./WorkspaceContext";
 
 export function AuditPanel() {

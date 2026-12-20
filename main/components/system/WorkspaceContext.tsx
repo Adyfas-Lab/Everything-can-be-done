@@ -11,6 +11,7 @@ import {
 } from "react";
 import {
   backendTemplateToKey,
+  createFallbackDemoSnapshot,
   getSalesPerformanceSyntheticTree,
   resolveSnapshotToCanvasTree,
   templateKeyToBackendId,
@@ -285,11 +286,12 @@ export function WorkspaceProvider({
             : backendTemplateToKey(data.activeTemplateId),
         );
         setSyncStatus(data.files.length > 0 ? "tersinkron" : "demo");
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : "Gagal memuat workspace.";
-        setCanvasError(message);
-        setSyncStatus("gagal");
+      } catch {
+        setSnapshot((prev) =>
+          prev ?? createFallbackDemoSnapshot("executive_summary", workspaceId),
+        );
+        setCanvasError(null);
+        setSyncStatus("demo");
       } finally {
         setCanvasLoading(false);
       }
@@ -533,10 +535,13 @@ export function WorkspaceProvider({
       setActiveTemplateKey(backendTemplateToKey(data.activeTemplateId));
       setCardPositions({});
       showToast("Data demo berhasil dimuat ulang");
-    } catch (err) {
-      setCanvasError(
-        err instanceof Error ? err.message : "Gagal mereset demo.",
-      );
+    } catch {
+      setSnapshot(createFallbackDemoSnapshot("executive_summary", workspaceId));
+      setActiveTemplateKey("executive_summary");
+      setCardPositions({});
+      setCanvasError(null);
+      setSyncStatus("demo");
+      showToast("Data demo lokal dimuat ulang");
     } finally {
       setCanvasLoading(false);
     }
@@ -560,10 +565,11 @@ export function WorkspaceProvider({
           templateId: backendId,
         });
         showToast("Template canvas diperbarui");
-      } catch (err) {
-        setCanvasError(
-          err instanceof Error ? err.message : "Gagal mengganti template.",
-        );
+      } catch {
+        setSnapshot(createFallbackDemoSnapshot(key, workspaceId));
+        setCanvasError(null);
+        setSyncStatus("demo");
+        showToast("Template demo ditampilkan");
       } finally {
         setCanvasLoading(false);
       }
