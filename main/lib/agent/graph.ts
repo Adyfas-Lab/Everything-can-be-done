@@ -14,12 +14,16 @@ import {
   StateGraph,
   isGraphInterrupt,
 } from "@langchain/langgraph";
+import { resolveWorkspaceCanvas } from "@/lib/ai-ui/resolver";
+import type {
+  CanvasFrameDto,
+  CanvasLinkDto,
+  ResolvedCanvasComponent,
+} from "@/lib/ai-ui/schemas";
 import {
-  resolveCanvas,
-  type AnalysisTemplateId,
+  runVerifikasiHasil,
   type AuditLogEntry,
   type PendingAction,
-  type ResolvedCanvasWidget,
 } from "@/lib/analysis";
 import { getDb } from "@/lib/db/client";
 import { addRunUsageTokens } from "@/lib/db/repositories/runs";
@@ -53,12 +57,13 @@ import {
 } from "./trace";
 
 const CANVAS_MUTATING_TOOLS = new Set([
-  "muat_data_demo",
-  "analisis_bisnis",
   "buat_kanvas",
-  "ubah_widget",
-  "usulkan_tindakan",
-  "terapkan_perubahan",
+  "tambah_komponen",
+  "ubah_komponen",
+  "hapus_komponen",
+  "pindah_komponen",
+  "hubungkan_kanvas",
+  "putus_hubungan",
 ]);
 
 function cleanAgentReply(raw: string): string {
@@ -145,9 +150,14 @@ async function buildWorkspaceContextPrompt(workspaceId: string): Promise<string>
           .join("; ")
       : "belum ada";
 
+  const frameSummary =
+    ws.canvases.length > 0
+      ? ws.canvases.map((f) => `${f.id} (${f.nama})`).join("; ")
+      : "belum ada";
+
   return [
     `Konteks Workspace (${ws.workspaceId}):`,
-    `- Template kanvas aktif: ${ws.activeTemplateId}`,
+    `- Kanvas aktif: ${ws.canvases.length} frame (${frameSummary}), ${ws.canvasComponents.length} komponen, ${ws.canvasLinks.length} link`,
     `- File diunggah: ${fileInfo}`,
     `- Baris penjualan: ${ws.salesRows.length}, baris income: ${ws.incomeRows.length}`,
     `- Produk terdaftar: ${ws.products.size}, HPP kosong: ${guard.hppKosong.length > 0 ? guard.hppKosong.join(", ") : "tidak ada"}`,
@@ -570,13 +580,18 @@ async function toolsNode(
 
       if (!toolFailed && CANVAS_MUTATING_TOOLS.has(toolCall.name)) {
         const ws = await loadWorkspaceData(getDb(), wsId);
-        const resolved = resolveCanvas(ws);
+        const selfCheck = ws.datasets.rekonsiliasi
+          ? runVerifikasiHasil(ws, "rekonsiliasi")
+          : ws.datasets.estimasi
+            ? runVerifikasiHasil(ws, "estimasi")
+            : null;
+        const resolved = resolveWorkspaceCanvas(ws, selfCheck);
         emitAgentEvent({
           event: "canvas_updated",
           data: {
-            active_template_id: ws.activeTemplateId,
-            widget_ids: resolved.map((w) => w.id),
-            canvas: resolved,
+            canvases: resolved.canvases,
+            components: resolved.components,
+            links: resolved.links,
           },
         });
       }
@@ -718,8 +733,9 @@ export type AgentRunResult = {
   usage: UsageTokens;
   interrupted: boolean;
   interrupts: unknown[];
-  activeTemplateId: AnalysisTemplateId;
-  canvas: ResolvedCanvasWidget[];
+  canvases: CanvasFrameDto[];
+  components: ResolvedCanvasComponent[];
+  links: CanvasLinkDto[];
   pendingActions: PendingAction[];
   auditLogs: AuditLogEntry[];
 };
@@ -737,6 +753,12 @@ async function buildRunResult(
     .find((msg) => isAIMessage(msg));
 
   const ws = await loadWorkspaceData(getDb(), resolvedWsId);
+  const selfCheck = ws.datasets.rekonsiliasi
+    ? runVerifikasiHasil(ws, "rekonsiliasi")
+    : ws.datasets.estimasi
+      ? runVerifikasiHasil(ws, "estimasi")
+      : null;
+  const canvasSnapshot = resolveWorkspaceCanvas(ws, selfCheck);
 
   return {
     threadId,
@@ -750,8 +772,9 @@ async function buildRunResult(
     usage: getRunUsageTotal(),
     interrupted: interrupts.length > 0,
     interrupts,
-    activeTemplateId: ws.activeTemplateId,
-    canvas: resolveCanvas(ws),
+    canvases: canvasSnapshot.canvases,
+    components: canvasSnapshot.components,
+    links: canvasSnapshot.links,
     pendingActions: ws.pendingActions,
     auditLogs: ws.auditLogs,
   };

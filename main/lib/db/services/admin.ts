@@ -67,6 +67,165 @@ function subtractDaysIso(day: string, days: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
+export type AdminOverview = {
+  totalUsers: number;
+  activeUsers: number;
+  inactiveUsers: number;
+  unprovisionedUsers: number;
+  today: {
+    tokensIn: number;
+    tokensOut: number;
+    totalTokens: number;
+    runs: number;
+  };
+  month: {
+    tokensIn: number;
+    tokensOut: number;
+    totalTokens: number;
+    runs: number;
+    activeUsers: number;
+  };
+  nearLimitUsers: Array<{
+    id: string;
+    email: string;
+    dailyTokenPercent: number;
+    dailyRunPercent: number;
+    tokensRemaining: number;
+    dailyTokensLimit: number;
+    runsToday: number;
+    dailyRunsLimit: number;
+  }>;
+  recentInactiveUsers: Array<{
+    id: string;
+    email: string;
+    updatedAt: string;
+  }>;
+  day: string;
+  monthStart: string;
+};
+
+export async function getAdminOverview(
+  now = new Date(),
+): Promise<AdminOverview> {
+  const today = jakartaDay(now);
+  const monthStart = jakartaMonthStart(today);
+  const sqlClient = getSqlClient();
+
+  const [counts] = await sqlClient`
+    select
+      count(*) as total_users,
+      count(*) filter (where l.is_active is true) as active_users,
+      count(*) filter (where l.is_active is false) as inactive_users,
+      count(*) filter (where l.user_id is null) as unprovisioned_users
+    from profiles p
+    left join user_limits l on l.user_id = p.id
+  `;
+
+  const [todayUsage] = await sqlClient`
+    select
+      coalesce(sum(tokens_in), 0) as tokens_in,
+      coalesce(sum(tokens_out), 0) as tokens_out,
+      coalesce(sum(runs), 0) as runs
+    from usage_daily
+    where day = ${today}::date
+  `;
+
+  const [monthUsage] = await sqlClient`
+    select
+      coalesce(sum(tokens_in), 0) as tokens_in,
+      coalesce(sum(tokens_out), 0) as tokens_out,
+      coalesce(sum(runs), 0) as runs,
+      count(distinct user_id) as active_users
+    from usage_daily
+    where day >= ${monthStart}::date and day <= ${today}::date
+  `;
+
+  const nearRows = await sqlClient`
+    select
+      p.id,
+      p.email,
+      l.daily_tokens,
+      l.daily_runs,
+      coalesce(u.tokens_in, 0) + coalesce(u.tokens_out, 0) as used_tokens,
+      coalesce(u.runs, 0) as used_runs
+    from profiles p
+    inner join user_limits l on l.user_id = p.id and l.is_active is true
+    left join (
+      select user_id, sum(tokens_in) as tokens_in, sum(tokens_out) as tokens_out, sum(runs) as runs
+      from usage_daily
+      where day = ${today}::date
+      group by user_id
+    ) u on u.user_id = p.id
+    where
+      (l.daily_tokens > 0 and (l.daily_tokens - (coalesce(u.tokens_in, 0) + coalesce(u.tokens_out, 0))) <= l.daily_tokens * 0.1)
+      or (l.daily_runs > 0 and coalesce(u.runs, 0) >= l.daily_runs * 0.8)
+    order by greatest(
+      case when l.daily_tokens > 0 then ((coalesce(u.tokens_in, 0) + coalesce(u.tokens_out, 0))::float / l.daily_tokens::float) else 0 end,
+      case when l.daily_runs > 0 then (coalesce(u.runs, 0)::float / l.daily_runs::float) else 0 end
+    ) desc, p.email asc
+    limit 10
+  `;
+
+  const inactiveRows = await sqlClient`
+    select p.id, p.email, l.updated_at
+    from profiles p
+    inner join user_limits l on l.user_id = p.id
+    where l.is_active is false
+    order by l.updated_at desc, p.email asc
+    limit 10
+  `;
+
+  const todayIn = Number(todayUsage?.tokens_in ?? 0);
+  const todayOut = Number(todayUsage?.tokens_out ?? 0);
+  const monthIn = Number(monthUsage?.tokens_in ?? 0);
+  const monthOut = Number(monthUsage?.tokens_out ?? 0);
+
+  return {
+    totalUsers: Number(counts?.total_users ?? 0),
+    activeUsers: Number(counts?.active_users ?? 0),
+    inactiveUsers: Number(counts?.inactive_users ?? 0),
+    unprovisionedUsers: Number(counts?.unprovisioned_users ?? 0),
+    today: {
+      tokensIn: todayIn,
+      tokensOut: todayOut,
+      totalTokens: todayIn + todayOut,
+      runs: Number(todayUsage?.runs ?? 0),
+    },
+    month: {
+      tokensIn: monthIn,
+      tokensOut: monthOut,
+      totalTokens: monthIn + monthOut,
+      runs: Number(monthUsage?.runs ?? 0),
+      activeUsers: Number(monthUsage?.active_users ?? 0),
+    },
+    nearLimitUsers: nearRows.map((r) => {
+      const limitTokens = Number(r.daily_tokens ?? 0);
+      const usedTokens = Number(r.used_tokens ?? 0);
+      const limitRuns = Number(r.daily_runs ?? 0);
+      const usedRuns = Number(r.used_runs ?? 0);
+      return {
+        id: String(r.id),
+        email: String(r.email),
+        dailyTokenPercent:
+          limitTokens > 0 ? Math.min(100, Math.round((usedTokens / limitTokens) * 100)) : 0,
+        dailyRunPercent:
+          limitRuns > 0 ? Math.min(100, Math.round((usedRuns / limitRuns) * 100)) : 0,
+        tokensRemaining: Math.max(0, limitTokens - usedTokens),
+        dailyTokensLimit: limitTokens,
+        runsToday: usedRuns,
+        dailyRunsLimit: limitRuns,
+      };
+    }),
+    recentInactiveUsers: inactiveRows.map((r) => ({
+      id: String(r.id),
+      email: String(r.email),
+      updatedAt: toIso(r.updated_at as Date | string),
+    })),
+    day: today,
+    monthStart,
+  };
+}
+
 export async function listAdminUsers(
   now = new Date(),
 ): Promise<{ users: AdminUserListItem[]; day: string; monthStart: string }> {

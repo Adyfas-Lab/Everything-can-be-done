@@ -2,21 +2,24 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { tool } from "@langchain/core/tools";
 import { interrupt } from "@langchain/langgraph";
 import { z } from "zod";
+import { getAgentComponentCatalog } from "@/lib/ai-ui/catalog";
 import {
-  ANALYSIS_TEMPLATES,
+  CANVAS_SIZES,
+  WIDGET_COMPONENT_TYPES,
+  type CanvasSize,
+  type WidgetComponentType,
+} from "@/lib/ai-ui/schemas";
+import {
   runVerifikasiHasil,
   type AnalysisTemplateId,
-  type WidgetType,
 } from "@/lib/analysis";
+import { AppApiError } from "@/lib/api-error";
 import { getDb } from "@/lib/db/client";
 import { findActionById } from "@/lib/db/repositories/actions";
 import { saveAnswerOnce } from "@/lib/db/repositories/answers";
 import { loadWorkspaceData } from "@/lib/db/repositories/workspaces";
 import {
-  applyTemplateService,
-  patchCanvasWidgetService,
-  replaceCustomCanvasService,
-  runAnalisisBisnisService,
+  runAnalisisService,
   runEstimasiService,
   runRekonsiliasiService,
   saveProductHppService,
@@ -25,6 +28,16 @@ import {
   createPendingActionService,
   decidePendingActionService,
 } from "@/lib/db/services/approvals";
+import {
+  addComponentService,
+  connectComponentsService,
+  createCanvasService,
+  deleteComponentService,
+  disconnectLinkService,
+  listCanvasesService,
+  moveComponentService,
+  updateComponentService,
+} from "@/lib/db/services/canvas";
 import {
   applyColumnMappingService,
   readFileService,
@@ -55,6 +68,14 @@ function currentRunContext(): RunContext {
     throw new Error("RunContext tidak tersedia untuk eksekusi tool.");
   }
   return ctx;
+}
+
+function formatToolError(err: unknown): string {
+  if (err instanceof AppApiError) {
+    return JSON.stringify({ ok: false, code: err.code, error: err.message });
+  }
+  const msg = err instanceof Error ? err.message : "Terjadi kesalahan tool.";
+  return JSON.stringify({ ok: false, error: msg });
 }
 
 const PlanTaskSchema = z.object({
@@ -124,6 +145,99 @@ export const tanyaPenggunaTool = tool(
   },
 );
 
+export const bacaFileTool = tool(
+  async (args) => {
+    const ctx = currentRunContext();
+    const res = await readFileService({
+      workspaceId: ctx.workspaceId,
+      fileId: args.file_id,
+    });
+    return JSON.stringify(res);
+  },
+  {
+    name: "baca_file",
+    description:
+      "Baca profil kolom, tipe data, contoh baris tersamar, dan deteksi kolom ambigu dari file CSV/XLSX yang diunggah.",
+    schema: z.object({
+      file_id: z.string().min(1),
+    }),
+  },
+);
+
+export const petakanKolomTool = tool(
+  async (args) => {
+    const ctx = currentRunContext();
+    const mapping: Record<string, string> = {};
+    if (args.order_id) mapping.order_id = args.order_id;
+    if (args.produk) mapping.produk = args.produk;
+    if (args.qty) mapping.qty = args.qty;
+    if (args.harga_satuan) mapping.harga_satuan = args.harga_satuan;
+    if (args.tanggal) mapping.tanggal = args.tanggal;
+    if (args.status) mapping.status = args.status;
+    if (args.jumlah_bersih) mapping.jumlah_bersih = args.jumlah_bersih;
+    if (args.potongan_total) mapping.potongan_total = args.potongan_total;
+    if (args.tanggal_cair) mapping.tanggal_cair = args.tanggal_cair;
+
+    const result = await applyColumnMappingService({
+      workspaceId: ctx.workspaceId,
+      userId: ctx.userId,
+      fileId: args.file_id,
+      mapping,
+      konfirmasiPengguna: Boolean(args.konfirmasi_pengguna),
+    });
+    return JSON.stringify(result);
+  },
+  {
+    name: "petakan_kolom",
+    description:
+      "Petakan nama kolom asli file ke skema kanonik penjualan atau income, normalisasi angka Indonesia, dan hapus duplikat identik.",
+    schema: z.object({
+      file_id: z.string().min(1),
+      order_id: z.string().min(1),
+      produk: z.string().optional(),
+      qty: z.string().optional(),
+      harga_satuan: z.string().optional(),
+      tanggal: z.string().optional(),
+      status: z.string().optional(),
+      jumlah_bersih: z.string().optional(),
+      potongan_total: z.string().optional(),
+      tanggal_cair: z.string().optional(),
+      konfirmasi_pengguna: z.boolean().optional(),
+    }),
+  },
+);
+
+export const simpanHppTool = tool(
+  async (args) => {
+    const ctx = currentRunContext();
+    const res = await saveProductHppService({
+      workspaceId: ctx.workspaceId,
+      actorId: ctx.actorId,
+      items: args.items,
+    });
+    return JSON.stringify({
+      ok: true,
+      updated: res.updated,
+      hppMasihKosong: res.hppMasihKosong,
+    });
+  },
+  {
+    name: "simpan_hpp",
+    description:
+      "Simpan modal/HPP per unit produk setelah penjual memberikan nilainya agar estimasi laba bisa dihitung.",
+    schema: z.object({
+      items: z
+        .array(
+          z.object({
+            produk: z.string().min(1),
+            hpp: z.number().nonnegative(),
+          }),
+        )
+        .min(1),
+    }),
+  },
+);
+
 export const muatDataDemoTool = tool(
   async () => {
     const ctx = currentRunContext();
@@ -133,15 +247,11 @@ export const muatDataDemoTool = tool(
         actorId: ctx.actorId,
       });
     } catch (err) {
-      if (
-        err instanceof Error &&
-        "code" in err &&
-        (err as { code?: string }).code === "WORKSPACE_NOT_EMPTY"
-      ) {
+      if (err instanceof AppApiError && err.code === "WORKSPACE_NOT_EMPTY") {
         return JSON.stringify({
           ok: false,
-          error:
-            "Workspace sudah berisi data. Reset hanya lewat akun demo/seed.",
+          code: err.code,
+          error: "Workspace sudah berisi data. Reset hanya lewat akun demo/seed.",
         });
       }
       throw err;
@@ -163,7 +273,7 @@ export const muatDataDemoTool = tool(
   {
     name: "muat_data_demo",
     description:
-      "Muat dataset demo penjualan dan income sintetis ke workspace kosong, jalankan hitung awal, dan siapkan kanvas ringkasan eksekutif.",
+      "Muat dataset demo penjualan dan income sintetis ke workspace kosong tanpa membuat frame kanvas.",
     schema: z.object({}),
   },
 );
@@ -224,46 +334,27 @@ export const cocokkanIncomeTool = tool(
   },
 );
 
-export const analisisBisnisTool = tool(
+export const jalankanAnalisisTool = tool(
   async (args) => {
     const ctx = currentRunContext();
-    const res = await runAnalisisBisnisService({
-      workspaceId: ctx.workspaceId,
-      actorId: ctx.actorId,
-      templateId: args.template_id as AnalysisTemplateId,
-      targetMarginPersen: args.target_margin_persen ?? 15,
-    });
-    if (!res.ok) {
-      return JSON.stringify({ ok: false, error: res.error });
+    try {
+      const res = await runAnalisisService({
+        workspaceId: ctx.workspaceId,
+        actorId: ctx.actorId,
+        jenis: args.jenis as AnalysisTemplateId,
+        targetMarginPersen: args.target_margin_persen ?? 15,
+      });
+      return JSON.stringify(res);
+    } catch (err) {
+      return formatToolError(err);
     }
-    const { workspace: ws, template } = res;
-    return JSON.stringify({
-      ok: true,
-      templateAktif: {
-        id: template.id,
-        nama: template.nama,
-        fokus: template.fokus,
-      },
-      estimasiTotal: ws.datasets.estimasi?.total ?? null,
-      rekonsiliasiTotal: ws.datasets.rekonsiliasi?.total ?? null,
-      tarifEfektifPersen: ws.datasets.rekonsiliasi?.tarifEfektifPersen ?? null,
-      strategiHarga: ws.datasets.strategiHarga ?? null,
-      ringkasanEksekutif: ws.datasets.ringkasanEksekutif ?? null,
-      usulanAktif: ws.pendingActions.map((a) => ({
-        id: a.id,
-        jenis: a.jenis,
-        target: a.target,
-        preview: a.preview,
-        status: a.status,
-      })),
-    });
   },
   {
-    name: "analisis_bisnis",
+    name: "jalankan_analisis",
     description:
-      "Jalankan analisis bisnis lengkap (estimasi laba, rekonsiliasi income, strategi harga & break-even, atau ringkasan eksekutif) sekaligus menerapkan template kanvas yang sesuai.",
+      "Jalankan analisis bisnis deterministik (estimasi_laba, rekonsiliasi_income, strategi_harga, atau ringkasan_eksekutif) tanpa mengubah kanvas.",
     schema: z.object({
-      template_id: z.enum([
+      jenis: z.enum([
         "estimasi_laba",
         "rekonsiliasi_income",
         "strategi_harga",
@@ -287,97 +378,6 @@ export const verifikasiHasilTool = tool(
       "Jalankan self-check invarian matematis (konservasi baris, total laba, kelengkapan selisih) sebelum menyatakan hasil final.",
     schema: z.object({
       jenis: z.enum(["estimasi", "rekonsiliasi"]),
-    }),
-  },
-);
-
-const WidgetSpecSchema = z.object({
-  id: z.string().optional(),
-  section: z.enum(["estimasi", "sudah_pasti", "perlu_ditindak"]),
-  type: z.enum(["kartu", "tabel", "grafik_batang", "usulan"]),
-  judul: z.string(),
-  sumber: z.string(),
-});
-
-export const buatKanvasTool = tool(
-  async (args) => {
-    const ctx = currentRunContext();
-
-    if (args.template_id) {
-      const def = await applyTemplateService({
-        workspaceId: ctx.workspaceId,
-        actorId: ctx.actorId,
-        templateId: args.template_id as AnalysisTemplateId,
-      });
-      return JSON.stringify({
-        ok: true,
-        mode: "template",
-        templateId: def.id,
-        jumlahWidget: def.widgets.length,
-        widgets: def.widgets,
-      });
-    }
-
-    const res = await replaceCustomCanvasService({
-      workspaceId: ctx.workspaceId,
-      actorId: ctx.actorId,
-      widgets: args.widgets ?? [],
-    });
-    if (!res.ok) {
-      return JSON.stringify({ ok: false, error: res.error });
-    }
-    return JSON.stringify({
-      ok: true,
-      mode: "custom",
-      jumlahWidget: res.widgets.length,
-      widgets: res.widgets,
-    });
-  },
-  {
-    name: "buat_kanvas",
-    description:
-      "Terapkan template kanvas preset atau susun widget kanvas dari sumber data terdaftar (tanpa menulis angka langsung).",
-    schema: z.object({
-      template_id: z
-        .enum([
-          "estimasi_laba",
-          "rekonsiliasi_income",
-          "strategi_harga",
-          "ringkasan_eksekutif",
-        ])
-        .optional(),
-      widgets: z.array(WidgetSpecSchema).optional(),
-    }),
-  },
-);
-
-export const ubahWidgetTool = tool(
-  async (args) => {
-    const ctx = currentRunContext();
-    const res = await patchCanvasWidgetService({
-      workspaceId: ctx.workspaceId,
-      actorId: ctx.actorId,
-      widgetId: args.widget_id,
-      patch: {
-        ...(args.type ? { type: args.type as WidgetType } : {}),
-        ...(args.judul ? { judul: args.judul } : {}),
-        ...(args.sumber ? { sumber: args.sumber } : {}),
-      },
-    });
-    if (!res.ok) {
-      return JSON.stringify({ ok: false, error: res.error });
-    }
-    return JSON.stringify({ ok: true, widget: res.widget });
-  },
-  {
-    name: "ubah_widget",
-    description:
-      "Ubah tipe, judul, atau sumber data pada salah satu widget yang ada di kanvas.",
-    schema: z.object({
-      widget_id: z.string(),
-      type: z.enum(["kartu", "tabel", "grafik_batang", "usulan"]).optional(),
-      judul: z.string().optional(),
-      sumber: z.string().optional(),
     }),
   },
 );
@@ -528,95 +528,243 @@ export const terapkanPerubahanTool = tool(
   },
 );
 
-export const bacaFileTool = tool(
+export const daftarKomponenTool = tool(
   async (args) => {
-    const ctx = currentRunContext();
-    const res = await readFileService({
-      workspaceId: ctx.workspaceId,
-      fileId: args.file_id,
-    });
-    return JSON.stringify(res);
+    const komponen = getAgentComponentCatalog(
+      args.tipe as WidgetComponentType | undefined,
+    );
+    return JSON.stringify({ ok: true, komponen });
   },
   {
-    name: "baca_file",
+    name: "daftar_komponen",
     description:
-      "Baca profil kolom, tipe data, contoh baris tersamar, dan deteksi kolom ambigu dari file CSV/XLSX yang diunggah.",
+      "Tampilkan katalog 10 komponen kanvas beserta sumber data, props konfigurasi, port link, dan ukuran default.",
     schema: z.object({
-      file_id: z.string().min(1),
+      tipe: z.enum(WIDGET_COMPONENT_TYPES).optional(),
     }),
   },
 );
 
-export const petakanKolomTool = tool(
+export const buatKanvasTool = tool(
   async (args) => {
     const ctx = currentRunContext();
-    const mapping: Record<string, string> = {};
-    if (args.order_id) mapping.order_id = args.order_id;
-    if (args.produk) mapping.produk = args.produk;
-    if (args.qty) mapping.qty = args.qty;
-    if (args.harga_satuan) mapping.harga_satuan = args.harga_satuan;
-    if (args.tanggal) mapping.tanggal = args.tanggal;
-    if (args.status) mapping.status = args.status;
-    if (args.jumlah_bersih) mapping.jumlah_bersih = args.jumlah_bersih;
-    if (args.potongan_total) mapping.potongan_total = args.potongan_total;
-    if (args.tanggal_cair) mapping.tanggal_cair = args.tanggal_cair;
-
-    const result = await applyColumnMappingService({
-      workspaceId: ctx.workspaceId,
-      userId: ctx.userId,
-      fileId: args.file_id,
-      mapping,
-      konfirmasiPengguna: Boolean(args.konfirmasi_pengguna),
-    });
-    return JSON.stringify(result);
+    try {
+      const kanvas = await createCanvasService({
+        workspaceId: ctx.workspaceId,
+        actorId: ctx.actorId,
+        nama: args.nama,
+        deskripsi: args.deskripsi ?? null,
+      });
+      return JSON.stringify({ ok: true, kanvas });
+    } catch (err) {
+      return formatToolError(err);
+    }
   },
   {
-    name: "petakan_kolom",
+    name: "buat_kanvas",
     description:
-      "Petakan nama kolom asli file ke skema kanonik penjualan atau income, normalisasi angka Indonesia, dan hapus duplikat identik.",
+      "Buat satu frame kanvas kosong baru di workspace untuk menampung komponen.",
     schema: z.object({
-      file_id: z.string().min(1),
-      order_id: z.string().min(1),
-      produk: z.string().optional(),
-      qty: z.string().optional(),
-      harga_satuan: z.string().optional(),
-      tanggal: z.string().optional(),
-      status: z.string().optional(),
-      jumlah_bersih: z.string().optional(),
-      potongan_total: z.string().optional(),
-      tanggal_cair: z.string().optional(),
-      konfirmasi_pengguna: z.boolean().optional(),
+      nama: z.string().trim().min(1).max(80),
+      deskripsi: z.string().trim().max(300).optional(),
     }),
   },
 );
 
-export const simpanHppTool = tool(
-  async (args) => {
+export const daftarKanvasTool = tool(
+  async () => {
     const ctx = currentRunContext();
-    const res = await saveProductHppService({
-      workspaceId: ctx.workspaceId,
-      actorId: ctx.actorId,
-      items: args.items,
-    });
-    return JSON.stringify({
-      ok: true,
-      updated: res.updated,
-      hppMasihKosong: res.hppMasihKosong,
-    });
+    try {
+      const kanvas = await listCanvasesService({
+        workspaceId: ctx.workspaceId,
+      });
+      return JSON.stringify({ ok: true, kanvas });
+    } catch (err) {
+      return formatToolError(err);
+    }
   },
   {
-    name: "simpan_hpp",
+    name: "daftar_kanvas",
     description:
-      "Simpan modal/HPP per unit produk setelah penjual memberikan nilainya agar estimasi laba bisa dihitung.",
+      "Lihat daftar seluruh frame kanvas, komponen, dan link yang ada di workspace.",
+    schema: z.object({}),
+  },
+);
+
+export const tambahKomponenTool = tool(
+  async (args) => {
+    const ctx = currentRunContext();
+    try {
+      const komponen = await addComponentService({
+        workspaceId: ctx.workspaceId,
+        actorId: ctx.actorId,
+        canvasId: args.canvas_id,
+        tipe: args.tipe,
+        judul: args.judul,
+        sumber: args.sumber ?? null,
+        props: args.props,
+        ukuran: args.ukuran as CanvasSize | undefined,
+        setelahId: args.setelah_id ?? null,
+      });
+      return JSON.stringify({ ok: true, komponen });
+    } catch (err) {
+      return formatToolError(err);
+    }
+  },
+  {
+    name: "tambah_komponen",
+    description:
+      "Tambahkan satu komponen terdaftar ke sebuah frame kanvas (tanpa mengisi angka bisnis di props dan tanpa mengisi input_value).",
     schema: z.object({
-      items: z
-        .array(
-          z.object({
-            produk: z.string().min(1),
-            hpp: z.number().nonnegative(),
-          }),
-        )
-        .min(1),
+      canvas_id: z.string().uuid(),
+      tipe: z.enum(WIDGET_COMPONENT_TYPES),
+      judul: z.string().trim().min(1).max(120),
+      sumber: z.string().trim().min(1).nullable().optional(),
+      props: z.record(z.string(), z.unknown()).optional(),
+      ukuran: z.enum(CANVAS_SIZES).optional(),
+      setelah_id: z.string().uuid().nullable().optional(),
+    }),
+  },
+);
+
+export const ubahKomponenTool = tool(
+  async (args) => {
+    const ctx = currentRunContext();
+    try {
+      const komponen = await updateComponentService({
+        workspaceId: ctx.workspaceId,
+        actorId: ctx.actorId,
+        komponenId: args.komponen_id,
+        patch: {
+          ...(args.judul !== undefined ? { judul: args.judul } : {}),
+          ...(args.sumber !== undefined ? { sumber: args.sumber } : {}),
+          ...(args.props !== undefined ? { props: args.props } : {}),
+          ...(args.ukuran !== undefined ? { ukuran: args.ukuran as CanvasSize } : {}),
+          ...(args.tipe !== undefined ? { tipe: args.tipe } : {}),
+        },
+      });
+      return JSON.stringify({ ok: true, komponen });
+    } catch (err) {
+      return formatToolError(err);
+    }
+  },
+  {
+    name: "ubah_komponen",
+    description:
+      "Ubah metadata, sumber, props konfigurasi, ukuran, atau tipe komponen kanvas (tidak boleh mengubah input_value pengguna).",
+    schema: z.object({
+      komponen_id: z.string().uuid(),
+      judul: z.string().trim().min(1).max(120).optional(),
+      sumber: z.string().trim().min(1).nullable().optional(),
+      props: z.record(z.string(), z.unknown()).optional(),
+      ukuran: z.enum(CANVAS_SIZES).optional(),
+      tipe: z.enum(WIDGET_COMPONENT_TYPES).optional(),
+    }),
+  },
+);
+
+export const hapusKomponenTool = tool(
+  async (args) => {
+    const ctx = currentRunContext();
+    try {
+      const res = await deleteComponentService({
+        workspaceId: ctx.workspaceId,
+        actorId: ctx.actorId,
+        komponenId: args.komponen_id,
+      });
+      return JSON.stringify({ ok: true, ...res });
+    } catch (err) {
+      return formatToolError(err);
+    }
+  },
+  {
+    name: "hapus_komponen",
+    description:
+      "Hapus satu komponen kanvas beserta seluruh link yang terhubung padanya.",
+    schema: z.object({
+      komponen_id: z.string().uuid(),
+    }),
+  },
+);
+
+export const pindahKomponenTool = tool(
+  async (args) => {
+    const ctx = currentRunContext();
+    try {
+      const res = await moveComponentService({
+        workspaceId: ctx.workspaceId,
+        actorId: ctx.actorId,
+        komponenId: args.komponen_id,
+        setelahId: args.setelah_id,
+        keUrutan: args.ke_urutan,
+      });
+      return JSON.stringify({ ok: true, ...res });
+    } catch (err) {
+      return formatToolError(err);
+    }
+  },
+  {
+    name: "pindah_komponen",
+    description:
+      "Ubah urutan posisi komponen di dalam frame yang sama memakai salah satu dari setelah_id atau ke_urutan.",
+    schema: z.object({
+      komponen_id: z.string().uuid(),
+      setelah_id: z.string().uuid().nullable().optional(),
+      ke_urutan: z.number().int().min(0).optional(),
+    }),
+  },
+);
+
+export const hubungkanKanvasTool = tool(
+  async (args) => {
+    const ctx = currentRunContext();
+    try {
+      const link = await connectComponentsService({
+        workspaceId: ctx.workspaceId,
+        actorId: ctx.actorId,
+        sumberKomponenId: args.sumber_komponen_id,
+        sumberPort: args.sumber_port,
+        targetKomponenId: args.target_komponen_id,
+        targetPort: args.target_port,
+      });
+      return JSON.stringify({ ok: true, link });
+    } catch (err) {
+      return formatToolError(err);
+    }
+  },
+  {
+    name: "hubungkan_kanvas",
+    description:
+      "Hubungkan port output input_field.value ke port input komponen target yang kompatibel dalam DAG tanpa siklus.",
+    schema: z.object({
+      sumber_komponen_id: z.string().uuid(),
+      sumber_port: z.string().trim().min(1),
+      target_komponen_id: z.string().uuid(),
+      target_port: z.string().trim().min(1),
+    }),
+  },
+);
+
+export const putusHubunganTool = tool(
+  async (args) => {
+    const ctx = currentRunContext();
+    try {
+      const res = await disconnectLinkService({
+        workspaceId: ctx.workspaceId,
+        actorId: ctx.actorId,
+        linkId: args.link_id,
+      });
+      return JSON.stringify({ ok: true, ...res });
+    } catch (err) {
+      return formatToolError(err);
+    }
+  },
+  {
+    name: "putus_hubungan",
+    description:
+      "Hapus satu link koneksi antar-komponen di workspace.",
+    schema: z.object({
+      link_id: z.string().uuid(),
     }),
   },
 );
@@ -630,12 +778,19 @@ export const AGENT_TOOLS = [
   muatDataDemoTool,
   hitungEstimasiLabaTool,
   cocokkanIncomeTool,
-  analisisBisnisTool,
+  jalankanAnalisisTool,
   verifikasiHasilTool,
-  buatKanvasTool,
-  ubahWidgetTool,
   usulkanTindakanTool,
   terapkanPerubahanTool,
+  daftarKomponenTool,
+  buatKanvasTool,
+  daftarKanvasTool,
+  tambahKomponenTool,
+  ubahKomponenTool,
+  hapusKomponenTool,
+  pindahKomponenTool,
+  hubungkanKanvasTool,
+  putusHubunganTool,
 ] as const;
 
 export type AgentTool = (typeof AGENT_TOOLS)[number];
@@ -654,7 +809,22 @@ export interface GuardContext {
   adaEstimasi: boolean;
   fileIds?: Set<string>;
   actionStatuses?: Map<string, string>;
+  canvasIds?: Set<string>;
+  componentIds?: Set<string>;
+  linkIds?: Set<string>;
   decisionFor?: (actionId: string) => { status: string } | null;
+}
+
+function readStringArg(args: unknown, key: string): string {
+  if (
+    typeof args === "object" &&
+    args !== null &&
+    key in args &&
+    typeof (args as Record<string, unknown>)[key] === "string"
+  ) {
+    return (args as Record<string, string>)[key];
+  }
+  return "";
 }
 
 export function periksaTool(
@@ -666,13 +836,7 @@ export function periksaTool(
     return "Ditolak: tool tidak dikenal";
   }
   if (namaTool === "baca_file" || namaTool === "petakan_kolom") {
-    const fileId =
-      typeof args === "object" &&
-      args !== null &&
-      "file_id" in args &&
-      typeof (args as { file_id: unknown }).file_id === "string"
-        ? (args as { file_id: string }).file_id
-        : "";
+    const fileId = readStringArg(args, "file_id");
     if (ctx.fileIds && !ctx.fileIds.has(fileId)) {
       return `Ditolak: file_id ${fileId} tidak ditemukan di workspace`;
     }
@@ -683,14 +847,17 @@ export function periksaTool(
   if (namaTool === "cocokkan_income" && !ctx.adaEstimasi) {
     return "Ditolak: belum ada hasil estimasi";
   }
+  if (namaTool === "jalankan_analisis") {
+    const jenis = readStringArg(args, "jenis");
+    if (jenis === "estimasi_laba" && ctx.hppKosong.length > 0) {
+      return `Ditolak: HPP belum lengkap untuk produk ${ctx.hppKosong.join(", ")}`;
+    }
+    if (jenis === "rekonsiliasi_income" && !ctx.adaEstimasi) {
+      return "Ditolak: belum ada hasil estimasi";
+    }
+  }
   if (namaTool === "terapkan_perubahan") {
-    const actionId =
-      typeof args === "object" &&
-      args !== null &&
-      "action_id" in args &&
-      typeof (args as { action_id: unknown }).action_id === "string"
-        ? (args as { action_id: string }).action_id
-        : "";
+    const actionId = readStringArg(args, "action_id");
     if (ctx.actionStatuses) {
       const status = ctx.actionStatuses.get(actionId);
       if (!status) {
@@ -701,7 +868,34 @@ export function periksaTool(
       }
     }
   }
+  if (namaTool === "tambah_komponen") {
+    const canvasId = readStringArg(args, "canvas_id");
+    if (ctx.canvasIds && !ctx.canvasIds.has(canvasId)) {
+      return `Ditolak: canvas_id ${canvasId} tidak ditemukan di workspace`;
+    }
+  }
+  if (
+    namaTool === "ubah_komponen" ||
+    namaTool === "hapus_komponen" ||
+    namaTool === "pindah_komponen"
+  ) {
+    const komponenId = readStringArg(args, "komponen_id");
+    if (ctx.componentIds && !ctx.componentIds.has(komponenId)) {
+      return `Ditolak: komponen_id ${komponenId} tidak ditemukan di workspace`;
+    }
+  }
+  if (namaTool === "hubungkan_kanvas") {
+    const srcId = readStringArg(args, "sumber_komponen_id");
+    const tgtId = readStringArg(args, "target_komponen_id");
+    if (ctx.componentIds && (!ctx.componentIds.has(srcId) || !ctx.componentIds.has(tgtId))) {
+      return "Ditolak: komponen sumber atau target tidak ditemukan di workspace";
+    }
+  }
+  if (namaTool === "putus_hubungan") {
+    const linkId = readStringArg(args, "link_id");
+    if (ctx.linkIds && !ctx.linkIds.has(linkId)) {
+      return `Ditolak: link_id ${linkId} tidak ditemukan di workspace`;
+    }
+  }
   return null;
 }
-
-export { ANALYSIS_TEMPLATES };

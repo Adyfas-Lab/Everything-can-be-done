@@ -1,10 +1,7 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  applyTemplateToWorkspace,
-  seedDemoWorkspace,
-} from "@/lib/analysis";
+import { computeAnalysisDatasets, seedDemoWorkspace } from "@/lib/analysis";
 
 describe("operational security and schema migration invariants", () => {
   it("documents every env variable from lib/env.ts in .env.example", () => {
@@ -37,7 +34,7 @@ describe("operational security and schema migration invariants", () => {
     expect(gitignore).toMatch(/!\.env\.example/);
   });
 
-  it("ships 22 tables, 3 partial unique indexes, 3 append-only triggers, and 22 RLS statements", () => {
+  it("ships baseline migrations plus multi-frame canvas migration and RLS policies", () => {
     const ddl = readFileSync(
       path.join(process.cwd(), "drizzle/0000_hot_lethal_legion.sql"),
       "utf8",
@@ -48,6 +45,14 @@ describe("operational security and schema migration invariants", () => {
     );
     const rls = readFileSync(
       path.join(process.cwd(), "drizzle/0002_rls_policies.sql"),
+      "utf8",
+    );
+    const m0003 = readFileSync(
+      path.join(process.cwd(), "drizzle/0003_canvas_multiframe.sql"),
+      "utf8",
+    );
+    const m0004 = readFileSync(
+      path.join(process.cwd(), "drizzle/0004_canvas_rls.sql"),
       "utf8",
     );
 
@@ -77,11 +82,34 @@ describe("operational security and schema migration invariants", () => {
         new RegExp(`for\\s+(insert|update|delete)\\s+.*on\\s+${table}\\b`, "i"),
       );
     }
+
+    expect(m0003).toContain('CREATE TABLE "canvas_components"');
+    expect(m0003).toContain('CREATE TABLE "canvas_links"');
+    expect(m0003).toContain('INSERT INTO "canvas_components"');
+    expect(m0003).toContain('DROP TABLE "canvas_widgets"');
+    expect(m0003).toContain('DROP COLUMN "template_id"');
+
+    expect(m0004).toContain("alter table canvas_components enable row level security");
+    expect(m0004).toContain("alter table canvas_links enable row level security");
+    expect(m0004.match(/create policy /gi) ?? []).toHaveLength(8);
+  });
+
+  it("contains zero unsafe dynamic code execution in lib/ai-ui and lib/agent", () => {
+    for (const dir of ["lib/ai-ui", "lib/agent"]) {
+      const fullDir = path.join(process.cwd(), dir);
+      for (const file of readdirSync(fullDir)) {
+        if (!file.endsWith(".ts")) continue;
+        const src = readFileSync(path.join(fullDir, file), "utf8");
+        expect(src).not.toMatch(/\beval\s*\(/);
+        expect(src).not.toContain("new Function");
+        expect(src).not.toContain("dangerouslySetInnerHTML");
+      }
+    }
   });
 
   it("preserves golden deterministic engine totals for demo seed", () => {
     const ws = seedDemoWorkspace(`golden_${Date.now()}`);
-    applyTemplateToWorkspace(ws, "ringkasan_eksekutif");
+    computeAnalysisDatasets(ws, 15);
 
     expect(ws.datasets.estimasi?.total.omzet).toBe(400000);
     expect(ws.datasets.estimasi?.total.labaEstimasi).toBe(141000);

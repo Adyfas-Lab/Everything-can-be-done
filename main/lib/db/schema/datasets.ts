@@ -66,10 +66,13 @@ export const canvases = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     workspaceId: uuid("workspace_id")
       .notNull()
-      .unique()
       .references(() => workspaces.id, { onDelete: "cascade" }),
     name: text("name").notNull().default("Utama"),
-    templateId: text("template_id"),
+    description: text("description"),
+    position: integer("position").notNull().default(0),
+    createdBy: uuid("created_by").references(() => profiles.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -78,15 +81,18 @@ export const canvases = pgTable(
       .defaultNow(),
   },
   (table) => [
-    check(
-      "canvases_template_id_check",
-      sql`${table.templateId} in ('estimasi_laba', 'rekonsiliasi_income', 'strategi_harga', 'ringkasan_eksekutif')`,
+    index("canvases_workspace_idx").on(
+      table.workspaceId,
+      table.position,
+      table.createdAt,
     ),
+    check("canvases_name_check", sql`length(trim(${table.name})) > 0`),
+    check("canvases_position_check", sql`${table.position} >= 0`),
   ],
 );
 
-export const canvasWidgets = pgTable(
-  "canvas_widgets",
+export const canvasComponents = pgTable(
+  "canvas_components",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     canvasId: uuid("canvas_id")
@@ -95,13 +101,16 @@ export const canvasWidgets = pgTable(
     workspaceId: uuid("workspace_id")
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
-    widgetKey: text("widget_key").notNull(),
-    section: text("section").notNull(),
-    type: text("type").notNull(),
+    componentType: text("component_type").notNull(),
     title: text("title").notNull(),
-    sourceKey: text("source_key").notNull(),
-    options: jsonb("options").notNull().default(sql`'{}'::jsonb`),
+    sourceKey: text("source_key"),
+    props: jsonb("props").notNull().default(sql`'{}'::jsonb`),
+    inputValue: jsonb("input_value"),
     position: integer("position").notNull().default(0),
+    size: text("size").notNull().default("setengah"),
+    createdBy: uuid("created_by").references(() => profiles.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -110,35 +119,91 @@ export const canvasWidgets = pgTable(
       .defaultNow(),
   },
   (table) => [
-    unique("canvas_widgets_canvas_id_widget_key_key").on(
+    index("canvas_components_canvas_order_idx").on(
       table.canvasId,
-      table.widgetKey,
+      table.position,
     ),
-    index("canvas_widgets_order_idx").on(
-      table.workspaceId,
+    index("canvas_components_workspace_idx").on(table.workspaceId),
+    uniqueIndex("canvas_components_canvas_position_unique").on(
       table.canvasId,
       table.position,
     ),
     check(
-      "canvas_widgets_widget_key_check",
-      sql`length(trim(${table.widgetKey})) > 0`,
+      "canvas_components_type_check",
+      sql`${table.componentType} in ('metric_card','table','bar_chart','line_chart','comparison','finding_list','insight','action_proposal','source_detail','input_field')`,
     ),
     check(
-      "canvas_widgets_section_check",
-      sql`${table.section} in ('estimasi', 'sudah_pasti', 'perlu_ditindak')`,
+      "canvas_components_title_check",
+      sql`length(trim(${table.title})) > 0`,
     ),
     check(
-      "canvas_widgets_type_check",
-      sql`${table.type} in ('kartu', 'tabel', 'grafik_batang', 'usulan')`,
+      "canvas_components_source_check",
+      sql`${table.sourceKey} is null or length(trim(${table.sourceKey})) > 0`,
     ),
     check(
-      "canvas_widgets_source_key_check",
-      sql`length(trim(${table.sourceKey})) > 0`,
+      "canvas_components_input_only",
+      sql`${table.componentType} = 'input_field' or ${table.inputValue} is null`,
     ),
-    check("canvas_widgets_position_check", sql`${table.position} >= 0`),
+    check(
+      "canvas_components_input_value_type",
+      sql`${table.inputValue} is null or jsonb_typeof(${table.inputValue}) in ('number','string')`,
+    ),
+    check("canvas_components_position_check", sql`${table.position} >= 0`),
+    check(
+      "canvas_components_size_check",
+      sql`${table.size} in ('penuh','setengah','sepertiga')`,
+    ),
+  ],
+);
+
+export const canvasLinks = pgTable(
+  "canvas_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    sourceComponentId: uuid("source_component_id")
+      .notNull()
+      .references(() => canvasComponents.id, { onDelete: "cascade" }),
+    sourcePort: text("source_port").notNull(),
+    targetComponentId: uuid("target_component_id")
+      .notNull()
+      .references(() => canvasComponents.id, { onDelete: "cascade" }),
+    targetPort: text("target_port").notNull(),
+    createdBy: uuid("created_by").references(() => profiles.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      "canvas_links_ports_check",
+      sql`length(trim(${table.sourcePort})) > 0 and length(trim(${table.targetPort})) > 0`,
+    ),
+    check(
+      "canvas_links_no_self",
+      sql`${table.sourceComponentId} <> ${table.targetComponentId}`,
+    ),
+    unique("canvas_links_unique_edge").on(
+      table.sourceComponentId,
+      table.sourcePort,
+      table.targetComponentId,
+      table.targetPort,
+    ),
+    unique("canvas_links_one_incoming").on(
+      table.targetComponentId,
+      table.targetPort,
+    ),
+    index("canvas_links_workspace_idx").on(table.workspaceId),
+    index("canvas_links_source_idx").on(table.sourceComponentId),
+    index("canvas_links_target_idx").on(table.targetComponentId),
   ],
 );
 
 export type DatasetRow = typeof datasets.$inferSelect;
 export type CanvasRow = typeof canvases.$inferSelect;
-export type CanvasWidgetRow = typeof canvasWidgets.$inferSelect;
+export type CanvasComponentRow = typeof canvasComponents.$inferSelect;
+export type CanvasLinkRow = typeof canvasLinks.$inferSelect;

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  getAdminOverview,
   isLimitValuesEqual,
   parseAdminLimitsFormData,
 } from "@/lib/db/services/admin";
@@ -78,6 +79,8 @@ describe("admin limits form parsing and isolation", () => {
       "datasets",
       "canvases",
       "canvas_widgets",
+      "canvas_components",
+      "canvas_links",
       "threads",
       "pending_actions",
       "approval_decisions",
@@ -91,5 +94,6 @@ describe("admin limits form parsing and isolation", () => {
     for (const token of forbidden) {
       expect(source).not.toContain(token);
     }
+    expect(typeof getAdminOverview).toBe("function");
   });
 });

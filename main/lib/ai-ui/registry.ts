@@ -5,6 +5,7 @@ import { ComparisonWidget } from "@/components/ai/widgets/ComparisonWidget";
 import { DataTable } from "@/components/ai/widgets/DataTable";
 import { FindingListWidget } from "@/components/ai/widgets/FindingListWidget";
 import { InsightCard } from "@/components/ai/widgets/InsightCard";
+import { InputFieldWidget } from "@/components/ai/widgets/InputFieldWidget";
 import { LineChartWidget } from "@/components/ai/widgets/LineChartWidget";
 import { MetricCard } from "@/components/ai/widgets/MetricCard";
 import { SourceDetailWidget } from "@/components/ai/widgets/SourceDetailWidget";
@@ -14,7 +15,10 @@ import { ProfitAnalysisTemplate } from "@/components/ai/templates/ProfitAnalysis
 import { ReconciliationTemplate } from "@/components/ai/templates/ReconciliationTemplate";
 import { SalesPerformanceTemplate } from "@/components/ai/templates/SalesPerformanceTemplate";
 import type { TemplateComponentProps } from "@/components/ai/templates/TemplateLayout";
-import type { TemplateKey, WidgetComponentType } from "./schemas";
+import type {
+  TemplateKey,
+  WidgetComponentType,
+} from "./schemas";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const WIDGET_REGISTRY: Record<WidgetComponentType, ComponentType<any>> =
@@ -28,6 +32,7 @@ export const WIDGET_REGISTRY: Record<WidgetComponentType, ComponentType<any>> =
     insight: InsightCard,
     action_proposal: ActionProposalWidget,
     source_detail: SourceDetailWidget,
+    input_field: InputFieldWidget,
   } as const;
 
 export const TEMPLATE_REGISTRY: Record<

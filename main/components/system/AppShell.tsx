@@ -34,12 +34,18 @@ type AppShellProps = {
   workspaceId?: string;
   threadId?: string;
   projectName?: string;
+  userEmail?: string;
+  userRole?: "user" | "admin";
+  accountActive?: boolean;
 };
 
 export function AppShell({
   workspaceId = "default",
   threadId,
   projectName,
+  userEmail = "",
+  userRole = "user",
+  accountActive = true,
 }: AppShellProps) {
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null);
 
@@ -59,6 +65,9 @@ export function AppShell({
       threadId={threadId}
       projectName={projectName}
       initialPrompt={pendingPrompt}
+      userEmail={userEmail}
+      userRole={userRole}
+      accountActive={accountActive}
     >
       <WorkspaceShellInner />
     </WorkspaceProvider>

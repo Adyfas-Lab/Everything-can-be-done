@@ -1,5 +1,32 @@
 import { COMPONENT_CATALOG, isCatalogComponent } from "./catalog";
-import type { CanvasNode, CanvasWidgetNode, ResponsiveLayout } from "./schemas";
+import type {
+  CanvasNode,
+  CanvasSize,
+  CanvasWidgetNode,
+  ResponsiveLayout,
+} from "./schemas";
+
+export const SIZE_TO_LAYOUT: Record<CanvasSize, ResponsiveLayout> = {
+  penuh: {
+    desktop: { columnSpan: 12, rowSpan: 1 },
+    tablet: { columnSpan: 8, rowSpan: 1 },
+    mobile: { columnSpan: 1, rowSpan: 1 },
+  },
+  setengah: {
+    desktop: { columnSpan: 6, rowSpan: 1 },
+    tablet: { columnSpan: 4, rowSpan: 1 },
+    mobile: { columnSpan: 1, rowSpan: 1 },
+  },
+  sepertiga: {
+    desktop: { columnSpan: 4, rowSpan: 1 },
+    tablet: { columnSpan: 4, rowSpan: 1 },
+    mobile: { columnSpan: 1, rowSpan: 1 },
+  },
+};
+
+export function layoutForSize(size: CanvasSize): ResponsiveLayout {
+  return SIZE_TO_LAYOUT[size] ?? SIZE_TO_LAYOUT.setengah;
+}
 
 const FALLBACK_LAYOUT: ResponsiveLayout = {
   desktop: { columnSpan: 6, rowSpan: 1 },
@@ -86,6 +113,7 @@ const DEFAULT_CARD_WIDTH: Record<string, number> = {
   finding_list: 370,
   action_proposal: 380,
   source_detail: 520,
+  input_field: 300,
 };
 
 export function getWidgetCardWidth(componentType: string): number {

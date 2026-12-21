@@ -11,7 +11,6 @@ import type {
   CanvasSection,
   GrafikBatangData,
   KartuData,
-  ResolvedCanvasWidget,
   TabelData,
   UsulanData,
   WidgetType,
@@ -44,6 +43,10 @@ export const SUMBER_VALID = new Set<string>([
   "eksekutif.kpi",
   "eksekutif.prioritas",
   "usulan.daftar",
+  "penjualan.tren_harian",
+  "rekonsiliasi.perbandingan",
+  "eksekutif.narasi",
+  "provenance.workspace",
 ]);
 
 export const ANALYSIS_TEMPLATES: Record<
@@ -207,11 +210,10 @@ export const ANALYSIS_TEMPLATES: Record<
   },
 };
 
-export function applyTemplateToWorkspace(
+export function computeAnalysisDatasets(
   ws: WorkspaceData,
-  templateId: AnalysisTemplateId,
   targetMarginPersen = 15,
-): AnalysisTemplateDefinition {
+): void {
   if (!ws.datasets.estimasi && ws.salesRows.length > 0) {
     runHitungEstimasiLaba(ws);
   }
@@ -225,14 +227,9 @@ export function applyTemplateToWorkspace(
     runRingkasanEksekutif(ws);
   }
   seedDefaultSuggestedActions(ws);
-
-  const def = ANALYSIS_TEMPLATES[templateId];
-  ws.activeTemplateId = templateId;
-  ws.canvasWidgets = def.widgets.map((widget) => ({ ...widget }));
-  return def;
 }
 
-function resolveKartu(ws: WorkspaceData, sumber: string): KartuData {
+export function resolveKartu(ws: WorkspaceData, sumber: string): KartuData {
   if (sumber === "estimasi.total") {
     const est = ws.datasets.estimasi;
     if (!est) {
@@ -379,7 +376,7 @@ function resolveKartu(ws: WorkspaceData, sumber: string): KartuData {
   };
 }
 
-function resolveTabel(ws: WorkspaceData, sumber: string): TabelData {
+export function resolveTabel(ws: WorkspaceData, sumber: string): TabelData {
   if (sumber === "estimasi.per_produk" || sumber === "produk.rugi") {
     const est = ws.datasets.estimasi;
     const rows =
@@ -475,7 +472,7 @@ function resolveTabel(ws: WorkspaceData, sumber: string): TabelData {
   return { kolom: [], baris: [] };
 }
 
-function resolveGrafikBatang(
+export function resolveGrafikBatang(
   ws: WorkspaceData,
   sumber: string,
 ): GrafikBatangData {
@@ -502,27 +499,8 @@ function resolveGrafikBatang(
   };
 }
 
-function resolveUsulan(ws: WorkspaceData): UsulanData {
+export function resolveUsulan(ws: WorkspaceData): UsulanData {
   return {
     items: ws.pendingActions.map((item) => ({ ...item })),
   };
-}
-
-export function resolveCanvas(ws: WorkspaceData): ResolvedCanvasWidget[] {
-  return ws.canvasWidgets.map((spec) => {
-    if (spec.type === "kartu") {
-      return { ...spec, type: "kartu", data: resolveKartu(ws, spec.sumber) };
-    }
-    if (spec.type === "tabel") {
-      return { ...spec, type: "tabel", data: resolveTabel(ws, spec.sumber) };
-    }
-    if (spec.type === "grafik_batang") {
-      return {
-        ...spec,
-        type: "grafik_batang",
-        data: resolveGrafikBatang(ws, spec.sumber),
-      };
-    }
-    return { ...spec, type: "usulan", data: resolveUsulan(ws) };
-  });
 }

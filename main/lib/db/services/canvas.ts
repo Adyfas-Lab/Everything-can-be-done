@@ -1,0 +1,930 @@
+import { AppApiError } from "@/lib/api-error";
+import {
+  getComponentManifest,
+  getPortShape,
+  isCatalogComponent,
+  isSourceAccepted,
+  requiresSourceKey,
+} from "@/lib/ai-ui/catalog";
+import { detectCyclePath } from "@/lib/ai-ui/resolver";
+import {
+  validateComponentConfigProps,
+  type CanvasSize,
+  type WidgetComponentType,
+} from "@/lib/ai-ui/schemas";
+import { getDb } from "@/lib/db/client";
+import {
+  deleteComponentRow,
+  deleteLinkRow,
+  findComponentById,
+  findFrameById,
+  findLinkById,
+  insertComponent,
+  insertFrame,
+  insertLink,
+  listComponentsByCanvas,
+  listComponentsByWorkspace,
+  listFrames,
+  listLinksByWorkspace,
+  listLinksTouchingComponent,
+  renumberCanvasComponents,
+  touchFrame,
+  updateComponentRow,
+} from "@/lib/db/repositories/canvas";
+import { lockWorkspace } from "@/lib/db/repositories/workspaces";
+
+export const MAX_FRAMES_PER_WORKSPACE = 12;
+export const MAX_COMPONENTS_PER_FRAME = 50;
+export const MAX_LINKS_PER_WORKSPACE = 100;
+
+function readInputValue(raw: unknown): number | string | null {
+  return typeof raw === "number" || typeof raw === "string" ? raw : null;
+}
+
+function isValueCompatibleWithInputProps(
+  props: Record<string, unknown>,
+  value: number | string | null,
+): { ok: true; normalized: number | string | null } | { ok: false; error: string } {
+  if (value === null) {
+    return { ok: true, normalized: null };
+  }
+
+  const inputType = props.input_type;
+  if (inputType === "number") {
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      return { ok: false, error: "Nilai input harus berupa angka finite." };
+    }
+    if (typeof props.min === "number" && value < props.min) {
+      return { ok: false, error: `Nilai tidak boleh kurang dari ${props.min}.` };
+    }
+    if (typeof props.max === "number" && value > props.max) {
+      return { ok: false, error: `Nilai tidak boleh lebih dari ${props.max}.` };
+    }
+    return { ok: true, normalized: value };
+  }
+
+  if (inputType === "text") {
+    if (typeof value !== "string") {
+      return { ok: false, error: "Nilai input harus berupa teks." };
+    }
+    const trimmed = value.trim();
+    if (trimmed.length > 500) {
+      return { ok: false, error: "Nilai teks maksimal 500 karakter." };
+    }
+    return { ok: true, normalized: trimmed };
+  }
+
+  if (inputType === "select") {
+    if (typeof value !== "string") {
+      return { ok: false, error: "Nilai pilihan harus berupa teks." };
+    }
+    const options = Array.isArray(props.options) ? (props.options as string[]) : [];
+    if (!options.includes(value)) {
+      return {
+        ok: false,
+        error: `Pilihan "${value}" tidak tersedia dalam daftar options.`,
+      };
+    }
+    return { ok: true, normalized: value };
+  }
+
+  return { ok: false, error: "Konfigurasi input_type tidak valid." };
+}
+
+export async function createCanvasService(params: {
+  workspaceId: string;
+  actorId: string;
+  nama: string;
+  deskripsi?: string | null;
+}) {
+  const nama = params.nama.trim();
+  if (!nama || nama.length > 80) {
+    throw new AppApiError(
+      "VALIDATION_ERROR",
+      "Nama frame harus berisi 1 sampai 80 karakter.",
+      400,
+    );
+  }
+  const deskripsi = params.deskripsi ? params.deskripsi.trim() : null;
+  if (deskripsi && deskripsi.length > 300) {
+    throw new AppApiError(
+      "VALIDATION_ERROR",
+      "Deskripsi frame maksimal 300 karakter.",
+      400,
+    );
+  }
+
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    await lockWorkspace(tx, params.workspaceId, params.actorId);
+    const existing = await listFrames(tx, params.workspaceId);
+    if (existing.length >= MAX_FRAMES_PER_WORKSPACE) {
+      throw new AppApiError(
+        "VALIDATION_ERROR",
+        `Jumlah frame maksimum per workspace adalah ${MAX_FRAMES_PER_WORKSPACE}.`,
+        400,
+      );
+    }
+
+    const row = await insertFrame(tx, {
+      workspaceId: params.workspaceId,
+      name: nama,
+      description: deskripsi,
+      position: existing.length,
+      createdBy: params.actorId,
+    });
+
+    return {
+      id: row.id,
+      nama: row.name,
+      deskripsi: row.description ?? null,
+      urutan: row.position,
+    };
+  });
+}
+
+export async function listCanvasesService(params: { workspaceId: string }) {
+  const db = getDb();
+  const [frames, components, links] = await Promise.all([
+    listFrames(db, params.workspaceId),
+    listComponentsByWorkspace(db, params.workspaceId),
+    listLinksByWorkspace(db, params.workspaceId),
+  ]);
+
+  const componentsByFrame = new Map<string, typeof components>();
+  const frameByCompId = new Map<string, string>();
+  for (const comp of components) {
+    frameByCompId.set(comp.id, comp.canvasId);
+    const list = componentsByFrame.get(comp.canvasId) ?? [];
+    list.push(comp);
+    componentsByFrame.set(comp.canvasId, list);
+  }
+
+  return frames.map((frame) => {
+    const frameComps = componentsByFrame.get(frame.id) ?? [];
+    const frameLinks = links.filter(
+      (l) =>
+        frameByCompId.get(l.sourceComponentId) === frame.id ||
+        frameByCompId.get(l.targetComponentId) === frame.id,
+    );
+    return {
+      id: frame.id,
+      nama: frame.name,
+      deskripsi: frame.description ?? null,
+      urutan: frame.position,
+      komponen: frameComps.map((c) => ({
+        id: c.id,
+        tipe: c.componentType,
+        judul: c.title,
+        sumber: c.sourceKey ?? null,
+        props: (c.props as Record<string, unknown>) ?? {},
+        input_value: readInputValue(c.inputValue),
+        ukuran: c.size as CanvasSize,
+        urutan: c.position,
+      })),
+      link: frameLinks.map((l) => ({
+        id: l.id,
+        sumber_komponen_id: l.sourceComponentId,
+        sumber_port: l.sourcePort,
+        target_komponen_id: l.targetComponentId,
+        target_port: l.targetPort,
+      })),
+    };
+  });
+}
+
+function validateSourceForType(
+  type: WidgetComponentType,
+  sourceKey: string | null,
+): void {
+  if (type === "input_field") {
+    if (sourceKey !== null) {
+      throw new AppApiError(
+        "COMPONENT_INCOMPATIBLE",
+        "Komponen input_field tidak boleh memiliki source_key.",
+        400,
+      );
+    }
+    return;
+  }
+
+  if (sourceKey === null) {
+    if (requiresSourceKey(type)) {
+      throw new AppApiError(
+        "COMPONENT_INCOMPATIBLE",
+        `Komponen ${type} wajib memiliki source_key yang valid.`,
+        400,
+      );
+    }
+    return;
+  }
+
+  if (!isSourceAccepted(type, sourceKey)) {
+    throw new AppApiError(
+      "COMPONENT_INCOMPATIBLE",
+      `Sumber "${sourceKey}" tidak kompatibel dengan tipe ${type}.`,
+      400,
+    );
+  }
+}
+
+export async function addComponentService(params: {
+  workspaceId: string;
+  actorId: string;
+  canvasId: string;
+  tipe: string;
+  judul: string;
+  sumber?: string | null;
+  props?: unknown;
+  ukuran?: CanvasSize;
+  setelahId?: string | null;
+}) {
+  if (!isCatalogComponent(params.tipe)) {
+    throw new AppApiError(
+      "VALIDATION_ERROR",
+      `Tipe komponen "${params.tipe}" tidak terdaftar di katalog.`,
+      400,
+    );
+  }
+  const type = params.tipe;
+  const manifest = getComponentManifest(type);
+  const judul = params.judul.trim();
+  if (!judul || judul.length > 120) {
+    throw new AppApiError(
+      "VALIDATION_ERROR",
+      "Judul komponen harus berisi 1 sampai 120 karakter.",
+      400,
+    );
+  }
+
+  const sourceKey =
+    params.sumber === undefined || params.sumber === null || params.sumber.trim() === ""
+      ? null
+      : params.sumber.trim();
+  validateSourceForType(type, sourceKey);
+
+  const propsCheck = validateComponentConfigProps(type, params.props);
+  if (!propsCheck.ok) {
+    throw new AppApiError("VALIDATION_ERROR", propsCheck.error, 400);
+  }
+
+  const ukuran: CanvasSize = params.ukuran ?? manifest.defaultSize;
+
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    await lockWorkspace(tx, params.workspaceId, params.actorId);
+    const frame = await findFrameById(tx, params.workspaceId, params.canvasId);
+    if (!frame) {
+      throw new AppApiError(
+        "CANVAS_NOT_FOUND",
+        `Frame kanvas "${params.canvasId}" tidak ditemukan.`,
+        404,
+      );
+    }
+
+    const existing = await listComponentsByCanvas(
+      tx,
+      params.workspaceId,
+      params.canvasId,
+    );
+    if (existing.length >= MAX_COMPONENTS_PER_FRAME) {
+      throw new AppApiError(
+        "VALIDATION_ERROR",
+        `Jumlah komponen maksimum per frame adalah ${MAX_COMPONENTS_PER_FRAME}.`,
+        400,
+      );
+    }
+
+    let insertIndex = existing.length;
+    if (params.setelahId) {
+      const idx = existing.findIndex((c) => c.id === params.setelahId);
+      if (idx === -1) {
+        throw new AppApiError(
+          "COMPONENT_NOT_FOUND",
+          `Komponen acuan "${params.setelahId}" tidak ditemukan di frame ini.`,
+          404,
+        );
+      }
+      insertIndex = idx + 1;
+    }
+
+    const maxPos = existing.reduce((m, c) => Math.max(m, c.position), -1);
+    const inserted = await insertComponent(tx, {
+      canvasId: params.canvasId,
+      workspaceId: params.workspaceId,
+      componentType: type,
+      title: judul,
+      sourceKey,
+      props: propsCheck.data,
+      position: maxPos + 1,
+      size: ukuran,
+      createdBy: params.actorId,
+    });
+
+    if (insertIndex < existing.length || maxPos + 1 !== existing.length) {
+      const orderedIds = existing.map((c) => c.id);
+      orderedIds.splice(insertIndex, 0, inserted.id);
+      await renumberCanvasComponents(
+        tx,
+        params.workspaceId,
+        params.canvasId,
+        orderedIds,
+      );
+    }
+
+    await touchFrame(tx, params.workspaceId, params.canvasId);
+
+    return {
+      id: inserted.id,
+      canvas_id: inserted.canvasId,
+      tipe: inserted.componentType as WidgetComponentType,
+      judul: inserted.title,
+      sumber: inserted.sourceKey ?? null,
+      props: (inserted.props as Record<string, unknown>) ?? {},
+      input_value: null,
+      ukuran: inserted.size as CanvasSize,
+      urutan: insertIndex,
+    };
+  });
+}
+
+export async function updateComponentService(params: {
+  workspaceId: string;
+  actorId: string;
+  komponenId: string;
+  patch: {
+    judul?: string;
+    sumber?: string | null;
+    props?: unknown;
+    ukuran?: CanvasSize;
+    tipe?: string;
+  };
+}) {
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    await lockWorkspace(tx, params.workspaceId, params.actorId);
+    const existing = await findComponentById(
+      tx,
+      params.workspaceId,
+      params.komponenId,
+    );
+    if (!existing) {
+      throw new AppApiError(
+        "COMPONENT_NOT_FOUND",
+        `Komponen "${params.komponenId}" tidak ditemukan.`,
+        404,
+      );
+    }
+
+    const nextTypeStr = params.patch.tipe ?? existing.componentType;
+    if (!isCatalogComponent(nextTypeStr)) {
+      throw new AppApiError(
+        "VALIDATION_ERROR",
+        `Tipe komponen "${nextTypeStr}" tidak terdaftar di katalog.`,
+        400,
+      );
+    }
+    const nextType = nextTypeStr;
+    const typeChanged = nextType !== existing.componentType;
+
+    const nextTitle =
+      params.patch.judul !== undefined ? params.patch.judul.trim() : existing.title;
+    if (!nextTitle || nextTitle.length > 120) {
+      throw new AppApiError(
+        "VALIDATION_ERROR",
+        "Judul komponen harus berisi 1 sampai 120 karakter.",
+        400,
+      );
+    }
+
+    const nextSourceKey =
+      params.patch.sumber !== undefined
+        ? params.patch.sumber === null || params.patch.sumber.trim() === ""
+          ? null
+          : params.patch.sumber.trim()
+        : existing.sourceKey ?? null;
+    validateSourceForType(nextType, nextSourceKey);
+
+    let nextProps = (existing.props as Record<string, unknown>) ?? {};
+    if (params.patch.props !== undefined) {
+      const checked = validateComponentConfigProps(nextType, params.patch.props);
+      if (!checked.ok) {
+        throw new AppApiError("VALIDATION_ERROR", checked.error, 400);
+      }
+      nextProps = checked.data;
+    } else if (typeChanged) {
+      const checked = validateComponentConfigProps(nextType, {});
+      if (!checked.ok) {
+        throw new AppApiError("VALIDATION_ERROR", checked.error, 400);
+      }
+      nextProps = checked.data;
+    }
+
+    const existingValue = readInputValue(existing.inputValue);
+    if (existing.componentType === "input_field" && nextType !== "input_field" && existingValue !== null) {
+      throw new AppApiError(
+        "COMPONENT_INCOMPATIBLE",
+        "Tidak dapat mengubah tipe input_field yang sudah berisi nilai pengguna.",
+        409,
+      );
+    }
+
+    const touchingLinks = await listLinksTouchingComponent(
+      tx,
+      params.workspaceId,
+      existing.id,
+    );
+    if (touchingLinks.length > 0) {
+      const allComps = await listComponentsByWorkspace(tx, params.workspaceId);
+      const compMap = new Map(allComps.map((c) => [c.id, c]));
+
+      for (const link of touchingLinks) {
+        const isSource = link.sourceComponentId === existing.id;
+        const srcComp = isSource ? null : compMap.get(link.sourceComponentId);
+        const tgtComp = !isSource ? null : compMap.get(link.targetComponentId);
+
+        const srcShape = isSource
+          ? getPortShape(nextType, nextProps, "output", link.sourcePort)
+          : srcComp && isCatalogComponent(srcComp.componentType)
+            ? getPortShape(
+                srcComp.componentType,
+                (srcComp.props as Record<string, unknown>) ?? {},
+                "output",
+                link.sourcePort,
+              )
+            : null;
+        const tgtShape = !isSource
+          ? getPortShape(nextType, nextProps, "input", link.targetPort)
+          : tgtComp && isCatalogComponent(tgtComp.componentType)
+            ? getPortShape(
+                tgtComp.componentType,
+                (tgtComp.props as Record<string, unknown>) ?? {},
+                "input",
+                link.targetPort,
+              )
+            : null;
+
+        if (!srcShape || !tgtShape || srcShape !== tgtShape) {
+          throw new AppApiError(
+            "COMPONENT_INCOMPATIBLE",
+            "Perubahan tipe/props tidak kompatibel dengan link yang masih terpasang. Putus link terlebih dahulu.",
+            409,
+          );
+        }
+      }
+    }
+
+    if (nextType === "input_field" && existing.inputValue !== null) {
+      const inputCheck = isValueCompatibleWithInputProps(nextProps, existingValue);
+      if (!inputCheck.ok) {
+        throw new AppApiError(
+          "COMPONENT_INCOMPATIBLE",
+          `Perubahan konfigurasi input tidak cocok dengan nilai tersimpan: ${inputCheck.error}`,
+          409,
+        );
+      }
+    }
+
+    const updated = await updateComponentRow(tx, params.workspaceId, existing.id, {
+      componentType: nextType,
+      title: nextTitle,
+      sourceKey: nextSourceKey,
+      props: nextProps,
+      size: params.patch.ukuran ?? existing.size,
+    });
+    await touchFrame(tx, params.workspaceId, existing.canvasId);
+
+    return {
+      id: updated.id,
+      canvas_id: updated.canvasId,
+      tipe: updated.componentType as WidgetComponentType,
+      judul: updated.title,
+      sumber: updated.sourceKey ?? null,
+      props: (updated.props as Record<string, unknown>) ?? {},
+      input_value: readInputValue(updated.inputValue),
+      ukuran: updated.size as CanvasSize,
+      urutan: updated.position,
+    };
+  });
+}
+
+export async function deleteComponentService(params: {
+  workspaceId: string;
+  actorId: string;
+  komponenId: string;
+}) {
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    await lockWorkspace(tx, params.workspaceId, params.actorId);
+    const existing = await findComponentById(
+      tx,
+      params.workspaceId,
+      params.komponenId,
+    );
+    if (!existing) {
+      throw new AppApiError(
+        "COMPONENT_NOT_FOUND",
+        `Komponen "${params.komponenId}" tidak ditemukan.`,
+        404,
+      );
+    }
+
+    const links = await listLinksTouchingComponent(
+      tx,
+      params.workspaceId,
+      existing.id,
+    );
+    const removedLinkIds = links.map((l) => l.id);
+
+    await deleteComponentRow(tx, params.workspaceId, existing.id);
+
+    const remaining = await listComponentsByCanvas(
+      tx,
+      params.workspaceId,
+      existing.canvasId,
+    );
+    await renumberCanvasComponents(
+      tx,
+      params.workspaceId,
+      existing.canvasId,
+      remaining.map((c) => c.id),
+    );
+    await touchFrame(tx, params.workspaceId, existing.canvasId);
+
+    return {
+      deleted_id: existing.id,
+      removed_link_ids: removedLinkIds,
+    };
+  });
+}
+
+export async function moveComponentService(params: {
+  workspaceId: string;
+  actorId: string;
+  komponenId: string;
+  setelahId?: string | null;
+  keUrutan?: number;
+}) {
+  const hasSetelah = params.setelahId !== undefined;
+  const hasKeUrutan = params.keUrutan !== undefined;
+  if (hasSetelah === hasKeUrutan) {
+    throw new AppApiError(
+      "VALIDATION_ERROR",
+      "Kirim tepat satu dari setelah_id atau ke_urutan.",
+      400,
+    );
+  }
+
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    await lockWorkspace(tx, params.workspaceId, params.actorId);
+    const target = await findComponentById(
+      tx,
+      params.workspaceId,
+      params.komponenId,
+    );
+    if (!target) {
+      throw new AppApiError(
+        "COMPONENT_NOT_FOUND",
+        `Komponen "${params.komponenId}" tidak ditemukan.`,
+        404,
+      );
+    }
+
+    const frameComps = await listComponentsByCanvas(
+      tx,
+      params.workspaceId,
+      target.canvasId,
+    );
+    const withoutTarget = frameComps
+      .filter((c) => c.id !== target.id)
+      .map((c) => c.id);
+
+    let insertIdx = 0;
+    if (hasKeUrutan) {
+      if (
+        typeof params.keUrutan !== "number" ||
+        !Number.isInteger(params.keUrutan) ||
+        params.keUrutan < 0 ||
+        params.keUrutan >= frameComps.length
+      ) {
+        throw new AppApiError(
+          "VALIDATION_ERROR",
+          `ke_urutan harus di antara 0 dan ${Math.max(0, frameComps.length - 1)}.`,
+          400,
+        );
+      }
+      insertIdx = params.keUrutan;
+    } else if (params.setelahId === null) {
+      insertIdx = 0;
+    } else {
+      const anchorIdx = withoutTarget.indexOf(params.setelahId!);
+      if (anchorIdx === -1) {
+        throw new AppApiError(
+          "COMPONENT_NOT_FOUND",
+          `Komponen acuan "${params.setelahId}" tidak ditemukan di frame yang sama.`,
+          404,
+        );
+      }
+      insertIdx = anchorIdx + 1;
+    }
+
+    withoutTarget.splice(insertIdx, 0, target.id);
+    await renumberCanvasComponents(
+      tx,
+      params.workspaceId,
+      target.canvasId,
+      withoutTarget,
+    );
+    await touchFrame(tx, params.workspaceId, target.canvasId);
+
+    return {
+      komponen_id: target.id,
+      canvas_id: target.canvasId,
+      urutan: insertIdx,
+    };
+  });
+}
+
+export async function connectComponentsService(params: {
+  workspaceId: string;
+  actorId: string;
+  sumberKomponenId: string;
+  sumberPort: string;
+  targetKomponenId: string;
+  targetPort: string;
+}) {
+  if (params.sumberKomponenId === params.targetKomponenId) {
+    throw new AppApiError(
+      "LINK_CYCLE",
+      "Tidak dapat menghubungkan komponen ke dirinya sendiri.",
+      409,
+    );
+  }
+
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    await lockWorkspace(tx, params.workspaceId, params.actorId);
+    const [source, target, existingLinks] = await Promise.all([
+      findComponentById(tx, params.workspaceId, params.sumberKomponenId),
+      findComponentById(tx, params.workspaceId, params.targetKomponenId),
+      listLinksByWorkspace(tx, params.workspaceId),
+    ]);
+
+    if (!source || !target) {
+      throw new AppApiError(
+        "COMPONENT_NOT_FOUND",
+        "Komponen sumber atau target tidak ditemukan di workspace.",
+        404,
+      );
+    }
+
+    if (
+      !isCatalogComponent(source.componentType) ||
+      !isCatalogComponent(target.componentType)
+    ) {
+      throw new AppApiError(
+        "COMPONENT_INCOMPATIBLE",
+        "Tipe komponen tidak terdaftar di katalog.",
+        400,
+      );
+    }
+
+    if (source.componentType !== "input_field") {
+      throw new AppApiError(
+        "INVALID_PORT",
+        `Komponen ${source.componentType} tidak memiliki port output pada v1.`,
+        400,
+      );
+    }
+
+    const srcShape = getPortShape(
+      source.componentType,
+      (source.props as Record<string, unknown>) ?? {},
+      "output",
+      params.sumberPort,
+    );
+    if (!srcShape) {
+      throw new AppApiError(
+        "INVALID_PORT",
+        `Port output "${params.sumberPort}" tidak valid untuk ${source.componentType}.`,
+        400,
+      );
+    }
+
+    const tgtShape = getPortShape(
+      target.componentType,
+      (target.props as Record<string, unknown>) ?? {},
+      "input",
+      params.targetPort,
+    );
+    if (!tgtShape) {
+      throw new AppApiError(
+        "INVALID_PORT",
+        `Port input "${params.targetPort}" tidak valid untuk ${target.componentType}.`,
+        400,
+      );
+    }
+
+    if (srcShape !== tgtShape) {
+      throw new AppApiError(
+        "LINK_SHAPE_MISMATCH",
+        `Tipe data port tidak cocok (${srcShape} -> ${tgtShape}).`,
+        400,
+      );
+    }
+
+    const duplicate = existingLinks.find(
+      (l) =>
+        l.sourceComponentId === source.id &&
+        l.sourcePort === params.sumberPort &&
+        l.targetComponentId === target.id &&
+        l.targetPort === params.targetPort,
+    );
+    if (duplicate) {
+      throw new AppApiError(
+        "LINK_TARGET_OCCUPIED",
+        "Link identik sudah ada.",
+        409,
+      );
+    }
+
+    const targetOccupied = existingLinks.find(
+      (l) =>
+        l.targetComponentId === target.id && l.targetPort === params.targetPort,
+    );
+    if (targetOccupied) {
+      throw new AppApiError(
+        "LINK_TARGET_OCCUPIED",
+        `Port "${params.targetPort}" pada komponen target sudah memiliki link masuk.`,
+        409,
+      );
+    }
+
+    if (detectCyclePath(existingLinks, source.id, target.id)) {
+      throw new AppApiError(
+        "LINK_CYCLE",
+        "Link ditolak karena akan membentuk siklus (DAG violation).",
+        409,
+      );
+    }
+
+    if (existingLinks.length >= MAX_LINKS_PER_WORKSPACE) {
+      throw new AppApiError(
+        "VALIDATION_ERROR",
+        `Jumlah link maksimum per workspace adalah ${MAX_LINKS_PER_WORKSPACE}.`,
+        400,
+      );
+    }
+
+    const row = await insertLink(tx, {
+      workspaceId: params.workspaceId,
+      sourceComponentId: source.id,
+      sourcePort: params.sumberPort,
+      targetComponentId: target.id,
+      targetPort: params.targetPort,
+      createdBy: params.actorId,
+    });
+
+    return {
+      id: row.id,
+      sumber_komponen_id: row.sourceComponentId,
+      sumber_port: row.sourcePort,
+      target_komponen_id: row.targetComponentId,
+      target_port: row.targetPort,
+    };
+  });
+}
+
+export async function disconnectLinkService(params: {
+  workspaceId: string;
+  actorId: string;
+  linkId: string;
+}) {
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    await lockWorkspace(tx, params.workspaceId, params.actorId);
+    const existing = await findLinkById(tx, params.workspaceId, params.linkId);
+    if (!existing) {
+      throw new AppApiError(
+        "LINK_NOT_FOUND",
+        `Link "${params.linkId}" tidak ditemukan.`,
+        404,
+      );
+    }
+    await deleteLinkRow(tx, params.workspaceId, existing.id);
+    return { deleted_link_id: existing.id };
+  });
+}
+
+export async function saveLayoutService(params: {
+  workspaceId: string;
+  actorId: string;
+  canvasId: string;
+  order: string[];
+}) {
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    await lockWorkspace(tx, params.workspaceId, params.actorId);
+    const frame = await findFrameById(tx, params.workspaceId, params.canvasId);
+    if (!frame) {
+      throw new AppApiError(
+        "CANVAS_NOT_FOUND",
+        `Frame kanvas "${params.canvasId}" tidak ditemukan.`,
+        404,
+      );
+    }
+
+    const frameComps = await listComponentsByCanvas(
+      tx,
+      params.workspaceId,
+      params.canvasId,
+    );
+    const actualIds = new Set(frameComps.map((c) => c.id));
+    const uniqueOrder = new Set(params.order);
+
+    if (
+      params.order.length !== frameComps.length ||
+      uniqueOrder.size !== params.order.length ||
+      params.order.some((id) => !actualIds.has(id))
+    ) {
+      throw new AppApiError(
+        "LAYOUT_INVALID",
+        "Urutan layout harus berisi seluruh ID komponen frame tanpa duplikat atau komponen frame lain.",
+        400,
+      );
+    }
+
+    await renumberCanvasComponents(
+      tx,
+      params.workspaceId,
+      params.canvasId,
+      params.order,
+    );
+    await touchFrame(tx, params.workspaceId, params.canvasId);
+    return { ok: true };
+  });
+}
+
+export async function setInputValueService(params: {
+  workspaceId: string;
+  actorId: string;
+  componentId: string;
+  value: number | string | null;
+}) {
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    await lockWorkspace(tx, params.workspaceId, params.actorId);
+    const comp = await findComponentById(
+      tx,
+      params.workspaceId,
+      params.componentId,
+    );
+    if (!comp) {
+      throw new AppApiError(
+        "COMPONENT_NOT_FOUND",
+        `Komponen "${params.componentId}" tidak ditemukan.`,
+        404,
+      );
+    }
+
+    if (comp.componentType !== "input_field") {
+      throw new AppApiError(
+        "VALIDATION_ERROR",
+        "set_input_value hanya berlaku untuk komponen input_field.",
+        400,
+      );
+    }
+
+    const touchingLinks = await listLinksTouchingComponent(
+      tx,
+      params.workspaceId,
+      comp.id,
+    );
+    const hasIncoming = touchingLinks.some(
+      (l) => l.targetComponentId === comp.id && l.targetPort === "value",
+    );
+    if (hasIncoming) {
+      throw new AppApiError(
+        "COMPONENT_READONLY",
+        "Input ini bersifat read-only karena menerima nilai dari link.",
+        409,
+      );
+    }
+
+    const check = isValueCompatibleWithInputProps(
+      (comp.props as Record<string, unknown>) ?? {},
+      params.value,
+    );
+    if (!check.ok) {
+      throw new AppApiError("VALIDATION_ERROR", check.error, 400);
+    }
+
+    await updateComponentRow(tx, params.workspaceId, comp.id, {
+      inputValue: check.normalized,
+    });
+    await touchFrame(tx, params.workspaceId, comp.canvasId);
+
+    return { ok: true, value: check.normalized };
+  });
+}

@@ -1,9 +1,5 @@
-import {
-  ANALYSIS_TEMPLATES,
-  resolveCanvas,
-  runVerifikasiHasil,
-  type WorkspaceData,
-} from "@/lib/analysis";
+import { resolveWorkspaceCanvas } from "@/lib/ai-ui/resolver";
+import { runVerifikasiHasil, type WorkspaceData } from "@/lib/analysis";
 import { getDb } from "@/lib/db/client";
 import { loadWorkspaceData, lockWorkspace } from "@/lib/db/repositories/workspaces";
 import { seedDemoWorkspaceDb } from "./seed";
@@ -15,18 +11,15 @@ export function buildWorkspaceSnapshot(ws: WorkspaceData) {
       ? runVerifikasiHasil(ws, "estimasi")
       : null;
 
+  const canvasSnapshot = resolveWorkspaceCanvas(ws, selfCheck);
+
   return {
     workspaceId: ws.workspaceId,
-    activeTemplateId: ws.activeTemplateId,
-    templates: Object.values(ANALYSIS_TEMPLATES).map((item) => ({
-      id: item.id,
-      nama: item.nama,
-      deskripsi: item.deskripsi,
-      fokus: item.fokus,
-    })),
+    canvases: canvasSnapshot.canvases,
+    components: canvasSnapshot.components,
+    links: canvasSnapshot.links,
     feeRule: ws.feeRule,
     files: ws.files,
-    canvas: resolveCanvas(ws),
     pendingActions: ws.pendingActions,
     auditLogs: ws.auditLogs,
     selfCheck,
@@ -51,15 +44,15 @@ export async function getGuardContext(workspaceId: string) {
     }
   }
 
-  const fileIds = new Set(ws.files.map((f) => f.id));
-  const actionStatuses = new Map(ws.pendingActions.map((a) => [a.id, a.status]));
-
   return {
     workspaceId: ws.workspaceId,
     hppKosong,
     adaEstimasi: Boolean(ws.datasets.estimasi),
-    fileIds,
-    actionStatuses,
+    fileIds: new Set(ws.files.map((f) => f.id)),
+    actionStatuses: new Map(ws.pendingActions.map((a) => [a.id, a.status])),
+    canvasIds: new Set(ws.canvases.map((c) => c.id)),
+    componentIds: new Set(ws.canvasComponents.map((c) => c.id)),
+    linkIds: new Set(ws.canvasLinks.map((l) => l.id)),
     decisionFor: (actionId: string) => {
       const dec = ws.approvalDecisions.get(actionId);
       return dec ? { status: dec.decision } : null;

@@ -356,6 +356,40 @@ export type UploadedFileRecord = {
 
 export type UploadedFileSummary = Omit<UploadedFileRecord, "rawRows">;
 
+export type CanvasSize = "penuh" | "setengah" | "sepertiga";
+
+export type CanvasFrameRecord = {
+  id: string;
+  nama: string;
+  deskripsi: string | null;
+  urutan: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CanvasComponentRecord = {
+  id: string;
+  canvasId: string;
+  componentType: string;
+  title: string;
+  sourceKey: string | null;
+  props: Record<string, unknown>;
+  inputValue: number | string | null;
+  urutan: number;
+  ukuran: CanvasSize;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CanvasLinkRecord = {
+  id: string;
+  sourceComponentId: string;
+  sourcePort: string;
+  targetComponentId: string;
+  targetPort: string;
+  createdAt: string;
+};
+
 export type WorkspaceData = {
   workspaceId: string;
   feeRule: FeeRule;
@@ -369,8 +403,9 @@ export type WorkspaceData = {
     strategiHarga?: StrategiHargaDataset;
     ringkasanEksekutif?: RingkasanEksekutifDataset;
   };
-  activeTemplateId: AnalysisTemplateId;
-  canvasWidgets: CanvasWidgetSpec[];
+  canvases: CanvasFrameRecord[];
+  canvasComponents: CanvasComponentRecord[];
+  canvasLinks: CanvasLinkRecord[];
   pendingActions: PendingAction[];
   approvalDecisions: Map<string, ApprovalDecision>;
   auditLogs: AuditLogEntry[];

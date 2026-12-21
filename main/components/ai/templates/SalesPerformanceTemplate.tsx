@@ -10,7 +10,8 @@ import { TemplateShell, type TemplateComponentProps } from "./TemplateLayout";
 export function SalesPerformanceTemplate({
   snapshot,
 }: TemplateComponentProps) {
-  const estCard = snapshot?.canvas.find((w) => w.sumber === "estimasi.total");
+  const canvasWidgets = snapshot?.canvas ?? [];
+  const estCard = canvasWidgets.find((w) => w.sumber === "estimasi.total");
   const omzet =
     estCard?.type === "kartu"
       ? (estCard.data.subMetrics?.find((m) =>

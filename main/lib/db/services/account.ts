@@ -2,7 +2,6 @@ import { eq } from "drizzle-orm";
 import { AppApiError } from "@/lib/api-error";
 import { getDb } from "@/lib/db/client";
 import {
-  canvases,
   feeRules,
   profiles,
   userLimits,
@@ -92,15 +91,6 @@ export async function provisionAccount(params: {
       .insert(feeRules)
       .values({ workspaceId: workspace.id })
       .onConflictDoNothing({ target: feeRules.workspaceId });
-
-    await tx
-      .insert(canvases)
-      .values({
-        workspaceId: workspace.id,
-        name: "Utama",
-        templateId: "ringkasan_eksekutif",
-      })
-      .onConflictDoNothing({ target: canvases.workspaceId });
 
     return {
       profile,

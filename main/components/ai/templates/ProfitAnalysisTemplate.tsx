@@ -9,7 +9,8 @@ import type { FindingItem } from "@/lib/ai-ui/schemas";
 import { TemplateShell, type TemplateComponentProps } from "./TemplateLayout";
 
 export function ProfitAnalysisTemplate({ snapshot }: TemplateComponentProps) {
-  const estCard = snapshot?.canvas.find((w) => w.sumber === "estimasi.total");
+  const canvasWidgets = snapshot?.canvas ?? [];
+  const estCard = canvasWidgets.find((w) => w.sumber === "estimasi.total");
   const subMetrics =
     estCard?.type === "kartu" ? estCard.data.subMetrics ?? [] : [];
 
@@ -26,13 +27,13 @@ export function ProfitAnalysisTemplate({ snapshot }: TemplateComponentProps) {
   const marginNumber =
     Number(String(marginLabel ?? "").replace(/[^0-9.-]/g, "")) || 21.4;
 
-  const chartWidget = snapshot?.canvas.find(
+  const chartWidget = canvasWidgets.find(
     (w) => w.type === "grafik_batang" && w.sumber === "estimasi.per_produk",
   );
-  const tableWidget = snapshot?.canvas.find(
+  const tableWidget = canvasWidgets.find(
     (w) => w.type === "tabel" && w.sumber === "estimasi.per_produk",
   );
-  const rugiWidget = snapshot?.canvas.find(
+  const rugiWidget = canvasWidgets.find(
     (w) => w.type === "tabel" && w.sumber === "produk.rugi",
   );
 

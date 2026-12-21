@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Sparkles } from "lucide-react";
 import { APP_NAME } from "@/lib/brand";
 import {
   createWorkspaceSession,
@@ -13,7 +12,18 @@ import { AthenaAsciiBackdrop } from "./AthenaAsciiBackdrop";
 import { WelcomeComposer } from "./WelcomeComposer";
 import { WelcomeSidebar } from "./WelcomeSidebar";
 
-export function WorkspaceWelcome() {
+type WorkspaceWelcomeProps = {
+  workspaceId?: string;
+  userEmail?: string;
+  userRole?: "user" | "admin";
+  accountActive?: boolean;
+};
+
+export function WorkspaceWelcome({
+  userEmail = "",
+  userRole = "user",
+  accountActive = true,
+}: WorkspaceWelcomeProps) {
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sessions, setSessions] = useState<RecentWorkspaceSession[]>([]);
@@ -40,21 +50,21 @@ export function WorkspaceWelcome() {
 
   const handleSubmit = useCallback(
     (prompt: string) => {
-      if (submitting) return;
+      if (submitting || !accountActive) return;
       setSubmitting(true);
       const session = createWorkspaceSession(prompt);
       openSession(session);
     },
-    [openSession, submitting],
+    [accountActive, openSession, submitting],
   );
 
   return (
-    <div
-      className={`athena-welcome ${sidebarOpen ? "" : "sidebar-hidden"}`}
-    >
+    <div className={`athena-welcome ${sidebarOpen ? "" : "sidebar-hidden"}`}>
       <WelcomeSidebar
         open={sidebarOpen}
         sessions={sessions}
+        userEmail={userEmail}
+        userRole={userRole}
         onToggleOpen={setSidebarOpen}
         onNewChat={() => document.getElementById("welcome-prompt")?.focus()}
         onSelectSession={openSession}
@@ -64,11 +74,6 @@ export function WorkspaceWelcome() {
         <AthenaAsciiBackdrop />
 
         <section className="athena-welcome-hero" aria-label="Mulai percakapan">
-          <span className="athena-welcome-eyebrow">
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            Ruang kerja analisis bisnis
-          </span>
-
           <h1>
             Mulai percakapan baru bersama <span>{APP_NAME}</span>
           </h1>
@@ -78,7 +83,19 @@ export function WorkspaceWelcome() {
             data, temuan, dan kanvas yang bisa kamu operasikan.
           </p>
 
-          <WelcomeComposer onSubmit={handleSubmit} disabled={submitting} />
+          {!accountActive && (
+            <div
+              role="alert"
+              className="mx-auto mb-4 w-full max-w-xl rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger"
+            >
+              Akun nonaktif. Hubungi admin untuk mengaktifkan kembali.
+            </div>
+          )}
+
+          <WelcomeComposer
+            onSubmit={handleSubmit}
+            disabled={submitting || !accountActive}
+          />
 
           <p className="athena-welcome-note">
             Angka dihitung dari data yang kamu unggah, bukan karangan AI.

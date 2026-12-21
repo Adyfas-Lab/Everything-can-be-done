@@ -7,10 +7,13 @@ import type {
   CanvasTree,
   WorkspaceSnapshotData,
 } from "@/lib/ai-ui/schemas";
-import type { SelfCheckResult } from "@/lib/analysis/types";
+import type {
+  ResolvedCanvasWidget,
+  SelfCheckResult,
+} from "@/lib/analysis/types";
 
 export type TemplateComponentProps = {
-  snapshot?: WorkspaceSnapshotData | null;
+  snapshot?: (WorkspaceSnapshotData & { canvas?: ResolvedCanvasWidget[] }) | null;
   tree?: CanvasTree | null;
   onDecide?: ActionDecisionHandler;
   busyActionId?: string | null;

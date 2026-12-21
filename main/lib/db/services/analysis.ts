@@ -1,26 +1,14 @@
 import {
-  ANALYSIS_TEMPLATES,
-  CANVAS_SECTIONS,
-  SUMBER_VALID,
-  WIDGET_TYPES,
   runCocokkanIncome,
   runHitungEstimasiLaba,
   runRingkasanEksekutif,
   runStrategiHarga,
   type AnalysisTemplateId,
-  type CanvasSection,
-  type CanvasWidgetSpec,
-  type WidgetType,
   type WorkspaceData,
 } from "@/lib/analysis";
-import { AppApiError } from "@/lib/api-error";
 import { getDb } from "@/lib/db/client";
 import { createOpenPendingAction } from "@/lib/db/repositories/actions";
 import { appendAuditLog } from "@/lib/db/repositories/audit";
-import {
-  patchCanvasWidget,
-  replaceCanvasWidgets,
-} from "@/lib/db/repositories/canvas";
 import { saveNewDatasetVersion } from "@/lib/db/repositories/datasets";
 import { saveProductHppRow } from "@/lib/db/repositories/products";
 import {
@@ -277,10 +265,10 @@ export async function runRekonsiliasiService(params: {
   });
 }
 
-export async function applyTemplateService(params: {
+export async function runAnalisisService(params: {
   workspaceId: string;
   actorId: string;
-  templateId: AnalysisTemplateId;
+  jenis: AnalysisTemplateId;
   targetMarginPersen?: number;
 }) {
   const targetMargin = params.targetMarginPersen ?? 15;
@@ -290,7 +278,6 @@ export async function applyTemplateService(params: {
     const ws = await loadWorkspaceData(tx, params.workspaceId, {
       inTransaction: true,
     });
-    const def = ANALYSIS_TEMPLATES[params.templateId];
     const salesSources = collectSourceFileIds(ws, ["penjualan"]);
     const bothSources = collectSourceFileIds(ws, ["penjualan", "income"]);
     const baseParams = {
@@ -299,228 +286,103 @@ export async function applyTemplateService(params: {
       target_margin_persen: targetMargin,
     };
 
-    if (!ws.datasets.estimasi && ws.salesRows.length > 0) {
+    if (params.jenis === "estimasi_laba") {
       const est = runHitungEstimasiLaba(ws);
-      if (est.ok) {
-        const saved = await saveNewDatasetVersion(tx, {
-          workspaceId: params.workspaceId,
-          kind: "estimasi",
-          parameters: baseParams,
-          payload: est.dataset as unknown as Record<string, unknown>,
-          sourceFileIds: salesSources,
-          createdBy: params.actorId,
-        });
-        ws.datasets.estimasi = {
-          ...est.dataset,
-          versi: saved.version,
-          createdAt: saved.createdAt.toISOString(),
-        };
-      }
+      if (!est.ok) return { ok: false as const, error: est.error };
+      const saved = await saveNewDatasetVersion(tx, {
+        workspaceId: params.workspaceId,
+        kind: "estimasi",
+        parameters: baseParams,
+        payload: est.dataset as unknown as Record<string, unknown>,
+        sourceFileIds: salesSources,
+        createdBy: params.actorId,
+      });
+      return {
+        ok: true as const,
+        jenis: params.jenis,
+        estimasiTotal: est.dataset.total,
+        versi: saved.version,
+      };
     }
 
-    if (
-      !ws.datasets.rekonsiliasi &&
-      ws.datasets.estimasi &&
-      ws.incomeRows.length > 0
-    ) {
+    if (params.jenis === "rekonsiliasi_income") {
       const rekon = runCocokkanIncome(ws);
-      if (rekon.ok) {
-        const saved = await saveNewDatasetVersion(tx, {
-          workspaceId: params.workspaceId,
-          kind: "rekonsiliasi",
-          parameters: baseParams,
-          payload: rekon.dataset as unknown as Record<string, unknown>,
-          sourceFileIds: bothSources,
-          createdBy: params.actorId,
-        });
-        ws.datasets.rekonsiliasi = {
-          ...rekon.dataset,
-          versi: saved.version,
-          createdAt: saved.createdAt.toISOString(),
-        };
-      }
+      if (!rekon.ok) return { ok: false as const, error: rekon.error };
+      const saved = await saveNewDatasetVersion(tx, {
+        workspaceId: params.workspaceId,
+        kind: "rekonsiliasi",
+        parameters: baseParams,
+        payload: rekon.dataset as unknown as Record<string, unknown>,
+        sourceFileIds: bothSources,
+        createdBy: params.actorId,
+      });
+      return {
+        ok: true as const,
+        jenis: params.jenis,
+        rekonsiliasiTotal: rekon.dataset.total,
+        tarifEfektifPersen: rekon.dataset.tarifEfektifPersen,
+        versi: saved.version,
+      };
     }
 
-    if (ws.products.size > 0) {
+    if (params.jenis === "strategi_harga") {
       const strat = runStrategiHarga(ws, targetMargin);
-      if (strat.ok) {
-        const saved = await saveNewDatasetVersion(tx, {
-          workspaceId: params.workspaceId,
-          kind: "strategi_harga",
-          parameters: baseParams,
-          payload: strat.dataset as unknown as Record<string, unknown>,
-          sourceFileIds: salesSources,
-          createdBy: params.actorId,
-        });
-        ws.datasets.strategiHarga = {
+      if (!strat.ok) return { ok: false as const, error: strat.error };
+      const saved = await saveNewDatasetVersion(tx, {
+        workspaceId: params.workspaceId,
+        kind: "strategi_harga",
+        parameters: baseParams,
+        payload: strat.dataset as unknown as Record<string, unknown>,
+        sourceFileIds: salesSources,
+        createdBy: params.actorId,
+      });
+      return {
+        ok: true as const,
+        jenis: params.jenis,
+        strategiHarga: {
           ...strat.dataset,
           versi: saved.version,
           createdAt: saved.createdAt.toISOString(),
-        };
-      }
+        },
+        versi: saved.version,
+      };
     }
 
-    if (ws.datasets.estimasi) {
-      const exec = runRingkasanEksekutif(ws);
-      if (exec.ok) {
-        const saved = await saveNewDatasetVersion(tx, {
-          workspaceId: params.workspaceId,
-          kind: "ringkasan_eksekutif",
-          parameters: baseParams,
-          payload: exec.dataset as unknown as Record<string, unknown>,
-          sourceFileIds: bothSources,
-          createdBy: params.actorId,
-        });
-        ws.datasets.ringkasanEksekutif = {
-          ...exec.dataset,
-          versi: saved.version,
-          createdAt: saved.createdAt.toISOString(),
-        };
-      }
-    }
-
-    await seedDefaultSuggestedActionsInTx(tx, ws);
-    await replaceCanvasWidgets(tx, params.workspaceId, def.id, def.widgets);
-
-    return def;
-  });
-}
-
-export async function runAnalisisBisnisService(params: {
-  workspaceId: string;
-  actorId: string;
-  templateId: AnalysisTemplateId;
-  targetMarginPersen?: number;
-}) {
-  const targetMargin = params.targetMarginPersen ?? 15;
-  const db = getDb();
-  return db.transaction(async (tx) => {
-    await lockWorkspace(tx, params.workspaceId, params.actorId);
-    const ws = await recomputeAllInTx(
+    // ringkasan_eksekutif recomputes available datasets without mutating canvases.
+    const updatedWs = await recomputeAllInTx(
       tx,
       params.workspaceId,
       params.actorId,
       targetMargin,
     );
-    if (!ws.datasets.estimasi) {
+    if (!updatedWs.datasets.estimasi) {
       return {
         ok: false as const,
         error:
           "Belum ada data penjualan yang siap dihitung atau HPP produk masih kosong.",
       };
     }
-
-    // Reuse freshly computed datasets so each kind increments version strictly once.
-    await seedDefaultSuggestedActionsInTx(tx, ws);
-    const def = ANALYSIS_TEMPLATES[params.templateId];
-    await replaceCanvasWidgets(tx, params.workspaceId, def.id, def.widgets);
-
+    await seedDefaultSuggestedActionsInTx(tx, updatedWs);
     const hydrated = await loadWorkspaceData(tx, params.workspaceId, {
       inTransaction: true,
     });
-
     return {
       ok: true as const,
-      template: def,
-      workspace: hydrated,
+      jenis: params.jenis,
+      estimasiTotal: hydrated.datasets.estimasi?.total ?? null,
+      rekonsiliasiTotal: hydrated.datasets.rekonsiliasi?.total ?? null,
+      tarifEfektifPersen: hydrated.datasets.rekonsiliasi?.tarifEfektifPersen ?? null,
+      strategiHarga: hydrated.datasets.strategiHarga ?? null,
+      ringkasanEksekutif: hydrated.datasets.ringkasanEksekutif ?? null,
+      usulanAktif: hydrated.pendingActions.map((a) => ({
+        id: a.id,
+        jenis: a.jenis,
+        target: a.target,
+        preview: a.preview,
+        status: a.status,
+      })),
     };
   });
-}
-
-export async function replaceCustomCanvasService(params: {
-  workspaceId: string;
-  actorId: string;
-  widgets: Array<{
-    id?: string;
-    section: string;
-    type: string;
-    judul: string;
-    sumber: string;
-  }>;
-}) {
-  if (params.widgets.length === 0) {
-    return {
-      ok: false as const,
-      error: "Berikan template_id atau daftar widgets yang valid.",
-    };
-  }
-
-  const validated: CanvasWidgetSpec[] = [];
-  for (let i = 0; i < params.widgets.length; i += 1) {
-    const item = params.widgets[i];
-    if (!CANVAS_SECTIONS.has(item.section as CanvasSection)) {
-      return {
-        ok: false as const,
-        error: `Section "${item.section}" tidak dikenal.`,
-      };
-    }
-    if (!WIDGET_TYPES.has(item.type as WidgetType)) {
-      return {
-        ok: false as const,
-        error: `Tipe widget "${item.type}" tidak dikenal.`,
-      };
-    }
-    if (!SUMBER_VALID.has(item.sumber)) {
-      return {
-        ok: false as const,
-        error: `Sumber data "${item.sumber}" tidak terdaftar di SUMBER_VALID.`,
-      };
-    }
-    validated.push({
-      id: item.id ?? `w_custom_${i + 1}`,
-      section: item.section as CanvasSection,
-      type: item.type as WidgetType,
-      judul: item.judul,
-      sumber: item.sumber,
-    });
-  }
-
-  const db = getDb();
-  await db.transaction(async (tx) => {
-    await lockWorkspace(tx, params.workspaceId, params.actorId);
-    await replaceCanvasWidgets(tx, params.workspaceId, null, validated);
-  });
-
-  return { ok: true as const, widgets: validated };
-}
-
-export async function patchCanvasWidgetService(params: {
-  workspaceId: string;
-  actorId: string;
-  widgetId: string;
-  patch: { type?: WidgetType; judul?: string; sumber?: string };
-}) {
-  if (params.patch.type && !WIDGET_TYPES.has(params.patch.type)) {
-    return {
-      ok: false as const,
-      error: `Tipe widget "${params.patch.type}" tidak valid.`,
-    };
-  }
-  if (params.patch.sumber && !SUMBER_VALID.has(params.patch.sumber)) {
-    return {
-      ok: false as const,
-      error: `Sumber "${params.patch.sumber}" tidak terdaftar.`,
-    };
-  }
-
-  const db = getDb();
-  try {
-    const widget = await db.transaction(async (tx) => {
-      await lockWorkspace(tx, params.workspaceId, params.actorId);
-      return patchCanvasWidget(
-        tx,
-        params.workspaceId,
-        params.widgetId,
-        params.patch,
-      );
-    });
-    return { ok: true as const, widget };
-  } catch (err) {
-    if (err instanceof AppApiError && err.status === 404) {
-      return { ok: false as const, error: err.message };
-    }
-    throw err;
-  }
 }
 
 export async function saveProductHppService(params: {

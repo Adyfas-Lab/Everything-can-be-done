@@ -5,8 +5,9 @@ import { toDateOnly, toIso, toRupiahNumber } from "@/lib/db/mappers";
 import {
   approvalDecisions,
   auditLogs,
+  canvasComponents,
   canvases,
-  canvasWidgets,
+  canvasLinks,
   datasets,
   drafts,
   feeRules,
@@ -21,11 +22,12 @@ import {
 } from "@/lib/db/schema";
 import type {
   ActionJenis,
-  AnalysisTemplateId,
   ApprovalDecision,
   AuditLogEntry,
-  CanvasSection,
-  CanvasWidgetSpec,
+  CanvasComponentRecord,
+  CanvasFrameRecord,
+  CanvasLinkRecord,
+  CanvasSize,
   ColumnProfile,
   EstimasiDataset,
   FileJenis,
@@ -35,7 +37,6 @@ import type {
   RingkasanEksekutifDataset,
   StrategiHargaDataset,
   UploadedFileSummary,
-  WidgetType,
   WorkspaceData,
 } from "@/lib/analysis";
 
@@ -136,19 +137,23 @@ async function hydrateWorkspace(
     .from(datasets)
     .where(eq(datasets.workspaceId, workspaceId));
 
-  const [canvasRow] = await dbOrTx
+  const canvasRows = await dbOrTx
     .select()
     .from(canvases)
     .where(eq(canvases.workspaceId, workspaceId))
-    .limit(1);
+    .orderBy(asc(canvases.position), asc(canvases.createdAt));
 
-  const widgetRows = canvasRow
-    ? await dbOrTx
-        .select()
-        .from(canvasWidgets)
-        .where(eq(canvasWidgets.workspaceId, workspaceId))
-        .orderBy(asc(canvasWidgets.position))
-    : [];
+  const componentRows = await dbOrTx
+    .select()
+    .from(canvasComponents)
+    .where(eq(canvasComponents.workspaceId, workspaceId))
+    .orderBy(asc(canvasComponents.position), asc(canvasComponents.createdAt));
+
+  const linkRows = await dbOrTx
+    .select()
+    .from(canvasLinks)
+    .where(eq(canvasLinks.workspaceId, workspaceId))
+    .orderBy(asc(canvasLinks.createdAt));
 
   const actionRows = await dbOrTx
     .select()
@@ -231,13 +236,39 @@ async function hydrateWorkspace(
     }
   }
 
-  const mappedWidgets: CanvasWidgetSpec[] = widgetRows.map((w) => ({
-    id: w.widgetKey,
-    section: w.section as CanvasSection,
-    type: w.type as WidgetType,
-    judul: w.title,
-    sumber: w.sourceKey,
-    opsi: (w.options as Record<string, string | number | boolean>) ?? {},
+  const mappedCanvases: CanvasFrameRecord[] = canvasRows.map((c) => ({
+    id: c.id,
+    nama: c.name,
+    deskripsi: c.description ?? null,
+    urutan: c.position,
+    createdAt: toIso(c.createdAt),
+    updatedAt: toIso(c.updatedAt),
+  }));
+
+  const mappedComponents: CanvasComponentRecord[] = componentRows.map((c) => ({
+    id: c.id,
+    canvasId: c.canvasId,
+    componentType: c.componentType,
+    title: c.title,
+    sourceKey: c.sourceKey ?? null,
+    props: (c.props as Record<string, unknown>) ?? {},
+    inputValue:
+      typeof c.inputValue === "number" || typeof c.inputValue === "string"
+        ? c.inputValue
+        : null,
+    urutan: c.position,
+    ukuran: c.size as CanvasSize,
+    createdAt: toIso(c.createdAt),
+    updatedAt: toIso(c.updatedAt),
+  }));
+
+  const mappedLinks: CanvasLinkRecord[] = linkRows.map((l) => ({
+    id: l.id,
+    sourceComponentId: l.sourceComponentId,
+    sourcePort: l.sourcePort,
+    targetComponentId: l.targetComponentId,
+    targetPort: l.targetPort,
+    createdAt: toIso(l.createdAt),
   }));
 
   const mappedActions: PendingAction[] = actionRows.map((a) => ({
@@ -340,9 +371,9 @@ async function hydrateWorkspace(
     })),
     files: fileSummaries,
     datasets: hydratedDatasets,
-    activeTemplateId: (canvasRow?.templateId ??
-      "ringkasan_eksekutif") as AnalysisTemplateId,
-    canvasWidgets: mappedWidgets,
+    canvases: mappedCanvases,
+    canvasComponents: mappedComponents,
+    canvasLinks: mappedLinks,
     pendingActions: mappedActions,
     approvalDecisions: decisionMap,
     auditLogs: mappedAuditLogs,
