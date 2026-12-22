@@ -373,6 +373,10 @@ export type CanvasComponentRecord = {
   componentType: string;
   title: string;
   sourceKey: string | null;
+  datasetId?: string | null;
+  datasetVersion?: number | null;
+  mapping?: Record<string, unknown>;
+  provenance?: Record<string, unknown>;
   props: Record<string, unknown>;
   inputValue: number | string | null;
   urutan: number;

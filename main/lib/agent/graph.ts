@@ -1,5 +1,6 @@
 import {
   AIMessage,
+  AIMessageChunk,
   BaseMessage,
   HumanMessage,
   SystemMessage,
@@ -14,59 +15,57 @@ import {
   StateGraph,
   isGraphInterrupt,
 } from "@langchain/langgraph";
-import { resolveWorkspaceCanvas } from "@/lib/ai-ui/resolver";
-import type {
-  CanvasFrameDto,
-  CanvasLinkDto,
-  ResolvedCanvasComponent,
-} from "@/lib/ai-ui/schemas";
-import {
-  runVerifikasiHasil,
-  type AuditLogEntry,
-  type PendingAction,
-} from "@/lib/analysis";
+import { AppApiError, isDbConnectionError } from "@/lib/api-error";
 import { getDb } from "@/lib/db/client";
+import { insertThreadMessage } from "@/lib/db/repositories/messages";
 import { addRunUsageTokens } from "@/lib/db/repositories/runs";
 import { finishTrace, insertRunningTrace } from "@/lib/db/repositories/traces";
-import { loadWorkspaceData } from "@/lib/db/repositories/workspaces";
-import { getGuardContext } from "@/lib/db/services/workspace";
-import { AppApiError, isDbConnectionError } from "@/lib/api-error";
+import {
+  computeArgsHash,
+  log,
+  summarizeArgKeys,
+  truncateSummary,
+} from "@/lib/observability/log";
 import {
   buildQuotaSnapshot,
   QuotaError,
   type QuotaManager,
   type UsageTokens,
 } from "@/lib/quota";
+import { RunBudget, type BudgetConfig } from "./budget";
 import { getCheckpointer } from "./checkpointer";
 import { createAgentModel, hasLlmCredentials, SYSTEM_PROMPT } from "./model";
+import {
+  buildSnapshotPromptContext,
+  loadRunSnapshot,
+  type RunSnapshot,
+} from "./snapshot";
 import { AgentState, type AgentStateType, type PlanTask } from "./state";
-import { TOOLS_BY_NAME, periksaTool, runWithRunContext } from "./tools";
+import {
+  READ_ONLY_TOOLS,
+  TOOLS_BY_NAME,
+  getPhaseLabelForTool,
+  validateToolCall,
+} from "./tools";
 import {
   addRunUsage,
   emitAgentEvent,
-  getCurrentRunTraces,
+  flushBackgroundWrites,
+  getLastEventAtMs,
+  getRunBudget,
+  getRunMetrics,
+  getRunMetricsTracker,
   getRunQuotaContext,
+  getRunSnapshot,
   getRunUsageTotal,
-  recordToolFinish,
-  recordToolStart,
+  incrementRunStep,
   runWithTraceContext,
-  summarizeToolArgs,
-  summarizeToolResult,
+  trackBackgroundWrite,
   type AgentSseEvent,
-  type ToolTraceEntry,
+  type RunMetrics,
 } from "./trace";
 
-const CANVAS_MUTATING_TOOLS = new Set([
-  "buat_kanvas",
-  "tambah_komponen",
-  "ubah_komponen",
-  "hapus_komponen",
-  "pindah_komponen",
-  "hubungkan_kanvas",
-  "putus_hubungan",
-]);
-
-function cleanAgentReply(raw: string): string {
+export function cleanAgentReply(raw: string): string {
   const lines = raw
     .replace(/\p{Extended_Pictographic}|\uFE0F/gu, "")
     .replace(/\s*→\s*/g, ": ")
@@ -75,16 +74,9 @@ function cleanAgentReply(raw: string): string {
     .split(/\r?\n/);
 
   const cleanedLines: string[] = [];
-
   for (const line of lines) {
-    // Drop Markdown table separator lines such as |---|---|
-    if (/^\s*\|?[\s:-]+\|[\s|:-]*$/.test(line)) {
-      continue;
-    }
-
+    if (/^\s*\|?[\s:-]+\|[\s|:-]*$/.test(line)) continue;
     let next = line;
-
-    // Convert accidental Markdown table rows into "Label: Nilai" text.
     if (/^\s*\|.*\|\s*$/.test(next)) {
       const cells = next
         .split("|")
@@ -93,7 +85,6 @@ function cleanAgentReply(raw: string): string {
       if (cells.length === 0) continue;
       next = cells.length === 2 ? `${cells[0]}: ${cells[1]}` : cells.join(" | ");
     }
-
     next = next
       .replace(/^\s*#{1,6}\s+/, "")
       .replace(/^\s*[•*]\s+/, "- ")
@@ -104,7 +95,6 @@ function cleanAgentReply(raw: string): string {
       .replace(/`([^`\n]+)`/g, "$1")
       .replace(/\*\*/g, "")
       .replace(/[ \t]+$/g, "");
-
     cleanedLines.push(next);
   }
 
@@ -114,16 +104,21 @@ function cleanAgentReply(raw: string): string {
     .trim();
 }
 
+function sanitizeStreamChunk(chunkText: string): string {
+  return chunkText
+    .replace(/\p{Extended_Pictographic}|\uFE0F/gu, "")
+    .replace(/\*\*/g, "")
+    .replace(/`/g, "")
+    .replace(/—/g, "-")
+    .replace(/→/g, ":");
+}
+
 function readMessageText(content: BaseMessage["content"]): string {
-  if (typeof content === "string") {
-    return content;
-  }
+  if (typeof content === "string") return content;
   if (Array.isArray(content)) {
     return content
       .map((part) => {
-        if (typeof part === "string") {
-          return part;
-        }
+        if (typeof part === "string") return part;
         if (
           typeof part === "object" &&
           part !== null &&
@@ -135,47 +130,16 @@ function readMessageText(content: BaseMessage["content"]): string {
         return "";
       })
       .filter(Boolean)
-      .join("\n");
+      .join("");
   }
   return "";
-}
-
-async function buildWorkspaceContextPrompt(workspaceId: string): Promise<string> {
-  const ws = await loadWorkspaceData(getDb(), workspaceId);
-  const guard = await getGuardContext(workspaceId);
-  const fileInfo =
-    ws.files.length > 0
-      ? ws.files
-          .map((f) => `${f.id} (${f.nama}, ${f.jenis}, ${f.status}, ${f.rowCount} baris)`)
-          .join("; ")
-      : "belum ada";
-
-  const frameSummary =
-    ws.canvases.length > 0
-      ? ws.canvases.map((f) => `${f.id} (${f.nama})`).join("; ")
-      : "belum ada";
-
-  return [
-    `Konteks Workspace (${ws.workspaceId}):`,
-    `- Kanvas aktif: ${ws.canvases.length} frame (${frameSummary}), ${ws.canvasComponents.length} komponen, ${ws.canvasLinks.length} link`,
-    `- File diunggah: ${fileInfo}`,
-    `- Baris penjualan: ${ws.salesRows.length}, baris income: ${ws.incomeRows.length}`,
-    `- Produk terdaftar: ${ws.products.size}, HPP kosong: ${guard.hppKosong.length > 0 ? guard.hppKosong.join(", ") : "tidak ada"}`,
-    `- Tarif estimasi aktif: ${ws.feeRule.persenPotongan}% (${ws.feeRule.kanal})`,
-    `- Dataset tersedia: estimasi=${ws.datasets.estimasi ? `v${ws.datasets.estimasi.versi}` : "belum"}, rekonsiliasi=${ws.datasets.rekonsiliasi ? `v${ws.datasets.rekonsiliasi.versi}` : "belum"}, strategiHarga=${ws.datasets.strategiHarga ? `v${ws.datasets.strategiHarga.versi}` : "belum"}`,
-    `- Usulan menunggu persetujuan: ${ws.pendingActions.filter((a) => a.status === "diusulkan").length}`,
-    `- Batasan: hanya jawab topik bisnis/keuangan usaha; tolak singkat topik di luar bisnis tanpa memanggil tool.`,
-  ].join("\n");
 }
 
 function estimatePromptChars(messages: BaseMessage[]): number {
   let chars = 0;
   for (const msg of messages) {
-    if (typeof msg.content === "string") {
-      chars += msg.content.length;
-    } else if (Array.isArray(msg.content)) {
-      chars += JSON.stringify(msg.content).length;
-    }
+    if (typeof msg.content === "string") chars += msg.content.length;
+    else if (Array.isArray(msg.content)) chars += JSON.stringify(msg.content).length;
     if (isAIMessage(msg) && msg.tool_calls?.length) {
       chars += JSON.stringify(msg.tool_calls).length;
     }
@@ -183,103 +147,126 @@ function estimatePromptChars(messages: BaseMessage[]): number {
   return chars;
 }
 
-function isRetryableLlmError(err: unknown): boolean {
-  if (!(err instanceof Error)) return false;
-  const withStatus = err as Error & { status?: number; code?: string };
-  if (typeof withStatus.status === "number") {
-    return withStatus.status >= 500 || withStatus.status === 429;
-  }
-  const msg = err.message.toLowerCase();
-  return (
-    msg.includes("timeout") ||
-    msg.includes("timed out") ||
-    msg.includes("econnreset") ||
-    msg.includes("fetch failed") ||
-    msg.includes("network")
-  );
-}
+async function streamModelTurn(params: {
+  promptMessages: BaseMessage[];
+  maxOutputTokens: number;
+  quotaCtx: { runId: string; userId?: string; quotaManager?: QuotaManager } | null;
+}): Promise<AIMessage> {
+  const startMs = performance.now();
+  let ttftMs: number | null = null;
+  const inputChars = estimatePromptChars(params.promptMessages);
 
-async function invokeWithQuota(
-  promptMessages: BaseMessage[],
-  quotaCtx: { runId: string; userId: string; quotaManager: QuotaManager },
-) {
-  const inputChars = estimatePromptChars(promptMessages);
-  const maxAttempts = 2;
-
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    let reservation: Awaited<ReturnType<QuotaManager["reserveLlmCall"]>>;
+  let reservation: Awaited<ReturnType<QuotaManager["reserveLlmCall"]>> | null = null;
+  if (params.quotaCtx?.userId && params.quotaCtx.quotaManager) {
     try {
-      reservation = await quotaCtx.quotaManager.reserveLlmCall({
-        userId: quotaCtx.userId,
+      reservation = await params.quotaCtx.quotaManager.reserveLlmCall({
+        userId: params.quotaCtx.userId,
         inputChars,
       });
     } catch (err) {
-      if (err instanceof QuotaError || err instanceof AppApiError) {
-        throw err;
-      }
+      if (err instanceof QuotaError || err instanceof AppApiError) throw err;
       if (isDbConnectionError(err)) {
         throw new AppApiError(
           "DB_UNAVAILABLE",
-          "Layanan kuota sedang tidak tersedia. Panggilan model dibatalkan.",
+          "Quota service is unavailable. Model call aborted.",
           503,
         );
       }
-      throw new AppApiError(
-        "DB_UNAVAILABLE",
-        "Gagal memesan kuota token sebelum memanggil model.",
-        503,
-      );
+      throw new AppApiError("DB_UNAVAILABLE", "Failed to reserve token quota.", 503);
     }
+  }
 
-    let response: AIMessage;
-    try {
-      const model = createAgentModel({
-        maxOutputTokens: reservation.reserveOutput,
-      });
-      response = (await model.invoke(promptMessages)) as AIMessage;
-    } catch (err) {
-      try {
-        await quotaCtx.quotaManager.releaseReservation({
-          userId: quotaCtx.userId,
+  log.info("llm.call.start", {
+    model: process.env.DEEPSEEK_MODEL?.trim() || "deepseek-chat",
+    max_output_tokens: reservation?.reserveOutput ?? params.maxOutputTokens,
+    prompt_chars: inputChars,
+  });
+
+  const model = createAgentModel({
+    maxOutputTokens: reservation?.reserveOutput ?? params.maxOutputTokens,
+  });
+
+  let merged: AIMessageChunk | null = null;
+  let sawToolCalls = false;
+
+  try {
+    const stream = await model.stream(params.promptMessages);
+    for await (const rawChunk of stream) {
+      const chunk = rawChunk as AIMessageChunk;
+      if (chunk.tool_call_chunks?.length || chunk.tool_calls?.length) {
+        sawToolCalls = true;
+      }
+      const chunkText = readMessageText(chunk.content);
+      if (ttftMs === null && (chunkText.length > 0 || sawToolCalls)) {
+        ttftMs = Math.round(performance.now() - startMs);
+      }
+      if (!sawToolCalls && chunkText.length > 0) {
+        const sanitized = sanitizeStreamChunk(chunkText);
+        if (sanitized) {
+          emitAgentEvent({ event: "message_delta", data: { teks: sanitized } });
+        }
+      }
+      merged = merged ? merged.concat(chunk) : chunk;
+    }
+  } catch (err) {
+    if (reservation && params.quotaCtx?.userId && params.quotaCtx.quotaManager) {
+      await params.quotaCtx.quotaManager
+        .releaseReservation({
+          userId: params.quotaCtx.userId,
           day: reservation.day,
           inputEstimate: reservation.inputEstimate,
           reserveOutput: reservation.reserveOutput,
-        });
-      } catch {
-        // Keep fail-closed reservation if release fails during cleanup.
-      }
-      if (attempt < maxAttempts && isRetryableLlmError(err)) {
-        continue;
-      }
-      throw err;
+        })
+        .catch(() => {});
     }
+    throw err;
+  }
 
-    const usageMeta = response.usage_metadata;
-    const replyText = readMessageText(response.content);
-    const hasMeta =
-      usageMeta &&
-      typeof usageMeta.input_tokens === "number" &&
-      typeof usageMeta.output_tokens === "number";
+  const durationMs = Math.round(performance.now() - startMs);
+  const response = merged
+    ? new AIMessage({
+        content: merged.content,
+        tool_calls: merged.tool_calls,
+        usage_metadata: merged.usage_metadata,
+        additional_kwargs: merged.additional_kwargs,
+        response_metadata: merged.response_metadata,
+      })
+    : new AIMessage("");
 
-    const actualInput = hasMeta
-      ? usageMeta.input_tokens
-      : reservation.inputEstimate;
-    const actualOutput = hasMeta
-      ? usageMeta.output_tokens
-      : Math.ceil(replyText.length / 3);
+  const usageMeta = response.usage_metadata;
+  const replyText = readMessageText(response.content);
+  const hasMeta =
+    usageMeta &&
+    typeof usageMeta.input_tokens === "number" &&
+    typeof usageMeta.output_tokens === "number";
 
-    const callTokens: UsageTokens = {
-      input_tokens: actualInput,
-      output_tokens: actualOutput,
-      total_tokens: actualInput + actualOutput,
-    };
+  const actualInput = hasMeta ? usageMeta.input_tokens : Math.ceil(inputChars / 3);
+  const actualOutput = hasMeta ? usageMeta.output_tokens : Math.ceil(replyText.length / 3);
 
-    const runTotal = addRunUsage(actualInput, actualOutput);
-    let quotaSnapshot = null;
+  getRunMetricsTracker()?.recordLlmCall({
+    durationMs,
+    ttftMs,
+    promptTokens: actualInput,
+    completionTokens: actualOutput,
+  });
 
+  const runTotal = addRunUsage(actualInput, actualOutput);
+  const selectedTools = response.tool_calls?.map((tc) => tc.name) ?? [];
+
+  log.info("llm.call.end", {
+    model: process.env.DEEPSEEK_MODEL?.trim() || "deepseek-chat",
+    latency_ms: durationMs,
+    ttft_ms: ttftMs,
+    tokens_in: actualInput,
+    tokens_out: actualOutput,
+    tools_selected: selectedTools,
+  });
+
+  let quotaSnapshot = null;
+  if (reservation && params.quotaCtx?.userId && params.quotaCtx.quotaManager) {
     try {
-      const reconciled = await quotaCtx.quotaManager.reconcileLlmUsage({
-        userId: quotaCtx.userId,
+      const reconciled = await params.quotaCtx.quotaManager.reconcileLlmUsage({
+        userId: params.quotaCtx.userId,
         day: reservation.day,
         inputEstimate: reservation.inputEstimate,
         reserveOutput: reservation.reserveOutput,
@@ -292,383 +279,441 @@ async function invokeWithQuota(
         monthlyTokensUsed: reconciled.monthlyTokensUsed,
       });
     } catch {
-      // Emit usage with quota: null rather than failing a completed model call.
       quotaSnapshot = null;
     }
-
-    try {
-      await addRunUsageTokens(getDb(), quotaCtx.runId, {
-        tokensIn: actualInput,
-        tokensOut: actualOutput,
-      });
-    } catch (err) {
-      console.warn("[RUN_USAGE_PERSIST_FAILED]", {
-        runId: quotaCtx.runId,
-        reason: err instanceof Error ? err.message : "unknown",
-      });
-    }
-
-    emitAgentEvent({
-      event: "usage_updated",
-      data: {
-        run_id: quotaCtx.runId,
-        call: callTokens,
-        run_total: runTotal,
-        quota: quotaSnapshot,
-      },
-    });
-
-    return response;
   }
 
-  throw new Error("Gagal memanggil model setelah percobaan ulang.");
+  if (params.quotaCtx?.runId) {
+    trackBackgroundWrite(
+      addRunUsageTokens(getDb(), params.quotaCtx.runId, {
+        tokensIn: actualInput,
+        tokensOut: actualOutput,
+      }),
+    );
+  }
+
+  emitAgentEvent({
+    event: "usage_updated",
+    data: {
+      run_id: params.quotaCtx?.runId ?? "",
+      call: {
+        input_tokens: actualInput,
+        output_tokens: actualOutput,
+        total_tokens: actualInput + actualOutput,
+      },
+      run_total: runTotal,
+      quota: quotaSnapshot,
+    },
+  });
+
+  return response;
 }
 
-async function agentNode(
-  state: AgentStateType,
-): Promise<Partial<AgentStateType>> {
-  const wsId = state.workspaceId || "default";
+async function agentNode(state: AgentStateType): Promise<Partial<AgentStateType>> {
+  incrementRunStep();
+  const budget = getRunBudget();
+  const snapshot = getRunSnapshot();
+
+  if (budget) {
+    const check = budget.checkBeforeLlm();
+    if (!check.allowed) {
+      log.warn("budget.exhausted", {
+        code: check.code,
+        reason: check.reason,
+        llm_calls: budget.counts.llmCalls,
+        tool_calls: budget.counts.toolCalls,
+        elapsed_ms: budget.counts.elapsedMs,
+      });
+      const partialReply =
+        "Proses dihentikan sementara karena batas langkah atau waktu tercapai. Kirim lanjutkan untuk meneruskan hasil yang sudah ada.";
+      emitAgentEvent({ event: "message_delta", data: { teks: partialReply } });
+      return {
+        messages: [new AIMessage(partialReply)],
+        budgetExhausted: true,
+        budgetReason: `${check.code}: ${check.reason}`,
+        stepCount: (state.stepCount ?? 0) + 1,
+      };
+    }
+    budget.consumeLlmCall();
+  }
+
+  emitAgentEvent({
+    event: "phase",
+    data: {
+      state: "thinking",
+      label: "Menyusun analisis",
+      elapsed_ms: budget?.counts.elapsedMs ?? 0,
+    },
+  });
 
   if (!hasLlmCredentials()) {
     const lastUserMessage = [...state.messages]
       .reverse()
       .find((msg) => isHumanMessage(msg));
-    const userText = lastUserMessage
-      ? readMessageText(lastUserMessage.content)
-      : "";
-
+    const userText = lastUserMessage ? readMessageText(lastUserMessage.content) : "";
+    const mockReply = `LangGraph aktif dalam mode mock (DEEPSEEK_API_KEY belum diset). Pesan diterima: "${userText}"`;
+    emitAgentEvent({ event: "message_delta", data: { teks: mockReply } });
     return {
-      messages: [
-        new AIMessage(
-          `LangGraph aktif dalam mode mock (DEEPSEEK_API_KEY belum diset). Pesan diterima: "${userText}"`,
-        ),
-      ],
+      messages: [new AIMessage(mockReply)],
+      llmCalls: (state.llmCalls ?? 0) + 1,
+      stepCount: (state.stepCount ?? 0) + 1,
     };
   }
 
+  const contextBlock = snapshot
+    ? buildSnapshotPromptContext(snapshot)
+    : `Thread context (workspace=${state.workspaceId}, thread=${state.threadId})`;
+
   const promptMessages: BaseMessage[] = [
     new SystemMessage(SYSTEM_PROMPT),
-    new SystemMessage(await buildWorkspaceContextPrompt(wsId)),
+    new SystemMessage(contextBlock),
     ...state.messages,
   ];
 
-  const quotaCtx = getRunQuotaContext();
-  if (quotaCtx?.userId && quotaCtx.quotaManager) {
-    const response = await invokeWithQuota(promptMessages, {
-      runId: quotaCtx.runId,
-      userId: quotaCtx.userId,
-      quotaManager: quotaCtx.quotaManager,
-    });
-    return { messages: [response] };
-  }
+  const response = await streamModelTurn({
+    promptMessages,
+    maxOutputTokens: (state.llmCalls ?? 0) === 0 ? 600 : 800,
+    quotaCtx: getRunQuotaContext(),
+  });
 
-  const model = createAgentModel({ maxOutputTokens: 1024 });
-  const response = (await model.invoke(promptMessages)) as AIMessage;
-  const usageMeta = response.usage_metadata;
-  if (
-    usageMeta &&
-    typeof usageMeta.input_tokens === "number" &&
-    typeof usageMeta.output_tokens === "number"
-  ) {
-    addRunUsage(usageMeta.input_tokens, usageMeta.output_tokens);
-    if (quotaCtx?.runId) {
-      await addRunUsageTokens(getDb(), quotaCtx.runId, {
-        tokensIn: usageMeta.input_tokens,
-        tokensOut: usageMeta.output_tokens,
-      }).catch(() => {});
-    }
-  }
-  return { messages: [response] };
+  return {
+    messages: [response],
+    llmCalls: (state.llmCalls ?? 0) + 1,
+    stepCount: (state.stepCount ?? 0) + 1,
+  };
 }
 
-async function toolsNode(
+type ToolCallItem = NonNullable<AIMessage["tool_calls"]>[number];
+
+async function executeSingleToolCall(
+  toolCall: ToolCallItem,
   state: AgentStateType,
-): Promise<Partial<AgentStateType>> {
-  const lastMessage = state.messages[state.messages.length - 1];
-  if (
-    !lastMessage ||
-    !isAIMessage(lastMessage) ||
-    !lastMessage.tool_calls?.length
-  ) {
-    return {};
-  }
+): Promise<{
+  message: ToolMessage;
+  plan?: PlanTask[];
+  lastDatasetId?: string;
+  budgetStopped?: { code: string; reason: string };
+}> {
+  const toolCallId = toolCall.id ?? crypto.randomUUID();
+  const traceId = `tr_${crypto.randomUUID().slice(0, 8)}`;
+  const argsHash = computeArgsHash(toolCall.args);
+  const argsKeys = summarizeArgKeys(toolCall.args);
+  const startMs = performance.now();
+  const snapshot = getRunSnapshot();
+  const budget = getRunBudget();
+  const quotaCtx = getRunQuotaContext();
+  const activeRunId = quotaCtx?.runId ?? null;
 
-  const wsId = state.workspaceId || "default";
-  const toolMessages: ToolMessage[] = [];
-  let nextPlan: PlanTask[] | undefined;
-  const runQuotaCtx = getRunQuotaContext();
-  const activeRunId = runQuotaCtx?.runId ?? null;
-
-  const persistTraceStart = async (
-    traceId: string,
-    toolName: string,
-    argsSummary: string,
-  ) => {
-    if (!activeRunId) return;
-    try {
-      await insertRunningTrace(getDb(), {
-        workspaceId: wsId,
-        threadId: state.threadId,
-        runId: activeRunId,
-        traceId,
-        toolName,
-        argsSummary,
-      });
-    } catch (err) {
-      console.warn("[TRACE_START_PERSIST_FAILED]", {
-        runId: activeRunId,
-        traceId,
-        reason: err instanceof Error ? err.message : "unknown",
-      });
-    }
-  };
-
-  const persistTraceFinish = async (
-    traceId: string,
-    status: "ok" | "rejected" | "error",
-    durationMs: number,
-    summary: string,
-    errorMessage?: string,
-  ) => {
-    if (!activeRunId) return;
-    try {
-      await finishTrace(getDb(), traceId, {
-        status,
-        durationMs,
-        resultSummary: summary,
-        errorMessage,
-      });
-    } catch (err) {
-      console.warn("[TRACE_FINISH_PERSIST_FAILED]", {
-        runId: activeRunId,
-        traceId,
-        reason: err instanceof Error ? err.message : "unknown",
-      });
-    }
-  };
-
-  for (const toolCall of lastMessage.tool_calls) {
-    const toolCallId = toolCall.id ?? crypto.randomUUID();
-    const traceId = `tr_${crypto.randomUUID().slice(0, 8)}`;
-    const argsRingkas = summarizeToolArgs(toolCall.args);
-    const startedAt = new Date().toISOString();
-    const startMs = performance.now();
-
-    recordToolStart({
-      traceId,
-      tool: toolCall.name,
-      argsRingkas,
-      status: "running",
-      startedAt,
-    });
-    await persistTraceStart(traceId, toolCall.name, argsRingkas);
-    emitAgentEvent({
-      event: "tool_started",
-      data: {
-        trace_id: traceId,
+  if (budget) {
+    const check = budget.checkBeforeTool(toolCall.name, toolCall.args);
+    if (!check.allowed) {
+      log.warn("budget.exhausted", {
+        code: check.code,
         tool: toolCall.name,
-        args_ringkas: argsRingkas,
-        started_at: startedAt,
-      },
-    });
-
-    const guardCtx = await getGuardContext(wsId);
-    const guardError = periksaTool(toolCall.name, toolCall.args, guardCtx);
-
-    if (guardError) {
-      const durasiMs = Math.round(performance.now() - startMs);
-      recordToolFinish(traceId, "rejected", durasiMs, guardError);
-      await persistTraceFinish(traceId, "rejected", durasiMs, guardError);
-      emitAgentEvent({
-        event: "tool_finished",
-        data: {
-          trace_id: traceId,
-          tool: toolCall.name,
-          status: "rejected",
-          durasi_ms: durasiMs,
-          ringkasan: guardError,
-        },
+        reason: check.reason,
       });
-      toolMessages.push(
-        new ToolMessage({
-          tool_call_id: toolCallId,
-          name: toolCall.name,
-          content: JSON.stringify({ ok: false, error: guardError }),
-        }),
-      );
-      continue;
-    }
-
-    const registeredTool = TOOLS_BY_NAME.get(toolCall.name);
-    if (!registeredTool) {
-      const msg = `Tool "${toolCall.name}" tidak ditemukan di registry.`;
-      const durasiMs = Math.round(performance.now() - startMs);
-      recordToolFinish(traceId, "error", durasiMs, msg);
-      await persistTraceFinish(traceId, "error", durasiMs, msg, msg);
-      emitAgentEvent({
-        event: "tool_finished",
-        data: {
-          trace_id: traceId,
-          tool: toolCall.name,
-          status: "error",
-          durasi_ms: durasiMs,
-          ringkasan: msg,
-        },
-      });
-      toolMessages.push(
-        new ToolMessage({
+      return {
+        message: new ToolMessage({
           tool_call_id: toolCallId,
           name: toolCall.name,
           content: JSON.stringify({
             ok: false,
-            error: msg,
+            code: check.code,
+            message: check.reason,
+          }),
+        }),
+        budgetStopped: { code: check.code, reason: check.reason },
+      };
+    }
+    budget.consumeToolCall(toolCall.name, toolCall.args);
+  }
+
+  log.info("tool.call.start", {
+    trace_id: traceId,
+    tool: toolCall.name,
+    args_hash: argsHash,
+    args_keys: argsKeys,
+  });
+
+  if (activeRunId && state.workspaceId) {
+    trackBackgroundWrite(
+      insertRunningTrace(getDb(), {
+        workspaceId: state.workspaceId,
+        threadId: state.threadId,
+        runId: activeRunId,
+        traceId,
+        toolName: toolCall.name,
+        argsSummary: argsKeys,
+      }),
+    );
+  }
+
+  const validationErr = validateToolCall(toolCall.name, toolCall.args, snapshot);
+  if (validationErr) {
+    const durationMs = Math.round(performance.now() - startMs);
+    getRunMetricsTracker()?.recordToolCall(durationMs);
+    log.warn("validation.failed", {
+      trace_id: traceId,
+      tool: toolCall.name,
+      code: validationErr.code,
+      field: validationErr.field ?? null,
+    });
+    log.info("tool.call.end", {
+      trace_id: traceId,
+      tool: toolCall.name,
+      args_hash: argsHash,
+      status: "rejected",
+      duration_ms: durationMs,
+      error_code: validationErr.code,
+    });
+    if (activeRunId) {
+      trackBackgroundWrite(
+        finishTrace(getDb(), traceId, {
+          status: "rejected",
+          durationMs,
+          resultSummary: truncateSummary(validationErr.message, 250),
+          errorMessage: validationErr.code,
+        }),
+      );
+    }
+    const errTrack = budget?.recordToolError(toolCall.name, validationErr.code);
+    return {
+      message: new ToolMessage({
+        tool_call_id: toolCallId,
+        name: toolCall.name,
+        content: JSON.stringify(validationErr),
+      }),
+      ...(errTrack?.shouldStop
+        ? {
+            budgetStopped: {
+              code: "STEP_LIMIT",
+              reason: `Repeated error ${validationErr.code} on "${toolCall.name}".`,
+            },
+          }
+        : {}),
+    };
+  }
+
+  const registeredTool = TOOLS_BY_NAME.get(toolCall.name);
+  if (!registeredTool) {
+    return {
+      message: new ToolMessage({
+        tool_call_id: toolCallId,
+        name: toolCall.name,
+        content: JSON.stringify({
+          ok: false,
+          code: "NOT_FOUND",
+          message: `Tool "${toolCall.name}" not found.`,
+        }),
+      }),
+    };
+  }
+
+  try {
+    const output = await (
+      registeredTool as unknown as { invoke: (input: unknown) => Promise<unknown> }
+    ).invoke(toolCall.args);
+
+    const serialized = typeof output === "string" ? output : JSON.stringify(output);
+    const durationMs = Math.round(performance.now() - startMs);
+    getRunMetricsTracker()?.recordToolCall(durationMs);
+
+    let parsed: Record<string, unknown> | null = null;
+    try {
+      parsed = JSON.parse(serialized) as Record<string, unknown>;
+    } catch {
+      parsed = null;
+    }
+
+    const failed = parsed?.ok === false;
+    const errorCode = failed && typeof parsed?.code === "string" ? parsed.code : null;
+    const finalStatus = failed ? "error" : "ok";
+
+    log.info("tool.call.end", {
+      trace_id: traceId,
+      tool: toolCall.name,
+      args_hash: argsHash,
+      status: finalStatus,
+      duration_ms: durationMs,
+      error_code: errorCode,
+    });
+
+    if (activeRunId) {
+      trackBackgroundWrite(
+        finishTrace(getDb(), traceId, {
+          status: finalStatus,
+          durationMs,
+          resultSummary: truncateSummary(parsed?.ok === false ? parsed.message : "ok", 250),
+          errorMessage: errorCode ?? undefined,
+        }),
+      );
+    }
+
+    let plan: PlanTask[] | undefined;
+    if (toolCall.name === "update_plan" && Array.isArray(parsed?.steps)) {
+      plan = parsed.steps as PlanTask[];
+      emitAgentEvent({ event: "plan_updated", data: { steps: plan } });
+    }
+
+    const lastDatasetId =
+      !failed && typeof parsed?.dataset_id === "string" ? parsed.dataset_id : undefined;
+
+    const errTrack =
+      failed && errorCode ? budget?.recordToolError(toolCall.name, errorCode) : null;
+
+    return {
+      message: new ToolMessage({
+        tool_call_id: toolCallId,
+        name: toolCall.name,
+        content: serialized,
+      }),
+      ...(plan ? { plan } : {}),
+      ...(lastDatasetId ? { lastDatasetId } : {}),
+      ...(errTrack?.shouldStop
+        ? {
+            budgetStopped: {
+              code: "STEP_LIMIT",
+              reason: `Repeated error ${errorCode} on "${toolCall.name}".`,
+            },
+          }
+        : {}),
+    };
+  } catch (err) {
+    const durationMs = Math.round(performance.now() - startMs);
+    getRunMetricsTracker()?.recordToolCall(durationMs);
+
+    if (isGraphInterrupt(err)) {
+      log.info("tool.call.end", {
+        trace_id: traceId,
+        tool: toolCall.name,
+        args_hash: argsHash,
+        status: "ok",
+        duration_ms: durationMs,
+        interrupted: true,
+      });
+      if (activeRunId) {
+        trackBackgroundWrite(
+          finishTrace(getDb(), traceId, {
+            status: "ok",
+            durationMs,
+            resultSummary: "awaiting_decision",
+          }),
+        );
+      }
+      throw err;
+    }
+
+    const message = err instanceof Error ? err.message : "Tool execution failed.";
+    log.error("tool.call.end", {
+      trace_id: traceId,
+      tool: toolCall.name,
+      args_hash: argsHash,
+      status: "error",
+      duration_ms: durationMs,
+      error_code: "INTERNAL_ERROR",
+      error: truncateSummary(message, 300),
+    });
+    if (activeRunId) {
+      trackBackgroundWrite(
+        finishTrace(getDb(), traceId, {
+          status: "error",
+          durationMs,
+          resultSummary: truncateSummary(message, 250),
+          errorMessage: truncateSummary(message, 300),
+        }),
+      );
+    }
+
+    return {
+      message: new ToolMessage({
+        tool_call_id: toolCallId,
+        name: toolCall.name,
+        content: JSON.stringify({
+          ok: false,
+          code: "INTERNAL_ERROR",
+          message,
+        }),
+      }),
+    };
+  }
+}
+
+async function toolsNode(state: AgentStateType): Promise<Partial<AgentStateType>> {
+  const lastMessage = state.messages[state.messages.length - 1];
+  if (!lastMessage || !isAIMessage(lastMessage) || !lastMessage.tool_calls?.length) {
+    return {};
+  }
+
+  const calls = lastMessage.tool_calls;
+  const readCalls = calls.filter((c) => READ_ONLY_TOOLS.has(c.name));
+  const writeCalls = calls.filter((c) => !READ_ONLY_TOOLS.has(c.name));
+  const budget = getRunBudget();
+
+  const phaseLabel = getPhaseLabelForTool(calls[0].name);
+  emitAgentEvent({
+    event: "phase",
+    data: {
+      state: "working",
+      label: phaseLabel,
+      elapsed_ms: budget?.counts.elapsedMs ?? 0,
+    },
+  });
+
+  const toolMessages: ToolMessage[] = [];
+  let nextPlan: PlanTask[] | undefined;
+  let lastDatasetId: string | undefined;
+  let budgetStopped: { code: string; reason: string } | undefined;
+
+  if (readCalls.length > 0) {
+    const readResults = await Promise.all(
+      readCalls.map((call) => executeSingleToolCall(call, state)),
+    );
+    for (const res of readResults) {
+      toolMessages.push(res.message);
+      if (res.plan) nextPlan = res.plan;
+      if (res.lastDatasetId) lastDatasetId = res.lastDatasetId;
+      if (res.budgetStopped && !budgetStopped) budgetStopped = res.budgetStopped;
+    }
+  }
+
+  for (const call of writeCalls) {
+    if (budgetStopped) {
+      toolMessages.push(
+        new ToolMessage({
+          tool_call_id: call.id ?? crypto.randomUUID(),
+          name: call.name,
+          content: JSON.stringify({
+            ok: false,
+            code: budgetStopped.code,
+            message: budgetStopped.reason,
           }),
         }),
       );
       continue;
     }
-
-    try {
-      const quotaCtx = getRunQuotaContext();
-      const actorId = quotaCtx?.userId ?? "";
-      const output = await runWithRunContext(
-        {
-          userId: actorId,
-          actorId,
-          workspaceId: wsId,
-          threadId: state.threadId,
-          runId: quotaCtx?.runId ?? crypto.randomUUID(),
-          mode: quotaCtx?.mode ?? "message",
-        },
-        () =>
-          (
-            registeredTool as unknown as {
-              invoke: (input: unknown) => Promise<unknown>;
-            }
-          ).invoke(toolCall.args),
-      );
-
-      const serialized =
-        typeof output === "string" ? output : JSON.stringify(output);
-      const durasiMs = Math.round(performance.now() - startMs);
-      const ringkasan = summarizeToolResult(toolCall.name, serialized);
-
-      let toolFailed = false;
-      try {
-        const check = JSON.parse(serialized) as { ok?: boolean };
-        if (check.ok === false) toolFailed = true;
-      } catch {
-        // Non-JSON tool output treated as success.
-      }
-
-      const finalStatus = toolFailed ? "error" : "ok";
-      recordToolFinish(traceId, finalStatus, durasiMs, ringkasan);
-      await persistTraceFinish(
-        traceId,
-        finalStatus,
-        durasiMs,
-        ringkasan,
-        toolFailed ? ringkasan : undefined,
-      );
-      emitAgentEvent({
-        event: "tool_finished",
-        data: {
-          trace_id: traceId,
-          tool: toolCall.name,
-          status: finalStatus,
-          durasi_ms: durasiMs,
-          ringkasan,
-        },
-      });
-
-      if (toolCall.name === "perbarui_rencana") {
-        const parsed = JSON.parse(serialized) as { tugas?: PlanTask[] };
-        if (Array.isArray(parsed.tugas)) {
-          nextPlan = parsed.tugas;
-          emitAgentEvent({
-            event: "plan_updated",
-            data: { steps: parsed.tugas },
-          });
-        }
-      }
-
-      if (!toolFailed && CANVAS_MUTATING_TOOLS.has(toolCall.name)) {
-        const ws = await loadWorkspaceData(getDb(), wsId);
-        const selfCheck = ws.datasets.rekonsiliasi
-          ? runVerifikasiHasil(ws, "rekonsiliasi")
-          : ws.datasets.estimasi
-            ? runVerifikasiHasil(ws, "estimasi")
-            : null;
-        const resolved = resolveWorkspaceCanvas(ws, selfCheck);
-        emitAgentEvent({
-          event: "canvas_updated",
-          data: {
-            canvases: resolved.canvases,
-            components: resolved.components,
-            links: resolved.links,
-          },
-        });
-      }
-
-      toolMessages.push(
-        new ToolMessage({
-          tool_call_id: toolCallId,
-          name: toolCall.name,
-          content: serialized,
-        }),
-      );
-    } catch (err) {
-      const durasiMs = Math.round(performance.now() - startMs);
-
-      // LangGraph interrupt() throws a GraphInterrupt signal that must propagate to pause execution.
-      if (isGraphInterrupt(err)) {
-        const pauseNote = "Menunggu input atau persetujuan pengguna";
-        recordToolFinish(traceId, "ok", durasiMs, pauseNote);
-        await persistTraceFinish(traceId, "ok", durasiMs, pauseNote);
-        emitAgentEvent({
-          event: "tool_finished",
-          data: {
-            trace_id: traceId,
-            tool: toolCall.name,
-            status: "ok",
-            durasi_ms: durasiMs,
-            ringkasan: pauseNote,
-          },
-        });
-        throw err;
-      }
-
-      const errorMessage =
-        err instanceof Error ? err.message : "Eksekusi tool gagal.";
-      recordToolFinish(traceId, "error", durasiMs, errorMessage);
-      await persistTraceFinish(traceId, "error", durasiMs, errorMessage, errorMessage);
-      emitAgentEvent({
-        event: "tool_finished",
-        data: {
-          trace_id: traceId,
-          tool: toolCall.name,
-          status: "error",
-          durasi_ms: durasiMs,
-          ringkasan: errorMessage,
-        },
-      });
-      toolMessages.push(
-        new ToolMessage({
-          tool_call_id: toolCallId,
-          name: toolCall.name,
-          content: JSON.stringify({ ok: false, error: errorMessage }),
-        }),
-      );
-    }
+    const res = await executeSingleToolCall(call, state);
+    toolMessages.push(res.message);
+    if (res.plan) nextPlan = res.plan;
+    if (res.lastDatasetId) lastDatasetId = res.lastDatasetId;
+    if (res.budgetStopped) budgetStopped = res.budgetStopped;
   }
 
   return {
     messages: toolMessages,
+    toolCalls: (state.toolCalls ?? 0) + calls.length,
     ...(nextPlan ? { plan: nextPlan } : {}),
+    ...(lastDatasetId ? { lastDatasetId } : {}),
+    ...(budgetStopped
+      ? {
+          budgetExhausted: true,
+          budgetReason: `${budgetStopped.code}: ${budgetStopped.reason}`,
+        }
+      : {}),
   };
 }
 
 function shouldContinue(state: AgentStateType): "tools" | typeof END {
+  if (state.budgetExhausted) return END;
   const lastMessage = state.messages[state.messages.length - 1];
   if (lastMessage && isAIMessage(lastMessage) && lastMessage.tool_calls?.length) {
     return "tools";
@@ -684,7 +729,12 @@ const workflow = new StateGraph(AgentState)
     tools: "tools",
     [END]: END,
   })
-  .addEdge("tools", "agent");
+  .addConditionalEdges("tools", (state: AgentStateType) =>
+    state.budgetExhausted ? END : "agent",
+  {
+    agent: "agent",
+    [END]: END,
+  });
 
 type CompiledAgentGraph = ReturnType<typeof createCompiledGraph>;
 
@@ -693,15 +743,14 @@ function createCompiledGraph() {
 }
 
 const globalForCompiledGraph = globalThis as typeof globalThis & {
-  __athenaAgentGraph?: CompiledAgentGraph;
+  __athenaAgentGraphV2?: CompiledAgentGraph;
 };
 
-// Compile lazily so next build succeeds without opening a Postgres pool.
 export function getAgentGraph(): CompiledAgentGraph {
-  if (!globalForCompiledGraph.__athenaAgentGraph) {
-    globalForCompiledGraph.__athenaAgentGraph = createCompiledGraph();
+  if (!globalForCompiledGraph.__athenaAgentGraphV2) {
+    globalForCompiledGraph.__athenaAgentGraphV2 = createCompiledGraph();
   }
-  return globalForCompiledGraph.__athenaAgentGraph;
+  return globalForCompiledGraph.__athenaAgentGraphV2;
 }
 
 export async function getThreadPendingInterrupts(
@@ -723,13 +772,11 @@ export async function getThreadPendingInterrupts(
     }
     return interrupts;
   } catch (err) {
-    if (err instanceof AppApiError) {
-      throw err;
-    }
+    if (err instanceof AppApiError) throw err;
     if (isDbConnectionError(err)) {
       throw new AppApiError(
         "DB_UNAVAILABLE",
-        "Checkpointer database sedang tidak tersedia.",
+        "Database checkpointer is unavailable.",
         503,
       );
     }
@@ -740,57 +787,68 @@ export async function getThreadPendingInterrupts(
 export type AgentRunResult = {
   threadId: string;
   workspaceId: string;
+  runId: string;
   mode: "llm" | "mock";
+  status: "completed" | "interrupted" | "partial";
   reply: string;
   plan: PlanTask[];
-  traces: ToolTraceEntry[];
   usage: UsageTokens;
+  metrics: RunMetrics;
   interrupted: boolean;
   interrupts: unknown[];
-  canvases: CanvasFrameDto[];
-  components: ResolvedCanvasComponent[];
-  links: CanvasLinkDto[];
-  pendingActions: PendingAction[];
-  auditLogs: AuditLogEntry[];
+  budgetReason?: string | null;
+  snapshot: RunSnapshot;
 };
 
 async function buildRunResult(
   threadId: string,
   workspaceId: string,
+  runId: string,
   state: AgentStateType,
+  snapshot: RunSnapshot,
 ): Promise<AgentRunResult> {
-  const resolvedWsId = state.workspaceId || workspaceId;
   const interrupts = await getThreadPendingInterrupts(threadId);
-
   const lastAiMessage = [...state.messages]
     .reverse()
     .find((msg) => isAIMessage(msg));
+  const rawReply = lastAiMessage ? readMessageText(lastAiMessage.content) : "";
+  const reply = cleanAgentReply(rawReply);
 
-  const ws = await loadWorkspaceData(getDb(), resolvedWsId);
-  const selfCheck = ws.datasets.rekonsiliasi
-    ? runVerifikasiHasil(ws, "rekonsiliasi")
-    : ws.datasets.estimasi
-      ? runVerifikasiHasil(ws, "estimasi")
-      : null;
-  const canvasSnapshot = resolveWorkspaceCanvas(ws, selfCheck);
+  const status: AgentRunResult["status"] =
+    interrupts.length > 0
+      ? "interrupted"
+      : state.budgetExhausted
+        ? "partial"
+        : "completed";
 
+  if (reply) {
+    trackBackgroundWrite(
+      insertThreadMessage(getDb(), {
+        workspaceId,
+        threadId,
+        runId,
+        role: "assistant",
+        content: reply,
+      }),
+    );
+  }
+  await flushBackgroundWrites();
+
+  const metrics = getRunMetrics();
   return {
     threadId,
-    workspaceId: resolvedWsId,
+    workspaceId,
+    runId,
     mode: hasLlmCredentials() ? "llm" : "mock",
-    reply: lastAiMessage
-      ? cleanAgentReply(readMessageText(lastAiMessage.content))
-      : "",
+    status,
+    reply,
     plan: state.plan ?? [],
-    traces: getCurrentRunTraces(),
     usage: getRunUsageTotal(),
+    metrics,
     interrupted: interrupts.length > 0,
     interrupts,
-    canvases: canvasSnapshot.canvases,
-    components: canvasSnapshot.components,
-    links: canvasSnapshot.links,
-    pendingActions: ws.pendingActions,
-    auditLogs: ws.auditLogs,
+    budgetReason: state.budgetReason ?? null,
+    snapshot,
   };
 }
 
@@ -801,65 +859,171 @@ export async function invokeAgent(params: {
   runId?: string;
   userId?: string;
   quotaManager?: QuotaManager;
+  budgetConfig?: Partial<BudgetConfig>;
   onEvent?: (ev: AgentSseEvent) => void;
 }): Promise<AgentRunResult> {
+  const runId = params.runId ?? crypto.randomUUID();
+  const snapshot = await loadRunSnapshot(getDb(), params.workspaceId, params.threadId);
+  const budget = new RunBudget(params.budgetConfig);
+
   return runWithTraceContext(
     {
       emit: params.onEvent,
-      runId: params.runId,
+      runId,
+      workspaceId: params.workspaceId,
+      threadId: params.threadId,
       userId: params.userId,
       mode: "message",
       quotaManager: params.quotaManager,
+      snapshot,
+      budget,
     },
     async () => {
-      const finalState = await getAgentGraph().invoke(
-        {
-          threadId: params.threadId,
-          workspaceId: params.workspaceId,
-          messages: [new HumanMessage(params.message)],
-        },
-        {
-          configurable: { thread_id: params.threadId },
-          recursionLimit: 25,
-        },
-      );
+      const startedAtMs = performance.now();
+      const heartbeat = setInterval(() => {
+        if (performance.now() - getLastEventAtMs() >= 950) {
+          emitAgentEvent({
+            event: "phase",
+            data: {
+              state: "working",
+              label: "Memproses analisis",
+              elapsed_ms: Math.round(performance.now() - startedAtMs),
+            },
+          });
+        }
+      }, 1000);
+      try {
+        trackBackgroundWrite(
+          insertThreadMessage(getDb(), {
+            workspaceId: params.workspaceId,
+            threadId: params.threadId,
+            runId,
+            role: "user",
+            content: params.message,
+          }),
+        );
+        log.info("run.start", { mode: "message", prompt_len: params.message.length });
+        const finalState = await getAgentGraph().invoke(
+          {
+            threadId: params.threadId,
+            workspaceId: params.workspaceId,
+            runId,
+            llmCalls: 0,
+            toolCalls: 0,
+            budgetExhausted: false,
+            budgetReason: null,
+            messages: [new HumanMessage(params.message)],
+          },
+          {
+            configurable: { thread_id: params.threadId },
+            recursionLimit: 40,
+          },
+        );
 
-      return buildRunResult(params.threadId, params.workspaceId, finalState);
+        const res = await buildRunResult(
+          params.threadId,
+          params.workspaceId,
+          runId,
+          finalState,
+          snapshot,
+        );
+        log.info("run.end", {
+          status: res.status,
+          wall_ms: res.metrics.wall_ms,
+          llm_calls: res.metrics.llm_calls,
+          tool_calls: res.metrics.tool_calls,
+          hydrate_count: res.metrics.hydrate_count,
+        });
+        return res;
+      } finally {
+        clearInterval(heartbeat);
+        await flushBackgroundWrites();
+      }
     },
   );
 }
 
 export async function resumeAgent(params: {
   threadId: string;
-  workspaceId?: string;
+  workspaceId: string;
   resume: unknown;
   runId?: string;
   userId?: string;
   quotaManager?: QuotaManager;
+  budgetConfig?: Partial<BudgetConfig>;
   onEvent?: (ev: AgentSseEvent) => void;
 }): Promise<AgentRunResult> {
+  const runId = params.runId ?? crypto.randomUUID();
+  const snapshot = await loadRunSnapshot(getDb(), params.workspaceId, params.threadId);
+  const budget = new RunBudget(params.budgetConfig);
+
   return runWithTraceContext(
     {
       emit: params.onEvent,
-      runId: params.runId,
+      runId,
+      workspaceId: params.workspaceId,
+      threadId: params.threadId,
       userId: params.userId,
       mode: "resume",
       quotaManager: params.quotaManager,
+      snapshot,
+      budget,
     },
     async () => {
-      const finalState = await getAgentGraph().invoke(
-        new Command({ resume: params.resume }),
-        {
-          configurable: { thread_id: params.threadId },
-          recursionLimit: 25,
-        },
-      );
+      const startedAtMs = performance.now();
+      const heartbeat = setInterval(() => {
+        if (performance.now() - getLastEventAtMs() >= 950) {
+          emitAgentEvent({
+            event: "phase",
+            data: {
+              state: "working",
+              label: "Memproses analisis",
+              elapsed_ms: Math.round(performance.now() - startedAtMs),
+            },
+          });
+        }
+      }, 1000);
+      try {
+        trackBackgroundWrite(
+          insertThreadMessage(getDb(), {
+            workspaceId: params.workspaceId,
+            threadId: params.threadId,
+            runId,
+            role: "decision",
+            content:
+              typeof params.resume === "string"
+                ? params.resume
+                : JSON.stringify(params.resume),
+          }),
+        );
+        log.info("run.start", { mode: "resume" });
+        const finalState = await getAgentGraph().invoke(
+          new Command({ resume: params.resume }),
+          {
+            configurable: { thread_id: params.threadId },
+            recursionLimit: 40,
+          },
+        );
 
-      return buildRunResult(
-        params.threadId,
-        params.workspaceId || finalState.workspaceId,
-        finalState,
-      );
+        const res = await buildRunResult(
+          params.threadId,
+          params.workspaceId,
+          runId,
+          finalState,
+          snapshot,
+        );
+        log.info("run.end", {
+          status: res.status,
+          wall_ms: res.metrics.wall_ms,
+          llm_calls: res.metrics.llm_calls,
+          tool_calls: res.metrics.tool_calls,
+          hydrate_count: res.metrics.hydrate_count,
+        });
+        return res;
+      } finally {
+        clearInterval(heartbeat);
+        await flushBackgroundWrites();
+      }
     },
   );
 }

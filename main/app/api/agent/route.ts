@@ -65,14 +65,14 @@ export async function POST(request: Request) {
   try {
     body = await request.json();
   } catch {
-    return jsonError("INVALID_JSON", "Body JSON tidak valid.", 400);
+    return jsonError("INVALID_JSON", "Invalid JSON body.", 400);
   }
 
   const parsed = RequestSchema.safeParse(body);
   if (!parsed.success) {
     return jsonError(
       "VALIDATION_ERROR",
-      "Payload tidak valid.",
+      "Invalid payload.",
       400,
       parsed.error.flatten(),
     );
@@ -90,66 +90,43 @@ export async function POST(request: Request) {
     const modelName = isLlmMode ? getAgentModelName() : null;
     const limiterEnabled = isTokenLimiterEnabled();
     const quotaManager = limiterEnabled ? createDbQuotaManager() : undefined;
-    const mode = "message" in parsed.data ? "message" : "resume";
+    let mode: "message" | "resume" = "message" in parsed.data ? "message" : "resume";
 
     let normalizedResume: unknown;
 
-    if (mode === "message") {
+    if (mode === "message" && "message" in parsed.data) {
       if (parsed.data.threadId) {
-        const owned = await getOwnedThread(
-          db,
-          context.workspaceId,
-          parsed.data.threadId,
-        );
+        const owned = await getOwnedThread(db, context.workspaceId, parsed.data.threadId);
         if (!owned) {
-          throw new AppApiError(
-            "THREAD_NOT_FOUND",
-            "Percakapan tidak ditemukan.",
-            404,
-          );
+          throw new AppApiError("THREAD_NOT_FOUND", "Conversation not found.", 404);
         }
         threadId = owned.id;
+
+        const pendingInterrupts = await getThreadPendingInterrupts(threadId);
+        if (pendingInterrupts.length > 0) {
+          mode = "resume";
+          normalizedResume = { answer: parsed.data.message };
+        }
       } else {
-        const created = await createThread(db, {
-          workspaceId: context.workspaceId,
-        });
+        const created = await createThread(db, { workspaceId: context.workspaceId });
         threadId = created.id;
       }
     } else if ("resume" in parsed.data) {
-      const owned = await getOwnedThread(
-        db,
-        context.workspaceId,
-        parsed.data.threadId,
-      );
+      const owned = await getOwnedThread(db, context.workspaceId, parsed.data.threadId);
       if (!owned) {
-        throw new AppApiError(
-          "THREAD_NOT_FOUND",
-          "Percakapan tidak ditemukan.",
-          404,
-        );
+        throw new AppApiError("THREAD_NOT_FOUND", "Conversation not found.", 404);
       }
       threadId = owned.id;
 
-      if (parsed.data.resume.kind === "approval") {
-        const action = await findActionById(
-          db,
-          context.workspaceId,
-          parsed.data.resume.action_id,
-        );
+      if (parsed.data.resume.kind === "approval" && parsed.data.resume.action_id) {
+        const action = await findActionById(db, context.workspaceId, parsed.data.resume.action_id);
         if (!action) {
-          throw new AppApiError(
-            "ACTION_NOT_FOUND",
-            "Usulan tindakan tidak ditemukan.",
-            404,
-          );
+          throw new AppApiError("ACTION_NOT_FOUND", "Action proposal not found.", 404);
         }
       }
 
       const pendingInterrupts = await getThreadPendingInterrupts(threadId);
-      normalizedResume = normalizeResumePayload(
-        parsed.data.resume,
-        pendingInterrupts,
-      );
+      normalizedResume = normalizeResumePayload(parsed.data.resume, pendingInterrupts);
     }
 
     if (quotaManager) {
@@ -159,11 +136,7 @@ export async function POST(request: Request) {
         manager: quotaManager,
       });
     } else if (!context.limits.isActive) {
-      throw new AppApiError(
-        "ACCOUNT_INACTIVE",
-        "Akun tidak aktif. Hubungi admin untuk mengaktifkan kembali.",
-        403,
-      );
+      throw new AppApiError("ACCOUNT_INACTIVE", "Account is inactive.", 403);
     }
 
     const runRow = await startAgentRun(db, {
@@ -176,7 +149,7 @@ export async function POST(request: Request) {
     runId = runRow.id;
 
     const result =
-      "message" in parsed.data
+      mode === "message" && "message" in parsed.data
         ? await invokeAgent({
             runId,
             userId: user.id,
@@ -195,27 +168,35 @@ export async function POST(request: Request) {
           });
 
     await finishAgentRun(db, runId, {
-      status: result.interrupted ? "interrupted" : "completed",
+      status: result.status,
       tokensIn: result.usage.input_tokens,
       tokensOut: result.usage.output_tokens,
+      metrics: result.metrics as unknown as Record<string, unknown>,
     });
     finished = true;
     await touchThread(db, threadId!).catch(() => {});
 
-    return Response.json(result);
+    return Response.json({
+      threadId: result.threadId,
+      workspaceId: result.workspaceId,
+      runId: result.runId,
+      mode: result.mode,
+      status: result.status,
+      reply: result.reply,
+      plan: result.plan,
+      usage: result.usage,
+      metrics: result.metrics,
+      interrupted: result.interrupted,
+      interrupts: result.interrupts,
+      budgetReason: result.budgetReason,
+    });
   } catch (err) {
     if (runId && !finished) {
       const isQuota = err instanceof QuotaError;
       const status = isQuota ? "quota_exceeded" : "failed";
-      const errorCode =
-        err instanceof AppApiError ? err.code : "AGENT_RUN_ERROR";
-      const errorMessage =
-        err instanceof Error ? err.message : "Terjadi kesalahan pada agen.";
-      await finishAgentRun(db, runId, {
-        status,
-        errorCode,
-        errorMessage,
-      }).catch(() => {});
+      const errorCode = err instanceof AppApiError ? err.code : "AGENT_RUN_ERROR";
+      const errorMessage = err instanceof Error ? err.message : "Agent run failed.";
+      await finishAgentRun(db, runId, { status, errorCode, errorMessage }).catch(() => {});
       if (threadId) {
         await touchThread(db, threadId).catch(() => {});
       }

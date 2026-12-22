@@ -1,8 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import type { ToolTraceEntry } from "@/lib/agent/trace";
 import { ChevronDown } from "lucide-react";
+
+export type ToolTraceEntry = {
+  traceId: string;
+  tool: string;
+  argsRingkas: string;
+  status: "running" | "ok" | "rejected" | "error";
+  durasiMs?: number;
+  ringkasan?: string;
+  startedAt: string;
+};
 
 function traceMeta(status: ToolTraceEntry["status"]): {
   label: string;

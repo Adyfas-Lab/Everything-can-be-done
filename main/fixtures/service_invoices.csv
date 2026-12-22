@@ -1,0 +1,7 @@
+invoice_id,tanggal,klien,jam,tarif_per_jam,status_kerja
+J-001,2026-11-02,Klien A,5,200000,selesai
+J-002,2026-11-03,Klien B,4,150000,selesai
+J-003,2026-11-04,Klien A,3,200000,selesai
+J-004,2026-11-05,Klien C,2,250000,batal
+J-005,2026-11-06,Klien B,6,150000,selesai
+J-006,2026-11-07,Klien A,2,200000,selesai

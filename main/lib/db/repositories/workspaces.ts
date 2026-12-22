@@ -1,3 +1,4 @@
+import { log } from "@/lib/observability/log";
 import { asc, desc, eq } from "drizzle-orm";
 import { AppApiError } from "@/lib/api-error";
 import type { getDb } from "@/lib/db/client";
@@ -82,6 +83,7 @@ async function hydrateWorkspace(
   dbOrTx: DbOrTx,
   workspaceId: string,
 ): Promise<WorkspaceData> {
+  const hydrateStartMs = performance.now();
   const [wsRow] = await dbOrTx
     .select()
     .from(workspaces)
@@ -251,6 +253,10 @@ async function hydrateWorkspace(
     componentType: c.componentType,
     title: c.title,
     sourceKey: c.sourceKey ?? null,
+    datasetId: c.datasetId ?? null,
+    datasetVersion: c.datasetVersion ?? null,
+    mapping: (c.mapping as Record<string, unknown>) ?? {},
+    provenance: (c.provenance as Record<string, unknown>) ?? {},
     props: (c.props as Record<string, unknown>) ?? {},
     inputValue:
       typeof c.inputValue === "number" || typeof c.inputValue === "string"
@@ -330,6 +336,14 @@ async function hydrateWorkspace(
       : {}),
     createdAt: toIso(row.createdAt),
   }));
+
+  const hydrateDurationMs = Math.round(performance.now() - hydrateStartMs);
+  log.debug("workspace.hydrated", {
+    workspace_id: workspaceId,
+    duration_ms: hydrateDurationMs,
+    row_count: salesDbRows.length + incomeDbRows.length,
+    query_count: 14,
+  });
 
   return {
     workspaceId: wsRow.id,

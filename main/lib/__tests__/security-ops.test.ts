@@ -55,6 +55,14 @@ describe("operational security and schema migration invariants", () => {
       path.join(process.cwd(), "drizzle/0004_canvas_rls.sql"),
       "utf8",
     );
+    const m0005 = readFileSync(
+      path.join(process.cwd(), "drizzle/0005_generic_agent_mechanism.sql"),
+      "utf8",
+    );
+    const m0006 = readFileSync(
+      path.join(process.cwd(), "drizzle/0006_generic_agent_rls.sql"),
+      "utf8",
+    );
 
     const tableMatches = ddl.match(/^CREATE TABLE "/gm) ?? [];
     expect(tableMatches).toHaveLength(22);
@@ -92,10 +100,24 @@ describe("operational security and schema migration invariants", () => {
     expect(m0004).toContain("alter table canvas_components enable row level security");
     expect(m0004).toContain("alter table canvas_links enable row level security");
     expect(m0004.match(/create policy /gi) ?? []).toHaveLength(8);
+
+    expect(m0005).toContain('CREATE TABLE "dataset_rows"');
+    expect(m0005).toContain('CREATE TABLE "recipes"');
+    expect(m0005).toContain('CREATE TABLE "messages"');
+    expect(m0005).toContain('CREATE TABLE "canvas_revisions"');
+    expect(m0005).toContain("datasets_kind_check");
+    expect(m0005).toContain("'raw', 'derived'");
+    expect(m0005).toContain("'partial'");
+
+    expect(m0006).toContain("alter table dataset_rows enable row level security");
+    expect(m0006).toContain("alter table recipes enable row level security");
+    expect(m0006).toContain("alter table messages enable row level security");
+    expect(m0006).toContain("alter table canvas_revisions enable row level security");
+    expect(m0006.match(/create policy /gi) ?? []).toHaveLength(16);
   });
 
-  it("contains zero unsafe dynamic code execution in lib/ai-ui and lib/agent", () => {
-    for (const dir of ["lib/ai-ui", "lib/agent"]) {
+  it("contains zero unsafe dynamic code execution in lib/ai-ui, lib/agent, and lib/data", () => {
+    for (const dir of ["lib/ai-ui", "lib/agent", "lib/data"]) {
       const fullDir = path.join(process.cwd(), dir);
       for (const file of readdirSync(fullDir)) {
         if (!file.endsWith(".ts")) continue;

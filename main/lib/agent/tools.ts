@@ -1,236 +1,623 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { tool } from "@langchain/core/tools";
 import { interrupt } from "@langchain/langgraph";
 import { z } from "zod";
-import { getAgentComponentCatalog } from "@/lib/ai-ui/catalog";
+import { profileTabularData } from "@/lib/data/profiler";
+import { executeQuerySpec, type DatasetBundle } from "@/lib/data/query-engine";
 import {
-  CANVAS_SIZES,
-  WIDGET_COMPONENT_TYPES,
-  type CanvasSize,
-  type WidgetComponentType,
-} from "@/lib/ai-ui/schemas";
-import {
-  runVerifikasiHasil,
-  type AnalysisTemplateId,
-} from "@/lib/analysis";
-import { AppApiError } from "@/lib/api-error";
+  QuerySpecSchema,
+  type ColumnMeta,
+  type DataRow,
+  type QuerySpec,
+  type StructuredToolError,
+} from "@/lib/data/types";
 import { getDb } from "@/lib/db/client";
-import { findActionById } from "@/lib/db/repositories/actions";
 import { saveAnswerOnce } from "@/lib/db/repositories/answers";
-import { loadWorkspaceData } from "@/lib/db/repositories/workspaces";
 import {
-  runAnalisisService,
-  runEstimasiService,
-  runRekonsiliasiService,
-  saveProductHppService,
-} from "@/lib/db/services/analysis";
-import {
-  createPendingActionService,
-  decidePendingActionService,
-} from "@/lib/db/services/approvals";
+  copyDatasetSnapshotToThread,
+  createGenericDataset,
+  loadDatasetRows,
+  loadDatasetsRowsByIds,
+  updateDatasetColumns,
+} from "@/lib/db/repositories/generic-datasets";
+import { saveThreadRecipe } from "@/lib/db/repositories/recipes";
 import {
   addComponentService,
   connectComponentsService,
   createCanvasService,
+  deleteCanvasService,
   deleteComponentService,
   disconnectLinkService,
-  listCanvasesService,
   moveComponentService,
   updateComponentService,
 } from "@/lib/db/services/canvas";
+import { log } from "@/lib/observability/log";
 import {
-  applyColumnMappingService,
-  readFileService,
-} from "@/lib/db/services/files";
-import { seedDemoAction } from "@/lib/db/services/workspace";
+  buildQueryCacheKey,
+  setThreadQueryCacheEntry,
+  type RunSnapshot,
+} from "./snapshot";
+import { emitAgentEvent, getRunContext, getRunSnapshot } from "./trace";
 
-export type RunContext = {
-  userId: string;
+const WIDGET_TYPES = z.enum([
+  "metric_card",
+  "table",
+  "bar_chart",
+  "line_chart",
+  "comparison",
+  "finding_list",
+  "insight",
+  "action_proposal",
+  "source_detail",
+  "input_field",
+]);
+
+const WIDGET_SIZE = z.enum(["penuh", "setengah", "sepertiga"]);
+
+const WIDGET_MAPPING_SCHEMA = z
+  .object({
+    label: z.string().optional(),
+    value: z.string().optional(),
+    x: z.string().optional(),
+    series: z.array(z.string()).optional(),
+    columns: z.array(z.string()).optional(),
+    detail: z.string().optional(),
+    category: z.string().optional(),
+    severity: z.string().optional(),
+    left: z.string().optional(),
+    right: z.string().optional(),
+    leftLabel: z.string().optional(),
+    rightLabel: z.string().optional(),
+    summary: z.string().optional(),
+    unit: z.enum(["rupiah", "persen", "angka"]).optional(),
+  })
+  .optional();
+
+function requireContext(): {
   workspaceId: string;
   threadId: string;
   runId: string;
-  mode: "message" | "resume";
   actorId: string;
-};
-
-const runContextStorage = new AsyncLocalStorage<RunContext>();
-
-export function runWithRunContext<T>(
-  ctx: RunContext,
-  fn: () => Promise<T>,
-): Promise<T> {
-  return runContextStorage.run(ctx, fn);
-}
-
-function currentRunContext(): RunContext {
-  const ctx = runContextStorage.getStore();
-  if (!ctx) {
-    throw new Error("RunContext tidak tersedia untuk eksekusi tool.");
+  snapshot: RunSnapshot;
+} {
+  const ctx = getRunContext();
+  if (!ctx?.workspaceId || !ctx.threadId || !ctx.snapshot) {
+    throw new Error("Missing active run context or snapshot.");
   }
-  return ctx;
+  return {
+    workspaceId: ctx.workspaceId,
+    threadId: ctx.threadId,
+    runId: ctx.runId,
+    actorId: ctx.userId ?? "",
+    snapshot: ctx.snapshot,
+  };
 }
 
-function formatToolError(err: unknown): string {
-  if (err instanceof AppApiError) {
-    return JSON.stringify({ ok: false, code: err.code, error: err.message });
-  }
-  const msg = err instanceof Error ? err.message : "Terjadi kesalahan tool.";
-  return JSON.stringify({ ok: false, error: msg });
+async function ensureDatasetRows(
+  snapshot: RunSnapshot,
+  datasetId: string,
+): Promise<DataRow[]> {
+  const cached = snapshot.datasetRowsCache.get(datasetId);
+  if (cached) return cached;
+  const rows = await loadDatasetRows(getDb(), snapshot.workspaceId, datasetId);
+  snapshot.datasetRowsCache.set(datasetId, rows);
+  return rows;
 }
 
-const PlanTaskSchema = z.object({
-  id: z.string(),
-  judul: z.string(),
-  status: z.enum(["pending", "in_progress", "done", "blocked"]),
-});
+function summarizeDatasetRows(rows: DataRow[], max = 10): DataRow[] {
+  return rows.slice(0, max);
+}
 
-export const perbaruiRencanaTool = tool(
-  async (args) => {
-    return JSON.stringify({ ok: true, tugas: args.tugas });
+function buildCompactColumnList(columns: ColumnMeta[]) {
+  return columns.map((c) => ({
+    name: c.name,
+    type: c.type,
+    role: c.role,
+    ...(c.unit ? { unit: c.unit } : {}),
+    distinctCount: c.stats.distinctCount,
+    nullCount: c.stats.nullCount,
+    ...(c.stats.min !== undefined && c.stats.min !== null ? { min: c.stats.min } : {}),
+    ...(c.stats.max !== undefined && c.stats.max !== null ? { max: c.stats.max } : {}),
+    sample: c.stats.sample.slice(0, 5),
+    confidence: c.confidence,
+    ...(c.description ? { description: c.description } : {}),
+  }));
+}
+
+export const listDatasetsTool = tool(
+  async () => {
+    const { snapshot } = requireContext();
+    const list = Array.from(snapshot.datasets.values()).map((ds) => ({
+      id: ds.id,
+      name: ds.name,
+      kind: ds.kind,
+      version: ds.version,
+      row_count: ds.rowCount,
+      columns: ds.columns.map((c) => ({
+        name: c.name,
+        type: c.type,
+        role: c.role,
+        ...(c.unit ? { unit: c.unit } : {}),
+      })),
+    }));
+    return JSON.stringify({ ok: true, datasets: list });
   },
   {
-    name: "perbarui_rencana",
+    name: "list_datasets",
     description:
-      "Simpan atau perbarui daftar rencana tugas agen beserta status masing-masing langkah.",
+      "List datasets belonging to the current thread with names, column schemas, row counts, and versions.",
+    schema: z.object({}),
+  },
+);
+
+export const profileDatasetTool = tool(
+  async ({ dataset_id }) => {
+    const { snapshot } = requireContext();
+    const meta = snapshot.datasets.get(dataset_id);
+    if (!meta) {
+      return JSON.stringify({
+        ok: false,
+        code: "DATASET_NOT_FOUND",
+        field: dataset_id,
+        message: `Dataset "${dataset_id}" not found in this thread.`,
+      } satisfies StructuredToolError);
+    }
+    return JSON.stringify({
+      ok: true,
+      dataset: {
+        id: meta.id,
+        name: meta.name,
+        kind: meta.kind,
+        version: meta.version,
+        row_count: meta.rowCount,
+        columns: buildCompactColumnList(meta.columns),
+        provenance: meta.provenance,
+      },
+    });
+  },
+  {
+    name: "profile_dataset",
+    description:
+      "Inspect column statistics, data types, inferred roles, units, samples, and data dictionary for a dataset.",
     schema: z.object({
-      tugas: z.array(PlanTaskSchema),
+      dataset_id: z.string().uuid(),
     }),
   },
 );
 
-export const tanyaPenggunaTool = tool(
-  async (args) => {
-    const jawaban = interrupt({
-      type: "question",
-      question_id: args.question_id,
-      pertanyaan: args.pertanyaan,
-      pilihan: args.pilihan,
-      field: args.field,
-      alasan: args.alasan,
+export const sampleRowsTool = tool(
+  async ({ dataset_id, limit, columns }) => {
+    const { snapshot } = requireContext();
+    const meta = snapshot.datasets.get(dataset_id);
+    if (!meta) {
+      return JSON.stringify({
+        ok: false,
+        code: "DATASET_NOT_FOUND",
+        field: dataset_id,
+        message: `Dataset "${dataset_id}" not found in this thread.`,
+      } satisfies StructuredToolError);
+    }
+    const rows = await ensureDatasetRows(snapshot, dataset_id);
+    const take = Math.min(20, Math.max(1, limit ?? 5));
+    const projected = rows.slice(0, take).map((r) => {
+      if (!columns?.length) return r;
+      const out: DataRow = {};
+      for (const col of columns) {
+        if (Object.prototype.hasOwnProperty.call(r, col)) out[col] = r[col];
+      }
+      return out;
     });
-
-    const ctx = currentRunContext();
-    const saved = await saveAnswerOnce(getDb(), {
-      workspaceId: ctx.workspaceId,
-      threadId: ctx.threadId,
-      questionId: args.question_id,
-      field: args.field,
-      answer: jawaban,
-      answeredBy: ctx.userId || null,
+    return JSON.stringify({
+      ok: true,
+      dataset_id,
+      total_rows: meta.rowCount,
+      rows: projected,
     });
+  },
+  {
+    name: "sample_rows",
+    description:
+      "Fetch a small sample of rows (up to 20) from a dataset with optional column projection.",
+    schema: z.object({
+      dataset_id: z.string().uuid(),
+      limit: z.number().int().min(1).max(20).optional(),
+      columns: z.array(z.string()).max(20).optional(),
+    }),
+  },
+);
 
-    if (
-      saved.existed &&
-      JSON.stringify(saved.answer) !== JSON.stringify(jawaban)
-    ) {
-      console.warn("[USER_ANSWER_CONFLICT]", {
-        threadId: ctx.threadId,
-        questionId: args.question_id,
-      });
+export const distinctValuesTool = tool(
+  async ({ dataset_id, column, limit }) => {
+    const { snapshot } = requireContext();
+    const meta = snapshot.datasets.get(dataset_id);
+    if (!meta) {
+      return JSON.stringify({
+        ok: false,
+        code: "DATASET_NOT_FOUND",
+        field: dataset_id,
+        message: `Dataset "${dataset_id}" not found in this thread.`,
+      } satisfies StructuredToolError);
+    }
+    if (!meta.columns.some((c) => c.name === column)) {
+      return JSON.stringify({
+        ok: false,
+        code: "COLUMN_NOT_FOUND",
+        field: column,
+        message: `Column "${column}" not found in dataset "${meta.name}".`,
+        suggestions: meta.columns.slice(0, 5).map((c) => `use column ${c.name}`),
+      } satisfies StructuredToolError);
+    }
+    const rows = await ensureDatasetRows(snapshot, dataset_id);
+    const counts = new Map<string, number>();
+    for (const r of rows) {
+      const val = r[column];
+      const key = val === null || val === undefined ? "(null)" : String(val);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const ranked = Array.from(counts.entries())
+      .map(([value, count]) => ({ value, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, Math.min(50, limit ?? 20));
+    return JSON.stringify({
+      ok: true,
+      dataset_id,
+      column,
+      distinct_count: counts.size,
+      values: ranked,
+    });
+  },
+  {
+    name: "distinct_values",
+    description:
+      "Return distinct values and their frequencies for a single column in a dataset.",
+    schema: z.object({
+      dataset_id: z.string().uuid(),
+      column: z.string().min(1),
+      limit: z.number().int().min(1).max(50).optional(),
+    }),
+  },
+);
+
+export const createDatasetTool = tool(
+  async ({ name, columns, rows }) => {
+    const { workspaceId, threadId, actorId, snapshot } = requireContext();
+    const profiled = profileTabularData(columns, rows);
+    const safeName = name.trim().slice(0, 120) || "dataset";
+    let maxVersion = 0;
+    for (const ds of snapshot.datasets.values()) {
+      if (ds.name === safeName && ds.version > maxVersion) maxVersion = ds.version;
+    }
+    const created = await createGenericDataset(getDb(), {
+      workspaceId,
+      threadId,
+      name: safeName,
+      kind: "raw",
+      columns: profiled.columns,
+      rows: profiled.rows,
+      provenance: { sourceName: safeName },
+      contentHash: profiled.contentHash,
+      createdByRole: "user",
+      createdByUserId: actorId || null,
+      knownNextVersion: maxVersion + 1,
+    });
+    snapshot.datasets.set(created.id, created);
+    snapshot.datasetRowsCache.set(created.id, profiled.rows);
+    return JSON.stringify({
+      ok: true,
+      dataset_id: created.id,
+      name: created.name,
+      version: created.version,
+      row_count: created.rowCount,
+      columns: buildCompactColumnList(created.columns),
+    });
+  },
+  {
+    name: "create_dataset",
+    description:
+      "Create a small raw lookup or reference dataset in the current thread from user-supplied structured values (e.g. cost mapping table or parameters provided in chat).",
+    schema: z.object({
+      name: z.string().min(1).max(120),
+      columns: z.array(z.string().min(1)).min(1).max(20),
+      rows: z.array(z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))).min(1).max(500),
+    }),
+  },
+);
+
+async function executeAndPersistQuery(params: {
+  spec: QuerySpec;
+  resultName: string;
+  recipeId?: string;
+}) {
+  const { workspaceId, threadId, actorId, snapshot } = requireContext();
+  const referencedIds = [
+    params.spec.source,
+    ...(params.spec.joins?.map((j) => j.with) ?? []),
+  ];
+  const uniqueIds = Array.from(new Set(referencedIds));
+
+  for (const id of uniqueIds) {
+    if (!snapshot.datasets.has(id)) {
+      return {
+        ok: false as const,
+        code: "DATASET_NOT_FOUND" as const,
+        field: id,
+        message: `Dataset "${id}" not found in this thread.`,
+        suggestions: Array.from(snapshot.datasets.keys())
+          .slice(0, 5)
+          .map((d) => `use dataset ${d}`),
+      };
+    }
+  }
+
+  const cacheKey = buildQueryCacheKey(snapshot, params.spec);
+  let execResult = snapshot.queryCache.get(cacheKey);
+  let cacheHit = true;
+
+  if (!execResult) {
+    cacheHit = false;
+    const missingRowIds = uniqueIds.filter((id) => !snapshot.datasetRowsCache.has(id));
+    if (missingRowIds.length > 0) {
+      const loaded = await loadDatasetsRowsByIds(getDb(), workspaceId, missingRowIds);
+      for (const [id, rows] of loaded.entries()) {
+        snapshot.datasetRowsCache.set(id, rows);
+      }
     }
 
-    return JSON.stringify({ ok: true, field: args.field, jawaban: saved.answer });
-  },
-  {
-    name: "tanya_pengguna",
-    description:
-      "Jeda eksekusi untuk menanyakan satu klarifikasi wajib kepada penjual (misalnya HPP atau kolom ambigu).",
-    schema: z.object({
-      question_id: z.string(),
-      pertanyaan: z.string(),
-      pilihan: z.array(z.string()).optional(),
-      field: z.string(),
-      alasan: z.string(),
-    }),
-  },
-);
+    const bundles: Record<string, DatasetBundle> = {};
+    for (const id of uniqueIds) {
+      const meta = snapshot.datasets.get(id)!;
+      bundles[id] = {
+        id: meta.id,
+        name: meta.name,
+        columns: meta.columns,
+        rows: snapshot.datasetRowsCache.get(id) ?? [],
+      };
+    }
 
-export const bacaFileTool = tool(
-  async (args) => {
-    const ctx = currentRunContext();
-    const res = await readFileService({
-      workspaceId: ctx.workspaceId,
-      fileId: args.file_id,
+    execResult = executeQuerySpec(params.spec, bundles);
+    if (execResult.ok) {
+      setThreadQueryCacheEntry(snapshot.queryCache, cacheKey, execResult);
+    }
+  }
+
+  if (!execResult.ok) {
+    return execResult;
+  }
+
+  const safeName = params.resultName.trim().slice(0, 120) || "dataset";
+  let maxVersion = 0;
+  for (const ds of snapshot.datasets.values()) {
+    if (ds.name === safeName && ds.version > maxVersion) maxVersion = ds.version;
+  }
+
+  const derived = await createGenericDataset(getDb(), {
+    workspaceId,
+    threadId,
+    name: safeName,
+    kind: "derived",
+    columns: execResult.columns,
+    rows: execResult.rows,
+    provenance: {
+      query: params.spec,
+      ...(params.recipeId ? { recipeId: params.recipeId } : {}),
+      parents: uniqueIds.map((id) => {
+        const meta = snapshot.datasets.get(id)!;
+        return { threadId, datasetId: id, version: meta.version };
+      }),
+    },
+    contentHash: execResult.contentHash,
+    createdByRole: "agent",
+    createdByUserId: actorId || null,
+    knownNextVersion: maxVersion + 1,
+  });
+
+  snapshot.datasets.set(derived.id, derived);
+  snapshot.datasetRowsCache.set(derived.id, execResult.rows);
+
+  return {
+    ok: true as const,
+    dataset_id: derived.id,
+    name: derived.name,
+    version: derived.version,
+    row_count: derived.rowCount,
+    columns: derived.columns.map((c) => ({
+      name: c.name,
+      type: c.type,
+      role: c.role,
+      ...(c.unit ? { unit: c.unit } : {}),
+    })),
+    preview_rows: summarizeDatasetRows(execResult.rows, 10),
+    invariants: execResult.invariants,
+    cache_hit: cacheHit,
+    duration_ms: execResult.durationMs,
+  };
+}
+
+export const runQueryTool = tool(
+  async ({ spec, output_name }) => {
+    const res = await executeAndPersistQuery({
+      spec,
+      resultName: output_name?.trim() || `query_${Date.now().toString(36)}`,
     });
     return JSON.stringify(res);
   },
   {
-    name: "baca_file",
+    name: "run_query",
     description:
-      "Baca profil kolom, tipe data, contoh baris tersamar, dan deteksi kolom ambigu dari file CSV/XLSX yang diunggah.",
+      "Validate and execute a declarative QuerySpec (joins, where, derive, groupBy, metrics, having, sort, limit) using Decimal arithmetic. Stores a derived dataset in the current thread and returns dataset_id plus a compact preview.",
     schema: z.object({
-      file_id: z.string().min(1),
+      spec: QuerySpecSchema,
+      output_name: z.string().min(1).max(100).optional(),
     }),
   },
 );
 
-export const petakanKolomTool = tool(
-  async (args) => {
-    const ctx = currentRunContext();
-    const mapping: Record<string, string> = {};
-    if (args.order_id) mapping.order_id = args.order_id;
-    if (args.produk) mapping.produk = args.produk;
-    if (args.qty) mapping.qty = args.qty;
-    if (args.harga_satuan) mapping.harga_satuan = args.harga_satuan;
-    if (args.tanggal) mapping.tanggal = args.tanggal;
-    if (args.status) mapping.status = args.status;
-    if (args.jumlah_bersih) mapping.jumlah_bersih = args.jumlah_bersih;
-    if (args.potongan_total) mapping.potongan_total = args.potongan_total;
-    if (args.tanggal_cair) mapping.tanggal_cair = args.tanggal_cair;
-
-    const result = await applyColumnMappingService({
-      workspaceId: ctx.workspaceId,
-      userId: ctx.userId,
-      fileId: args.file_id,
-      mapping,
-      konfirmasiPengguna: Boolean(args.konfirmasi_pengguna),
-    });
-    return JSON.stringify(result);
+export const listRecipesTool = tool(
+  async () => {
+    const { snapshot } = requireContext();
+    const list = Array.from(snapshot.recipes.values()).map((r) => ({
+      id: r.id,
+      name: r.name,
+      description: r.description,
+      version: r.version,
+      output_columns: r.outputColumns,
+      spec: r.spec,
+    }));
+    return JSON.stringify({ ok: true, recipes: list });
   },
   {
-    name: "petakan_kolom",
-    description:
-      "Petakan nama kolom asli file ke skema kanonik penjualan atau income, normalisasi angka Indonesia, dan hapus duplikat identik.",
-    schema: z.object({
-      file_id: z.string().min(1),
-      order_id: z.string().min(1),
-      produk: z.string().optional(),
-      qty: z.string().optional(),
-      harga_satuan: z.string().optional(),
-      tanggal: z.string().optional(),
-      status: z.string().optional(),
-      jumlah_bersih: z.string().optional(),
-      potongan_total: z.string().optional(),
-      tanggal_cair: z.string().optional(),
-      konfirmasi_pengguna: z.boolean().optional(),
-    }),
+    name: "list_recipes",
+    description: "List reusable calculation recipes saved in the current thread.",
+    schema: z.object({}),
   },
 );
 
-export const simpanHppTool = tool(
-  async (args) => {
-    const ctx = currentRunContext();
-    const res = await saveProductHppService({
-      workspaceId: ctx.workspaceId,
-      actorId: ctx.actorId,
-      items: args.items,
+export const saveRecipeTool = tool(
+  async ({ name, description, spec, output_columns, overwrite }) => {
+    const { workspaceId, threadId, snapshot } = requireContext();
+    const existing = Array.from(snapshot.recipes.values()).find(
+      (r) => r.name.toLowerCase() === name.trim().toLowerCase(),
+    );
+    if (existing && overwrite) {
+      const approvalKey = `overwrite_recipe:${existing.name.toLowerCase()}`;
+      if (!snapshot.approvedTargets.has(approvalKey)) {
+        return JSON.stringify({
+          ok: false,
+          code: "APPROVAL_REQUIRED",
+          field: existing.name,
+          message: `Overwriting recipe "${existing.name}" requires user approval via request_decision(kind="approval").`,
+        } satisfies StructuredToolError);
+      }
+      snapshot.approvedTargets.delete(approvalKey);
+    }
+    const saved = await saveThreadRecipe(getDb(), {
+      workspaceId,
+      threadId,
+      name,
+      description,
+      spec,
+      outputColumns: output_columns ?? [],
+      createdBy: "agent",
     });
+    snapshot.recipes.set(saved.id, saved);
     return JSON.stringify({
       ok: true,
-      updated: res.updated,
-      hppMasihKosong: res.hppMasihKosong,
+      recipe_id: saved.id,
+      name: saved.name,
+      version: saved.version,
     });
   },
   {
-    name: "simpan_hpp",
+    name: "save_recipe",
     description:
-      "Simpan modal/HPP per unit produk setelah penjual memberikan nilainya agar estimasi laba bisa dihitung.",
+      "Save a named QuerySpec calculation recipe inside the current thread so it can be reused in follow-up turns.",
     schema: z.object({
-      items: z
+      name: z.string().min(1).max(120),
+      description: z.string().min(1).max(500),
+      spec: QuerySpecSchema,
+      output_columns: z.array(z.string()).optional(),
+      overwrite: z.boolean().optional(),
+    }),
+  },
+);
+
+export const useRecipeTool = tool(
+  async ({ recipe_id, source_dataset_id, output_name }) => {
+    const { snapshot } = requireContext();
+    const recipe = snapshot.recipes.get(recipe_id);
+    if (!recipe) {
+      return JSON.stringify({
+        ok: false,
+        code: "RECIPE_NOT_FOUND",
+        field: recipe_id,
+        message: `Recipe "${recipe_id}" not found in this thread.`,
+      } satisfies StructuredToolError);
+    }
+    const spec: QuerySpec = source_dataset_id
+      ? { ...recipe.spec, source: source_dataset_id }
+      : recipe.spec;
+    const res = await executeAndPersistQuery({
+      spec,
+      resultName: output_name?.trim() || `${recipe.name}_result`,
+      recipeId: recipe.id,
+    });
+    return JSON.stringify(res);
+  },
+  {
+    name: "use_recipe",
+    description:
+      "Execute a saved recipe from the current thread, optionally overriding its source dataset.",
+    schema: z.object({
+      recipe_id: z.string().uuid(),
+      source_dataset_id: z.string().uuid().optional(),
+      output_name: z.string().min(1).max(100).optional(),
+    }),
+  },
+);
+
+export const updateDataDictionaryTool = tool(
+  async ({ dataset_id, updates }) => {
+    const { workspaceId, threadId, snapshot } = requireContext();
+    const meta = snapshot.datasets.get(dataset_id);
+    if (!meta) {
+      return JSON.stringify({
+        ok: false,
+        code: "DATASET_NOT_FOUND",
+        field: dataset_id,
+        message: `Dataset "${dataset_id}" not found in this thread.`,
+      } satisfies StructuredToolError);
+    }
+    const updateMap = new Map(updates.map((u) => [u.column, u]));
+    const nextColumns = meta.columns.map((col) => {
+      const patch = updateMap.get(col.name);
+      if (!patch) return col;
+      // Preserve explicit user corrections over agent guesses.
+      if (col.userOverride) return col;
+      return {
+        ...col,
+        ...(patch.role ? { role: patch.role } : {}),
+        ...(patch.unit !== undefined ? { unit: patch.unit } : {}),
+        ...(patch.description !== undefined ? { description: patch.description } : {}),
+        ...(patch.confidence !== undefined ? { confidence: patch.confidence } : {}),
+      };
+    });
+    const updated = await updateDatasetColumns(
+      getDb(),
+      workspaceId,
+      threadId,
+      dataset_id,
+      nextColumns,
+    );
+    if (!updated) {
+      return JSON.stringify({
+        ok: false,
+        code: "DATASET_NOT_FOUND",
+        field: dataset_id,
+        message: `Dataset "${dataset_id}" could not be updated.`,
+      } satisfies StructuredToolError);
+    }
+    snapshot.datasets.set(updated.id, updated);
+    return JSON.stringify({
+      ok: true,
+      dataset_id: updated.id,
+      columns: buildCompactColumnList(updated.columns),
+    });
+  },
+  {
+    name: "update_data_dictionary",
+    description:
+      "Update inferred column roles, units, or descriptions in a dataset's data dictionary. Existing user overrides are preserved.",
+    schema: z.object({
+      dataset_id: z.string().uuid(),
+      updates: z
         .array(
           z.object({
-            produk: z.string().min(1),
-            hpp: z.number().nonnegative(),
+            column: z.string().min(1),
+            role: z
+              .enum(["identifier", "dimension", "measure", "time", "status", "cost", "unknown"])
+              .optional(),
+            unit: z.string().max(32).optional(),
+            description: z.string().max(300).optional(),
+            confidence: z.number().min(0).max(1).optional(),
           }),
         )
         .min(1),
@@ -238,559 +625,617 @@ export const simpanHppTool = tool(
   },
 );
 
-export const muatDataDemoTool = tool(
-  async () => {
-    const ctx = currentRunContext();
-    try {
-      await seedDemoAction({
-        workspaceId: ctx.workspaceId,
-        actorId: ctx.actorId,
-      });
-    } catch (err) {
-      if (err instanceof AppApiError && err.code === "WORKSPACE_NOT_EMPTY") {
-        return JSON.stringify({
-          ok: false,
-          code: err.code,
-          error: "Workspace sudah berisi data. Reset hanya lewat akun demo/seed.",
-        });
-      }
-      throw err;
-    }
-
-    const ws = await loadWorkspaceData(getDb(), ctx.workspaceId);
-    return JSON.stringify({
-      ok: true,
-      workspaceId: ws.workspaceId,
-      jumlahBarisPenjualan: ws.salesRows.length,
-      jumlahBarisIncome: ws.incomeRows.length,
-      estimasi: ws.datasets.estimasi?.total ?? null,
-      rekonsiliasi: ws.datasets.rekonsiliasi?.total ?? null,
-      strategiHarga: ws.datasets.strategiHarga?.ringkasan ?? null,
-      eksekutif: ws.datasets.ringkasanEksekutif?.kpi ?? null,
-      jumlahUsulan: ws.pendingActions.length,
-    });
-  },
-  {
-    name: "muat_data_demo",
-    description:
-      "Muat dataset demo penjualan dan income sintetis ke workspace kosong tanpa membuat frame kanvas.",
-    schema: z.object({}),
-  },
-);
-
-export const hitungEstimasiLabaTool = tool(
-  async () => {
-    const ctx = currentRunContext();
-    const res = await runEstimasiService({
-      workspaceId: ctx.workspaceId,
-      actorId: ctx.actorId,
-    });
-    if (!res.ok) {
-      return JSON.stringify({ ok: false, error: res.error });
-    }
-    return JSON.stringify({
-      ok: true,
-      versi: res.dataset.versi,
-      params: res.dataset.params,
-      barisDiAnalisis: res.dataset.barisDiAnalisis,
-      barisDuplikat: res.dataset.barisDuplikat,
-      total: res.dataset.total,
-      perProduk: res.dataset.perProduk,
-      produkRugi: res.dataset.produkRugi,
-    });
-  },
-  {
-    name: "hitung_estimasi_laba",
-    description:
-      "Hitung omzet, HPP, estimasi potongan, dan laba bersih per baris/produk/pesanan secara deterministik.",
-    schema: z.object({}),
-  },
-);
-
-export const cocokkanIncomeTool = tool(
-  async () => {
-    const ctx = currentRunContext();
-    const res = await runRekonsiliasiService({
-      workspaceId: ctx.workspaceId,
-      actorId: ctx.actorId,
-    });
-    if (!res.ok) {
-      return JSON.stringify({ ok: false, error: res.error });
-    }
-    return JSON.stringify({
-      ok: true,
-      versi: res.dataset.versi,
-      total: res.dataset.total,
-      tarifEfektifPersen: res.dataset.tarifEfektifPersen,
-      ringkasanKlasifikasi: res.dataset.ringkasanKlasifikasi,
-      temuan: res.dataset.temuan,
-    });
-  },
-  {
-    name: "cocokkan_income",
-    description:
-      "Rekonsiliasi estimasi penjualan dengan laporan pencairan dana (income) per nomor pesanan dan temukan selisihnya.",
-    schema: z.object({}),
-  },
-);
-
-export const jalankanAnalisisTool = tool(
-  async (args) => {
-    const ctx = currentRunContext();
-    try {
-      const res = await runAnalisisService({
-        workspaceId: ctx.workspaceId,
-        actorId: ctx.actorId,
-        jenis: args.jenis as AnalysisTemplateId,
-        targetMarginPersen: args.target_margin_persen ?? 15,
-      });
-      return JSON.stringify(res);
-    } catch (err) {
-      return formatToolError(err);
-    }
-  },
-  {
-    name: "jalankan_analisis",
-    description:
-      "Jalankan analisis bisnis deterministik (estimasi_laba, rekonsiliasi_income, strategi_harga, atau ringkasan_eksekutif) tanpa mengubah kanvas.",
-    schema: z.object({
-      jenis: z.enum([
-        "estimasi_laba",
-        "rekonsiliasi_income",
-        "strategi_harga",
-        "ringkasan_eksekutif",
-      ]),
-      target_margin_persen: z.number().min(1).max(70).optional(),
-    }),
-  },
-);
-
-export const verifikasiHasilTool = tool(
-  async (args) => {
-    const ctx = currentRunContext();
-    const ws = await loadWorkspaceData(getDb(), ctx.workspaceId);
-    const res = runVerifikasiHasil(ws, args.jenis);
-    return JSON.stringify(res);
-  },
-  {
-    name: "verifikasi_hasil",
-    description:
-      "Jalankan self-check invarian matematis (konservasi baris, total laba, kelengkapan selisih) sebelum menyatakan hasil final.",
-    schema: z.object({
-      jenis: z.enum(["estimasi", "rekonsiliasi"]),
-    }),
-  },
-);
-
-export const usulkanTindakanTool = tool(
-  async (args) => {
-    const ctx = currentRunContext();
-    const parameter: Record<string, string | number> = {};
-    if (args.persen_potongan !== undefined) {
-      parameter.persen_potongan = args.persen_potongan;
-    }
-    if (args.harga_baru !== undefined) {
-      parameter.harga_baru = args.harga_baru;
-    }
-    if (args.ringkasan !== undefined) {
-      parameter.ringkasan = args.ringkasan;
-    }
-
-    const bukti: Record<string, string | number> = {};
-    if (args.order_id !== undefined) bukti.order_id = args.order_id;
-    if (args.nominal_bukti_rp !== undefined) {
-      bukti.nominal_bukti_rp = args.nominal_bukti_rp;
-    }
-    if (args.catatan_bukti !== undefined) {
-      bukti.catatan = args.catatan_bukti;
-    }
-
-    const { action, existing } = await createPendingActionService({
-      workspaceId: ctx.workspaceId,
-      actorId: ctx.actorId,
-      threadId: ctx.threadId,
-      jenis: args.jenis,
-      target: args.target,
-      parameter,
-      alasan: args.alasan,
-      bukti,
-    });
-
-    return JSON.stringify({
-      ok: true,
-      existing,
-      action,
-      info: existing
-        ? "Usulan terbuka yang sama sudah ada."
-        : "Usulan dibuat dengan status 'diusulkan'. Belum ada data bisnis yang berubah sebelum persetujuan penjual.",
-    });
-  },
-  {
-    name: "usulkan_tindakan",
-    description:
-      "Buat usulan tindakan bisnis (perbarui tarif potongan, usulkan harga baru, atau buat draf komplain) dengan status 'diusulkan' tanpa langsung mengubah data.",
-    schema: z.object({
-      jenis: z.enum([
-        "perbarui_tarif_potongan",
-        "usulkan_harga_baru",
-        "buat_draf_komplain",
-      ]),
-      target: z.string(),
-      alasan: z.string(),
-      persen_potongan: z.number().min(0).max(80).optional(),
-      harga_baru: z.number().positive().optional(),
-      ringkasan: z.string().optional(),
-      order_id: z.string().optional(),
-      nominal_bukti_rp: z.number().optional(),
-      catatan_bukti: z.string().optional(),
-    }),
-  },
-);
-
-export const terapkanPerubahanTool = tool(
-  async (args) => {
-    const ctx = currentRunContext();
-    const pending = await findActionById(
-      getDb(),
-      ctx.workspaceId,
-      args.action_id,
+export const copyDatasetSnapshotTool = tool(
+  async ({ source_thread_id, source_dataset_id }) => {
+    const { workspaceId, threadId, actorId, snapshot } = requireContext();
+    const copied = await getDb().transaction((tx) =>
+      copyDatasetSnapshotToThread(tx, {
+        workspaceId,
+        sourceThreadId: source_thread_id,
+        sourceDatasetId: source_dataset_id,
+        targetThreadId: threadId,
+        createdByUserId: actorId || null,
+      }),
     );
-    if (!pending) {
+    if (!copied) {
       return JSON.stringify({
         ok: false,
-        error: `Usulan "${args.action_id}" tidak ditemukan.`,
-      });
+        code: "DATASET_NOT_FOUND",
+        field: source_dataset_id,
+        message: `Source dataset "${source_dataset_id}" not found in thread "${source_thread_id}".`,
+      } satisfies StructuredToolError);
     }
-    if (pending.status !== "diusulkan") {
-      return JSON.stringify({
-        ok: false,
-        error: `Usulan "${args.action_id}" sudah berstatus "${pending.status}".`,
-      });
-    }
-
-    const resumePayload = interrupt({
-      type: "approval",
-      action_id: pending.id,
-      jenis: pending.kind,
-      target: pending.target,
-      preview: pending.preview,
-      parameter: pending.parameters,
-      alasan: pending.reason,
-    });
-
-    const parsedDecision =
-      typeof resumePayload === "string"
-        ? { decision: resumePayload }
-        : typeof resumePayload === "object" && resumePayload !== null
-          ? (resumePayload as {
-              decision?: string;
-              parameter_final?: Record<string, string | number>;
-              catatan?: string;
-            })
-          : { decision: "tolak" };
-
-    const decision =
-      parsedDecision.decision === "setuju" ||
-      parsedDecision.decision === "ubah" ||
-      parsedDecision.decision === "tolak"
-        ? parsedDecision.decision
-        : "tolak";
-
-    const applied = await decidePendingActionService({
-      workspaceId: ctx.workspaceId,
-      actorId: ctx.actorId,
-      actionId: pending.id,
-      decision,
-      parameterFinal: parsedDecision.parameter_final,
-      catatan: parsedDecision.catatan,
-      mode: "tool",
-    });
-
-    if (!applied.ok) {
-      return JSON.stringify({ ok: false, error: applied.error });
-    }
-
+    snapshot.datasets.set(copied.dataset.id, copied.dataset);
     return JSON.stringify({
       ok: true,
-      ...(applied.alreadyDecided ? { already_decided: true } : {}),
-      decision: applied.decision,
-      action: applied.action,
-      audit: applied.audit,
+      dataset_id: copied.dataset.id,
+      name: copied.dataset.name,
+      version: copied.dataset.version,
+      deduped: copied.deduped,
+      provenance: copied.dataset.provenance,
     });
   },
   {
-    name: "terapkan_perubahan",
+    name: "copy_dataset_snapshot",
     description:
-      "Minta persetujuan eksplisit penjual via interrupt sebelum mengeksekusi usulan tindakan ke data workspace.",
+      "Copy an immutable snapshot of a dataset from another thread in the same workspace into the current thread with recorded provenance.",
     schema: z.object({
-      action_id: z.string(),
+      source_thread_id: z.string().uuid(),
+      source_dataset_id: z.string().uuid(),
     }),
   },
 );
 
-export const daftarKomponenTool = tool(
-  async (args) => {
-    const komponen = getAgentComponentCatalog(
-      args.tipe as WidgetComponentType | undefined,
-    );
-    return JSON.stringify({ ok: true, komponen });
-  },
-  {
-    name: "daftar_komponen",
-    description:
-      "Tampilkan katalog 10 komponen kanvas beserta sumber data, props konfigurasi, port link, dan ukuran default.",
-    schema: z.object({
-      tipe: z.enum(WIDGET_COMPONENT_TYPES).optional(),
-    }),
-  },
-);
-
-export const buatKanvasTool = tool(
-  async (args) => {
-    const ctx = currentRunContext();
-    try {
-      const kanvas = await createCanvasService({
-        workspaceId: ctx.workspaceId,
-        actorId: ctx.actorId,
-        nama: args.nama,
-        deskripsi: args.deskripsi ?? null,
-      });
-      return JSON.stringify({ ok: true, kanvas });
-    } catch (err) {
-      return formatToolError(err);
-    }
-  },
-  {
-    name: "buat_kanvas",
-    description:
-      "Buat satu frame kanvas kosong baru di workspace untuk menampung komponen.",
-    schema: z.object({
-      nama: z.string().trim().min(1).max(80),
-      deskripsi: z.string().trim().max(300).optional(),
-    }),
-  },
-);
-
-export const daftarKanvasTool = tool(
+export const listCanvasesTool = tool(
   async () => {
-    const ctx = currentRunContext();
-    try {
-      const kanvas = await listCanvasesService({
-        workspaceId: ctx.workspaceId,
-      });
-      return JSON.stringify({ ok: true, kanvas });
-    } catch (err) {
-      return formatToolError(err);
-    }
+    const { snapshot } = requireContext();
+    const frames = Array.from(snapshot.canvases.values()).map((f) => ({
+      id: f.id,
+      name: f.name,
+      description: f.description,
+      position: f.position,
+      widgets: Array.from(snapshot.components.values())
+        .filter((c) => c.canvasId === f.id)
+        .sort((a, b) => a.position - b.position)
+        .map((c) => ({
+          id: c.id,
+          type: c.componentType,
+          title: c.title,
+          dataset_id: c.datasetId,
+          mapping: c.mapping,
+          size: c.size,
+          position: c.position,
+        })),
+    }));
+    return JSON.stringify({ ok: true, canvases: frames });
   },
   {
-    name: "daftar_kanvas",
-    description:
-      "Lihat daftar seluruh frame kanvas, komponen, dan link yang ada di workspace.",
+    name: "list_canvases",
+    description: "List workspace canvas frames and their widgets.",
     schema: z.object({}),
   },
 );
 
-export const tambahKomponenTool = tool(
-  async (args) => {
-    const ctx = currentRunContext();
-    try {
-      const komponen = await addComponentService({
-        workspaceId: ctx.workspaceId,
-        actorId: ctx.actorId,
-        canvasId: args.canvas_id,
-        tipe: args.tipe,
-        judul: args.judul,
-        sumber: args.sumber ?? null,
-        props: args.props,
-        ukuran: args.ukuran as CanvasSize | undefined,
-        setelahId: args.setelah_id ?? null,
-      });
-      return JSON.stringify({ ok: true, komponen });
-    } catch (err) {
-      return formatToolError(err);
-    }
+export const createCanvasTool = tool(
+  async ({ name, description }) => {
+    const { workspaceId, actorId, snapshot } = requireContext();
+    const created = await createCanvasService({
+      workspaceId,
+      actorId,
+      nama: name,
+      deskripsi: description ?? null,
+    });
+    snapshot.canvases.set(created.id, {
+      id: created.id,
+      name: created.nama,
+      description: created.deskripsi,
+      position: created.urutan,
+    });
+    emitAgentEvent({
+      event: "canvas_updated",
+      data: {
+        op: "canvas_created",
+        canvas_id: created.id,
+        canvas: {
+          id: created.id,
+          name: created.nama,
+          description: created.deskripsi,
+          position: created.urutan,
+        },
+      },
+    });
+    return JSON.stringify({ ok: true, canvas: created });
   },
   {
-    name: "tambah_komponen",
+    name: "create_canvas",
+    description: "Create a new canvas frame in the workspace.",
+    schema: z.object({
+      name: z.string().min(1).max(80),
+      description: z.string().max(300).optional(),
+    }),
+  },
+);
+
+export const deleteCanvasTool = tool(
+  async ({ canvas_id }) => {
+    const { workspaceId, actorId, snapshot } = requireContext();
+    const approvalKey = `delete_canvas:${canvas_id}`;
+    if (!snapshot.approvedTargets.has(approvalKey)) {
+      return JSON.stringify({
+        ok: false,
+        code: "APPROVAL_REQUIRED",
+        field: canvas_id,
+        message: `Deleting canvas "${canvas_id}" requires explicit approval via request_decision(kind="approval", target="${approvalKey}").`,
+      } satisfies StructuredToolError);
+    }
+    snapshot.approvedTargets.delete(approvalKey);
+    const res = await deleteCanvasService({
+      workspaceId,
+      actorId,
+      canvasId: canvas_id,
+    });
+    snapshot.canvases.delete(canvas_id);
+    for (const [compId, comp] of snapshot.components.entries()) {
+      if (comp.canvasId === canvas_id) snapshot.components.delete(compId);
+    }
+    emitAgentEvent({
+      event: "canvas_updated",
+      data: {
+        op: "canvas_deleted",
+        deleted_id: canvas_id,
+      },
+    });
+    return JSON.stringify({ ok: true, ...res });
+  },
+  {
+    name: "delete_canvas",
     description:
-      "Tambahkan satu komponen terdaftar ke sebuah frame kanvas (tanpa mengisi angka bisnis di props dan tanpa mengisi input_value).",
+      "Delete a canvas frame and its widgets. Requires prior user approval via request_decision(kind='approval').",
     schema: z.object({
       canvas_id: z.string().uuid(),
-      tipe: z.enum(WIDGET_COMPONENT_TYPES),
-      judul: z.string().trim().min(1).max(120),
-      sumber: z.string().trim().min(1).nullable().optional(),
+    }),
+  },
+);
+
+function validateWidgetMapping(
+  snapshot: RunSnapshot,
+  datasetId: string | undefined,
+  mapping: Record<string, unknown> | undefined,
+): StructuredToolError | null {
+  if (!datasetId) return null;
+  const ds = snapshot.datasets.get(datasetId);
+  if (!ds) {
+    return {
+      ok: false,
+      code: "DATASET_NOT_FOUND",
+      field: datasetId,
+      message: `Dataset "${datasetId}" not found in this thread.`,
+    };
+  }
+  if (!mapping) return null;
+  const colNames = new Set(ds.columns.map((c) => c.name));
+  const singleKeys = ["label", "value", "x", "detail", "category", "severity", "left", "right"];
+  for (const key of singleKeys) {
+    const val = mapping[key];
+    if (typeof val === "string" && !colNames.has(val)) {
+      return {
+        ok: false,
+        code: "COLUMN_NOT_FOUND",
+        field: val,
+        message: `Mapping field "${key}" references missing column "${val}" in dataset "${ds.name}".`,
+        suggestions: Array.from(colNames).slice(0, 5).map((c) => `use column ${c}`),
+      };
+    }
+  }
+  for (const arrKey of ["series", "columns"]) {
+    const arr = mapping[arrKey];
+    if (Array.isArray(arr)) {
+      for (const col of arr) {
+        if (typeof col === "string" && !colNames.has(col)) {
+          return {
+            ok: false,
+            code: "COLUMN_NOT_FOUND",
+            field: col,
+            message: `Mapping field "${arrKey}" references missing column "${col}" in dataset "${ds.name}".`,
+          };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+export const createWidgetTool = tool(
+  async ({ canvas_id, type, title, dataset_id, mapping, props, size, after_id }) => {
+    const { workspaceId, actorId, runId, snapshot } = requireContext();
+    const mappingErr = validateWidgetMapping(
+      snapshot,
+      dataset_id,
+      mapping as Record<string, unknown> | undefined,
+    );
+    if (mappingErr) return JSON.stringify(mappingErr);
+
+    const dsMeta = dataset_id ? snapshot.datasets.get(dataset_id) : undefined;
+    const created = await addComponentService({
+      workspaceId,
+      actorId,
+      runId,
+      canvasId: canvas_id,
+      tipe: type,
+      judul: title,
+      datasetId: dataset_id ?? null,
+      datasetVersion: dsMeta?.version ?? null,
+      mapping: (mapping as Record<string, unknown>) ?? {},
+      provenance: dsMeta ? { datasetName: dsMeta.name, version: dsMeta.version } : {},
+      props: props ?? {},
+      ukuran: size,
+      setelahId: after_id ?? null,
+    });
+
+    snapshot.components.set(created.id, {
+      id: created.id,
+      canvasId: created.canvas_id,
+      componentType: created.tipe,
+      title: created.judul,
+      datasetId: created.dataset_id,
+      datasetVersion: created.dataset_version,
+      mapping: created.mapping,
+      props: created.props,
+      inputValue: null,
+      position: created.urutan,
+      size: created.ukuran,
+    });
+
+    emitAgentEvent({
+      event: "canvas_updated",
+      data: {
+        op: "widget_created",
+        canvas_id: created.canvas_id,
+        widget: created,
+      },
+    });
+    return JSON.stringify({ ok: true, widget: created });
+  },
+  {
+    name: "create_widget",
+    description:
+      "Add a widget to a canvas frame bound to a raw or derived dataset_id with column mapping.",
+    schema: z.object({
+      canvas_id: z.string().uuid(),
+      type: WIDGET_TYPES,
+      title: z.string().min(1).max(120),
+      dataset_id: z.string().uuid().optional(),
+      mapping: WIDGET_MAPPING_SCHEMA,
       props: z.record(z.string(), z.unknown()).optional(),
-      ukuran: z.enum(CANVAS_SIZES).optional(),
-      setelah_id: z.string().uuid().nullable().optional(),
+      size: WIDGET_SIZE.optional(),
+      after_id: z.string().uuid().nullable().optional(),
     }),
   },
 );
 
-export const ubahKomponenTool = tool(
-  async (args) => {
-    const ctx = currentRunContext();
-    try {
-      const komponen = await updateComponentService({
-        workspaceId: ctx.workspaceId,
-        actorId: ctx.actorId,
-        komponenId: args.komponen_id,
-        patch: {
-          ...(args.judul !== undefined ? { judul: args.judul } : {}),
-          ...(args.sumber !== undefined ? { sumber: args.sumber } : {}),
-          ...(args.props !== undefined ? { props: args.props } : {}),
-          ...(args.ukuran !== undefined ? { ukuran: args.ukuran as CanvasSize } : {}),
-          ...(args.tipe !== undefined ? { tipe: args.tipe } : {}),
-        },
-      });
-      return JSON.stringify({ ok: true, komponen });
-    } catch (err) {
-      return formatToolError(err);
-    }
+export const updateWidgetTool = tool(
+  async ({ widget_id, title, dataset_id, mapping, props, size, type }) => {
+    const { workspaceId, actorId, runId, snapshot } = requireContext();
+    const mappingErr = validateWidgetMapping(
+      snapshot,
+      dataset_id,
+      mapping as Record<string, unknown> | undefined,
+    );
+    if (mappingErr) return JSON.stringify(mappingErr);
+
+    const dsMeta = dataset_id ? snapshot.datasets.get(dataset_id) : undefined;
+    const updated = await updateComponentService({
+      workspaceId,
+      actorId,
+      runId,
+      komponenId: widget_id,
+      patch: {
+        ...(title !== undefined ? { judul: title } : {}),
+        ...(dataset_id !== undefined
+          ? { datasetId: dataset_id, datasetVersion: dsMeta?.version ?? null }
+          : {}),
+        ...(mapping !== undefined ? { mapping: mapping as Record<string, unknown> } : {}),
+        ...(props !== undefined ? { props } : {}),
+        ...(size !== undefined ? { ukuran: size } : {}),
+        ...(type !== undefined ? { tipe: type } : {}),
+      },
+    });
+
+    const existing = snapshot.components.get(widget_id);
+    snapshot.components.set(widget_id, {
+      id: updated.id,
+      canvasId: updated.canvas_id,
+      componentType: updated.tipe,
+      title: updated.judul,
+      datasetId: updated.dataset_id,
+      datasetVersion: updated.dataset_version,
+      mapping: updated.mapping,
+      props: updated.props,
+      inputValue: existing?.inputValue ?? null,
+      position: updated.urutan,
+      size: updated.ukuran,
+    });
+
+    emitAgentEvent({
+      event: "canvas_updated",
+      data: {
+        op: "widget_updated",
+        canvas_id: updated.canvas_id,
+        widget: updated,
+      },
+    });
+    return JSON.stringify({ ok: true, widget: updated });
   },
   {
-    name: "ubah_komponen",
-    description:
-      "Ubah metadata, sumber, props konfigurasi, ukuran, atau tipe komponen kanvas (tidak boleh mengubah input_value pengguna).",
+    name: "update_widget",
+    description: "Update a widget's title, dataset binding, column mapping, props, or size.",
     schema: z.object({
-      komponen_id: z.string().uuid(),
-      judul: z.string().trim().min(1).max(120).optional(),
-      sumber: z.string().trim().min(1).nullable().optional(),
+      widget_id: z.string().uuid(),
+      title: z.string().min(1).max(120).optional(),
+      dataset_id: z.string().uuid().optional(),
+      mapping: WIDGET_MAPPING_SCHEMA,
       props: z.record(z.string(), z.unknown()).optional(),
-      ukuran: z.enum(CANVAS_SIZES).optional(),
-      tipe: z.enum(WIDGET_COMPONENT_TYPES).optional(),
+      size: WIDGET_SIZE.optional(),
+      type: WIDGET_TYPES.optional(),
     }),
   },
 );
 
-export const hapusKomponenTool = tool(
-  async (args) => {
-    const ctx = currentRunContext();
-    try {
-      const res = await deleteComponentService({
-        workspaceId: ctx.workspaceId,
-        actorId: ctx.actorId,
-        komponenId: args.komponen_id,
-      });
-      return JSON.stringify({ ok: true, ...res });
-    } catch (err) {
-      return formatToolError(err);
+export const deleteWidgetTool = tool(
+  async ({ widget_id }) => {
+    const { workspaceId, actorId, snapshot } = requireContext();
+    const res = await deleteComponentService({
+      workspaceId,
+      actorId,
+      komponenId: widget_id,
+    });
+    snapshot.components.delete(widget_id);
+    for (const lid of res.removed_link_ids) {
+      snapshot.links.delete(lid);
     }
+    emitAgentEvent({
+      event: "canvas_updated",
+      data: {
+        op: "widget_deleted",
+        deleted_id: widget_id,
+        removed_link_ids: res.removed_link_ids,
+      },
+    });
+    return JSON.stringify({ ok: true, ...res });
   },
   {
-    name: "hapus_komponen",
-    description:
-      "Hapus satu komponen kanvas beserta seluruh link yang terhubung padanya.",
+    name: "delete_widget",
+    description: "Remove a widget and any links connected to it.",
     schema: z.object({
-      komponen_id: z.string().uuid(),
+      widget_id: z.string().uuid(),
     }),
   },
 );
 
-export const pindahKomponenTool = tool(
-  async (args) => {
-    const ctx = currentRunContext();
-    try {
-      const res = await moveComponentService({
-        workspaceId: ctx.workspaceId,
-        actorId: ctx.actorId,
-        komponenId: args.komponen_id,
-        setelahId: args.setelah_id,
-        keUrutan: args.ke_urutan,
-      });
-      return JSON.stringify({ ok: true, ...res });
-    } catch (err) {
-      return formatToolError(err);
-    }
+export const moveWidgetTool = tool(
+  async ({ widget_id, after_id, to_position }) => {
+    const { workspaceId, actorId, snapshot } = requireContext();
+    const res = await moveComponentService({
+      workspaceId,
+      actorId,
+      komponenId: widget_id,
+      setelahId: after_id,
+      keUrutan: to_position,
+    });
+    const comp = snapshot.components.get(widget_id);
+    if (comp) comp.position = res.urutan;
+    emitAgentEvent({
+      event: "canvas_updated",
+      data: {
+        op: "widget_moved",
+        canvas_id: res.canvas_id,
+        widget: { id: widget_id, position: res.urutan },
+      },
+    });
+    return JSON.stringify({ ok: true, ...res });
   },
   {
-    name: "pindah_komponen",
-    description:
-      "Ubah urutan posisi komponen di dalam frame yang sama memakai salah satu dari setelah_id atau ke_urutan.",
+    name: "move_widget",
+    description: "Reorder a widget within its canvas frame.",
     schema: z.object({
-      komponen_id: z.string().uuid(),
-      setelah_id: z.string().uuid().nullable().optional(),
-      ke_urutan: z.number().int().min(0).optional(),
+      widget_id: z.string().uuid(),
+      after_id: z.string().uuid().nullable().optional(),
+      to_position: z.number().int().min(0).optional(),
     }),
   },
 );
 
-export const hubungkanKanvasTool = tool(
-  async (args) => {
-    const ctx = currentRunContext();
-    try {
-      const link = await connectComponentsService({
-        workspaceId: ctx.workspaceId,
-        actorId: ctx.actorId,
-        sumberKomponenId: args.sumber_komponen_id,
-        sumberPort: args.sumber_port,
-        targetKomponenId: args.target_komponen_id,
-        targetPort: args.target_port,
-      });
-      return JSON.stringify({ ok: true, link });
-    } catch (err) {
-      return formatToolError(err);
-    }
+export const linkCanvasesTool = tool(
+  async ({ source_widget_id, source_port, target_widget_id, target_port }) => {
+    const { workspaceId, actorId, snapshot } = requireContext();
+    const created = await connectComponentsService({
+      workspaceId,
+      actorId,
+      sumberKomponenId: source_widget_id,
+      sumberPort: source_port,
+      targetKomponenId: target_widget_id,
+      targetPort: target_port,
+    });
+    snapshot.links.set(created.id, {
+      id: created.id,
+      sourceComponentId: created.sumber_komponen_id,
+      sourcePort: created.sumber_port,
+      targetComponentId: created.target_komponen_id,
+      targetPort: created.target_port,
+    });
+    emitAgentEvent({
+      event: "canvas_updated",
+      data: {
+        op: "link_created",
+        link: created,
+      },
+    });
+    return JSON.stringify({ ok: true, link: created });
   },
   {
-    name: "hubungkan_kanvas",
-    description:
-      "Hubungkan port output input_field.value ke port input komponen target yang kompatibel dalam DAG tanpa siklus.",
+    name: "link_canvases",
+    description: "Connect an input_field output port to a compatible target widget input port.",
     schema: z.object({
-      sumber_komponen_id: z.string().uuid(),
-      sumber_port: z.string().trim().min(1),
-      target_komponen_id: z.string().uuid(),
-      target_port: z.string().trim().min(1),
+      source_widget_id: z.string().uuid(),
+      source_port: z.string().min(1),
+      target_widget_id: z.string().uuid(),
+      target_port: z.string().min(1),
     }),
   },
 );
 
-export const putusHubunganTool = tool(
-  async (args) => {
-    const ctx = currentRunContext();
-    try {
-      const res = await disconnectLinkService({
-        workspaceId: ctx.workspaceId,
-        actorId: ctx.actorId,
-        linkId: args.link_id,
-      });
-      return JSON.stringify({ ok: true, ...res });
-    } catch (err) {
-      return formatToolError(err);
-    }
+export const unlinkCanvasesTool = tool(
+  async ({ link_id }) => {
+    const { workspaceId, actorId, snapshot } = requireContext();
+    const res = await disconnectLinkService({
+      workspaceId,
+      actorId,
+      linkId: link_id,
+    });
+    snapshot.links.delete(link_id);
+    emitAgentEvent({
+      event: "canvas_updated",
+      data: {
+        op: "link_deleted",
+        deleted_id: link_id,
+      },
+    });
+    return JSON.stringify({ ok: true, ...res });
   },
   {
-    name: "putus_hubungan",
-    description:
-      "Hapus satu link koneksi antar-komponen di workspace.",
+    name: "unlink_canvases",
+    description: "Remove a link between two widgets.",
     schema: z.object({
       link_id: z.string().uuid(),
     }),
   },
 );
 
+export const updatePlanTool = tool(
+  async ({ steps }) => {
+    return JSON.stringify({
+      ok: true,
+      steps: steps.map((s) => ({
+        id: s.id,
+        judul: s.title,
+        status: s.status,
+      })),
+    });
+  },
+  {
+    name: "update_plan",
+    description:
+      "Update the UI plan tab checklist. Always batch update_plan with other tool calls in the same turn; never call it alone.",
+    schema: z.object({
+      steps: z
+        .array(
+          z.object({
+            id: z.string().min(1),
+            title: z.string().min(1).max(160),
+            status: z.enum(["pending", "in_progress", "done", "blocked"]),
+          }),
+        )
+        .min(1)
+        .max(12),
+    }),
+  },
+);
+
+export const requestDecisionTool = tool(
+  async ({ kind, question, reason, options, impact, target }) => {
+    const { workspaceId, threadId, actorId, snapshot } = requireContext();
+    const decisionId = `dec_${crypto.randomUUID().slice(0, 8)}`;
+
+    log.info("decision.requested", {
+      decision_id: decisionId,
+      kind,
+      options_count: options?.length ?? 0,
+      target: target ?? null,
+    });
+
+    const payload = {
+      decision_id: decisionId,
+      kind,
+      question,
+      reason,
+      ...(options?.length ? { options } : {}),
+      ...(impact ? { impact } : {}),
+      ...(target ? { target } : {}),
+    };
+
+    const rawAnswer = interrupt(payload);
+    const parsedAnswer: { answer: unknown; approved?: boolean; note?: string } =
+      typeof rawAnswer === "object" && rawAnswer !== null && "answer" in rawAnswer
+        ? (rawAnswer as { answer: unknown; approved?: boolean; note?: string })
+        : { answer: rawAnswer };
+
+    const approved =
+      typeof parsedAnswer.approved === "boolean"
+        ? parsedAnswer.approved
+        : parsedAnswer.answer === true ||
+          String(parsedAnswer.answer).toLowerCase() === "approve" ||
+          String(parsedAnswer.answer).toLowerCase() === "setuju";
+
+    if (kind === "approval" && target && approved) {
+      snapshot.approvedTargets.add(target);
+    }
+
+    await saveAnswerOnce(getDb(), {
+      workspaceId,
+      threadId,
+      questionId: decisionId,
+      field: kind,
+      answer: parsedAnswer.answer,
+      answeredBy: actorId || null,
+    }).catch(() => {});
+
+    log.info("decision.answered", {
+      decision_id: decisionId,
+      kind,
+      approved: kind === "approval" ? approved : null,
+    });
+
+    return JSON.stringify({
+      ok: true,
+      decision_id: decisionId,
+      kind,
+      answer: parsedAnswer.answer,
+      ...(kind === "approval" ? { approved } : {}),
+      ...(parsedAnswer.note ? { note: parsedAnswer.note } : {}),
+    });
+  },
+  {
+    name: "request_decision",
+    description:
+      "Pause execution to ask the user a clarifying question, request missing input data, or obtain approval before a destructive change. Provide 2-3 clear options with one marked recommended when applicable.",
+    schema: z.object({
+      kind: z.enum(["question", "input_data", "approval"]),
+      question: z.string().min(1).max(500),
+      reason: z.string().min(1).max(500),
+      options: z
+        .array(
+          z.object({
+            label: z.string().min(1).max(120),
+            value: z.union([z.string(), z.number(), z.boolean()]),
+            recommended: z.boolean().optional(),
+          }),
+        )
+        .max(5)
+        .optional(),
+      impact: z
+        .object({
+          summary: z.string().max(400),
+          diff: z.unknown().optional(),
+        })
+        .optional(),
+      target: z.string().max(200).optional(),
+    }),
+  },
+);
+
 export const AGENT_TOOLS = [
-  perbaruiRencanaTool,
-  tanyaPenggunaTool,
-  bacaFileTool,
-  petakanKolomTool,
-  simpanHppTool,
-  muatDataDemoTool,
-  hitungEstimasiLabaTool,
-  cocokkanIncomeTool,
-  jalankanAnalisisTool,
-  verifikasiHasilTool,
-  usulkanTindakanTool,
-  terapkanPerubahanTool,
-  daftarKomponenTool,
-  buatKanvasTool,
-  daftarKanvasTool,
-  tambahKomponenTool,
-  ubahKomponenTool,
-  hapusKomponenTool,
-  pindahKomponenTool,
-  hubungkanKanvasTool,
-  putusHubunganTool,
+  listDatasetsTool,
+  profileDatasetTool,
+  sampleRowsTool,
+  distinctValuesTool,
+  createDatasetTool,
+  runQueryTool,
+  listRecipesTool,
+  saveRecipeTool,
+  useRecipeTool,
+  updateDataDictionaryTool,
+  copyDatasetSnapshotTool,
+  listCanvasesTool,
+  createCanvasTool,
+  deleteCanvasTool,
+  createWidgetTool,
+  updateWidgetTool,
+  deleteWidgetTool,
+  moveWidgetTool,
+  linkCanvasesTool,
+  unlinkCanvasesTool,
+  updatePlanTool,
+  requestDecisionTool,
 ] as const;
 
 export type AgentTool = (typeof AGENT_TOOLS)[number];
@@ -801,19 +1246,16 @@ export const TOOLS_BY_NAME = new Map<string, AgentTool>(
 
 export const TOOL_ALLOWLIST = new Set<string>(TOOLS_BY_NAME.keys());
 
-export const BUTUH_PERSETUJUAN = new Set<string>(["terapkan_perubahan"]);
+export const READ_ONLY_TOOLS = new Set<string>([
+  "list_datasets",
+  "profile_dataset",
+  "sample_rows",
+  "distinct_values",
+  "list_recipes",
+  "list_canvases",
+]);
 
-export interface GuardContext {
-  workspaceId: string;
-  hppKosong: string[];
-  adaEstimasi: boolean;
-  fileIds?: Set<string>;
-  actionStatuses?: Map<string, string>;
-  canvasIds?: Set<string>;
-  componentIds?: Set<string>;
-  linkIds?: Set<string>;
-  decisionFor?: (actionId: string) => { status: string } | null;
-}
+export const APPROVAL_GATED_TOOLS = new Set<string>(["delete_canvas"]);
 
 function readStringArg(args: unknown, key: string): string {
   if (
@@ -827,75 +1269,145 @@ function readStringArg(args: unknown, key: string): string {
   return "";
 }
 
-export function periksaTool(
-  namaTool: string,
+// Validates tool allowlist, snapshot reference existence, and approval invariants only (no domain guards).
+export function validateToolCall(
+  toolName: string,
   args: unknown,
-  ctx: GuardContext,
-): string | null {
-  if (!TOOL_ALLOWLIST.has(namaTool)) {
-    return "Ditolak: tool tidak dikenal";
+  snapshot: RunSnapshot | null = getRunSnapshot(),
+): StructuredToolError | null {
+  if (!TOOL_ALLOWLIST.has(toolName)) {
+    return {
+      ok: false,
+      code: "NOT_FOUND",
+      field: toolName,
+      message: `Tool "${toolName}" is not registered.`,
+    };
   }
-  if (namaTool === "baca_file" || namaTool === "petakan_kolom") {
-    const fileId = readStringArg(args, "file_id");
-    if (ctx.fileIds && !ctx.fileIds.has(fileId)) {
-      return `Ditolak: file_id ${fileId} tidak ditemukan di workspace`;
-    }
-  }
-  if (namaTool === "hitung_estimasi_laba" && ctx.hppKosong.length > 0) {
-    return `Ditolak: HPP belum lengkap untuk produk ${ctx.hppKosong.join(", ")}`;
-  }
-  if (namaTool === "cocokkan_income" && !ctx.adaEstimasi) {
-    return "Ditolak: belum ada hasil estimasi";
-  }
-  if (namaTool === "jalankan_analisis") {
-    const jenis = readStringArg(args, "jenis");
-    if (jenis === "estimasi_laba" && ctx.hppKosong.length > 0) {
-      return `Ditolak: HPP belum lengkap untuk produk ${ctx.hppKosong.join(", ")}`;
-    }
-    if (jenis === "rekonsiliasi_income" && !ctx.adaEstimasi) {
-      return "Ditolak: belum ada hasil estimasi";
-    }
-  }
-  if (namaTool === "terapkan_perubahan") {
-    const actionId = readStringArg(args, "action_id");
-    if (ctx.actionStatuses) {
-      const status = ctx.actionStatuses.get(actionId);
-      if (!status) {
-        return `Ditolak: usulan ${actionId} tidak ditemukan`;
-      }
-      if (status !== "diusulkan") {
-        return `Ditolak: usulan ${actionId} sudah berstatus ${status}`;
-      }
-    }
-  }
-  if (namaTool === "tambah_komponen") {
-    const canvasId = readStringArg(args, "canvas_id");
-    if (ctx.canvasIds && !ctx.canvasIds.has(canvasId)) {
-      return `Ditolak: canvas_id ${canvasId} tidak ditemukan di workspace`;
-    }
-  }
+
+  if (!snapshot) return null;
+
   if (
-    namaTool === "ubah_komponen" ||
-    namaTool === "hapus_komponen" ||
-    namaTool === "pindah_komponen"
+    toolName === "profile_dataset" ||
+    toolName === "sample_rows" ||
+    toolName === "distinct_values" ||
+    toolName === "update_data_dictionary"
   ) {
-    const komponenId = readStringArg(args, "komponen_id");
-    if (ctx.componentIds && !ctx.componentIds.has(komponenId)) {
-      return `Ditolak: komponen_id ${komponenId} tidak ditemukan di workspace`;
+    const datasetId = readStringArg(args, "dataset_id");
+    if (datasetId && !snapshot.datasets.has(datasetId)) {
+      return {
+        ok: false,
+        code: "DATASET_NOT_FOUND",
+        field: datasetId,
+        message: `Dataset "${datasetId}" not found in this thread.`,
+      };
     }
   }
-  if (namaTool === "hubungkan_kanvas") {
-    const srcId = readStringArg(args, "sumber_komponen_id");
-    const tgtId = readStringArg(args, "target_komponen_id");
-    if (ctx.componentIds && (!ctx.componentIds.has(srcId) || !ctx.componentIds.has(tgtId))) {
-      return "Ditolak: komponen sumber atau target tidak ditemukan di workspace";
+
+  if (toolName === "use_recipe") {
+    const recipeId = readStringArg(args, "recipe_id");
+    if (recipeId && !snapshot.recipes.has(recipeId)) {
+      return {
+        ok: false,
+        code: "RECIPE_NOT_FOUND",
+        field: recipeId,
+        message: `Recipe "${recipeId}" not found in this thread.`,
+      };
     }
   }
-  if (namaTool === "putus_hubungan") {
+
+  if (toolName === "create_widget" || toolName === "delete_canvas") {
+    const canvasId = readStringArg(args, "canvas_id");
+    if (canvasId && !snapshot.canvases.has(canvasId)) {
+      return {
+        ok: false,
+        code: "NOT_FOUND",
+        field: canvasId,
+        message: `Canvas "${canvasId}" not found in this workspace.`,
+      };
+    }
+    if (
+      toolName === "delete_canvas" &&
+      canvasId &&
+      !snapshot.approvedTargets.has(`delete_canvas:${canvasId}`)
+    ) {
+      return {
+        ok: false,
+        code: "APPROVAL_REQUIRED",
+        field: canvasId,
+        message: `Deleting canvas "${canvasId}" requires prior approval via request_decision(kind="approval", target="delete_canvas:${canvasId}").`,
+      };
+    }
+  }
+
+  if (
+    toolName === "update_widget" ||
+    toolName === "delete_widget" ||
+    toolName === "move_widget"
+  ) {
+    const widgetId = readStringArg(args, "widget_id");
+    if (widgetId && !snapshot.components.has(widgetId)) {
+      return {
+        ok: false,
+        code: "NOT_FOUND",
+        field: widgetId,
+        message: `Widget "${widgetId}" not found in this workspace.`,
+      };
+    }
+  }
+
+  if (toolName === "link_canvases") {
+    const srcId = readStringArg(args, "source_widget_id");
+    const tgtId = readStringArg(args, "target_widget_id");
+    if (srcId && !snapshot.components.has(srcId)) {
+      return {
+        ok: false,
+        code: "NOT_FOUND",
+        field: srcId,
+        message: `Source widget "${srcId}" not found.`,
+      };
+    }
+    if (tgtId && !snapshot.components.has(tgtId)) {
+      return {
+        ok: false,
+        code: "NOT_FOUND",
+        field: tgtId,
+        message: `Target widget "${tgtId}" not found.`,
+      };
+    }
+  }
+
+  if (toolName === "unlink_canvases") {
     const linkId = readStringArg(args, "link_id");
-    if (ctx.linkIds && !ctx.linkIds.has(linkId)) {
-      return `Ditolak: link_id ${linkId} tidak ditemukan di workspace`;
+    if (linkId && !snapshot.links.has(linkId)) {
+      return {
+        ok: false,
+        code: "NOT_FOUND",
+        field: linkId,
+        message: `Link "${linkId}" not found.`,
+      };
     }
   }
+
   return null;
+}
+
+export function getPhaseLabelForTool(toolName: string): string {
+  if (READ_ONLY_TOOLS.has(toolName)) return "Membaca data";
+  if (toolName === "run_query" || toolName === "use_recipe") return "Menghitung data";
+  if (
+    toolName === "create_canvas" ||
+    toolName === "delete_canvas" ||
+    toolName === "create_widget" ||
+    toolName === "update_widget" ||
+    toolName === "delete_widget" ||
+    toolName === "move_widget" ||
+    toolName === "link_canvases" ||
+    toolName === "unlink_canvases"
+  ) {
+    return "Memperbarui kanvas";
+  }
+  if (toolName === "save_recipe") return "Menyimpan resep";
+  if (toolName === "create_dataset") return "Menyimpan data";
+  if (toolName === "request_decision") return "Menunggu keputusan";
+  return "Memproses permintaan";
 }

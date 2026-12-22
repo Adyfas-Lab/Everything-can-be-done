@@ -17,6 +17,7 @@ import type {
   WorkspaceData,
 } from "./types";
 
+// Legacy compatibility stubs removed from runtime binding (widgets bind dynamically via datasetId + mapping).
 export const WIDGET_TYPES = new Set<WidgetType>([
   "kartu",
   "tabel",
@@ -28,25 +29,6 @@ export const CANVAS_SECTIONS = new Set<CanvasSection>([
   "estimasi",
   "sudah_pasti",
   "perlu_ditindak",
-]);
-
-export const SUMBER_VALID = new Set<string>([
-  "estimasi.total",
-  "estimasi.per_produk",
-  "estimasi.per_pesanan",
-  "produk.rugi",
-  "rekonsiliasi.selisih_total",
-  "rekonsiliasi.temuan",
-  "rekonsiliasi.per_pesanan",
-  "strategi_harga.ringkasan",
-  "strategi_harga.per_produk",
-  "eksekutif.kpi",
-  "eksekutif.prioritas",
-  "usulan.daftar",
-  "penjualan.tren_harian",
-  "rekonsiliasi.perbandingan",
-  "eksekutif.narasi",
-  "provenance.workspace",
 ]);
 
 export const ANALYSIS_TEMPLATES: Record<

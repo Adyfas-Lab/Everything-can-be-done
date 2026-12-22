@@ -33,6 +33,7 @@ export const agentRuns = pgTable(
     status: text("status").notNull(),
     tokensIn: integer("tokens_in").notNull().default(0),
     tokensOut: integer("tokens_out").notNull().default(0),
+    metrics: jsonb("metrics").notNull().default(sql`'{}'::jsonb`),
     errorCode: text("error_code"),
     errorMessage: text("error_message"),
     startedAt: timestamp("started_at", { withTimezone: true })
@@ -52,7 +53,7 @@ export const agentRuns = pgTable(
     check("agent_runs_mode_check", sql`${table.mode} in ('message', 'resume')`),
     check(
       "agent_runs_status_check",
-      sql`${table.status} in ('running', 'completed', 'interrupted', 'failed', 'quota_exceeded', 'cancelled')`,
+      sql`${table.status} in ('running', 'completed', 'interrupted', 'partial', 'failed', 'quota_exceeded', 'cancelled')`,
     ),
     check("agent_runs_tokens_in_check", sql`${table.tokensIn} >= 0`),
     check("agent_runs_tokens_out_check", sql`${table.tokensOut} >= 0`),
@@ -130,6 +131,37 @@ export const userAnswers = pgTable(
   ],
 );
 
+export const messages = pgTable(
+  "messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    threadId: uuid("thread_id")
+      .notNull()
+      .references(() => threads.id, { onDelete: "cascade" }),
+    runId: uuid("run_id").references(() => agentRuns.id, {
+      onDelete: "set null",
+    }),
+    role: text("role").notNull(),
+    content: text("content").notNull(),
+    attachments: jsonb("attachments").notNull().default(sql`'[]'::jsonb`),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("messages_thread_created_idx").on(table.threadId, table.createdAt),
+    index("messages_workspace_idx").on(table.workspaceId),
+    check(
+      "messages_role_check",
+      sql`${table.role} in ('user', 'assistant', 'system', 'decision')`,
+    ),
+  ],
+);
+
 export type AgentRunRow = typeof agentRuns.$inferSelect;
 export type ToolTraceRow = typeof toolTraces.$inferSelect;
 export type UserAnswerRow = typeof userAnswers.$inferSelect;
+export type MessageRow = typeof messages.$inferSelect;

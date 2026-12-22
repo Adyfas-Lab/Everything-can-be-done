@@ -15,6 +15,7 @@ import {
 import { desc, sql } from "drizzle-orm";
 import { profiles } from "./identity";
 import { workspaces } from "./workspace";
+import { threads } from "./hitl";
 
 export const files = pgTable(
   "files",
@@ -23,6 +24,9 @@ export const files = pgTable(
     workspaceId: uuid("workspace_id")
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
+    threadId: uuid("thread_id").references(() => threads.id, {
+      onDelete: "set null",
+    }),
     kind: text("kind").notNull(),
     name: text("name").notNull(),
     mimeType: text("mime_type").notNull(),
@@ -53,7 +57,10 @@ export const files = pgTable(
   (table) => [
     unique("files_workspace_id_sha256_key").on(table.workspaceId, table.sha256),
     index("files_workspace_idx").on(table.workspaceId, desc(table.uploadedAt)),
-    check("files_kind_check", sql`${table.kind} in ('penjualan', 'income')`),
+    check(
+      "files_kind_check",
+      sql`${table.kind} in ('generic', 'penjualan', 'income')`,
+    ),
     check(
       "files_size_bytes_check",
       sql`${table.sizeBytes} > 0 and ${table.sizeBytes} <= 5242880`,

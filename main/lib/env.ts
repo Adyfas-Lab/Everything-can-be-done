@@ -14,6 +14,7 @@ const ServerEnvSchema = z.object({
   DEEPSEEK_API_KEY: z.string().min(1).optional(),
   DEEPSEEK_MODEL: z.string().min(1).default("deepseek-chat"),
   DEEPSEEK_BASE_URL: z.string().url().default("https://api.deepseek.com"),
+  ATHENA_LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 });
 
 function formatZodIssues(error: z.ZodError): string {
@@ -74,6 +75,7 @@ export function getServerEnv() {
     DEEPSEEK_API_KEY: emptyToUndefined(process.env.DEEPSEEK_API_KEY),
     DEEPSEEK_MODEL: emptyToUndefined(process.env.DEEPSEEK_MODEL),
     DEEPSEEK_BASE_URL: emptyToUndefined(process.env.DEEPSEEK_BASE_URL),
+    ATHENA_LOG_LEVEL: emptyToUndefined(process.env.ATHENA_LOG_LEVEL),
   });
 
   if (!parsed.success) {

@@ -8,6 +8,7 @@ export type AgentRunStatus =
   | "running"
   | "completed"
   | "interrupted"
+  | "partial"
   | "failed"
   | "quota_exceeded"
   | "cancelled";
@@ -73,6 +74,7 @@ export async function finishAgentRun(
     status: AgentRunStatus;
     tokensIn?: number;
     tokensOut?: number;
+    metrics?: Record<string, unknown>;
     errorCode?: string;
     errorMessage?: string;
   },
@@ -91,6 +93,7 @@ export async function finishAgentRun(
       ...(patch.tokensOut !== undefined
         ? { tokensOut: Math.max(0, Math.round(patch.tokensOut)) }
         : {}),
+      ...(patch.metrics !== undefined ? { metrics: patch.metrics } : {}),
       errorCode: patch.errorCode ?? null,
       errorMessage: truncatedError,
       finishedAt: new Date(),

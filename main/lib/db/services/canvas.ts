@@ -3,8 +3,6 @@ import {
   getComponentManifest,
   getPortShape,
   isCatalogComponent,
-  isSourceAccepted,
-  requiresSourceKey,
 } from "@/lib/ai-ui/catalog";
 import { detectCyclePath } from "@/lib/ai-ui/resolver";
 import {
@@ -15,6 +13,7 @@ import {
 import { getDb } from "@/lib/db/client";
 import {
   deleteComponentRow,
+  deleteFrameRow,
   deleteLinkRow,
   findComponentById,
   findFrameById,
@@ -31,7 +30,9 @@ import {
   touchFrame,
   updateComponentRow,
 } from "@/lib/db/repositories/canvas";
+import { insertCanvasRevision } from "@/lib/db/repositories/revisions";
 import { lockWorkspace } from "@/lib/db/repositories/workspaces";
+import { log } from "@/lib/observability/log";
 
 export const MAX_FRAMES_PER_WORKSPACE = 12;
 export const MAX_COMPONENTS_PER_FRAME = 50;
@@ -193,39 +194,68 @@ export async function listCanvasesService(params: { workspaceId: string }) {
   });
 }
 
+export async function deleteCanvasService(params: {
+  workspaceId: string;
+  actorId: string;
+  canvasId: string;
+}) {
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    await lockWorkspace(tx, params.workspaceId, params.actorId);
+    const frame = await findFrameById(tx, params.workspaceId, params.canvasId);
+    if (!frame) {
+      throw new AppApiError(
+        "CANVAS_NOT_FOUND",
+        `Canvas frame "${params.canvasId}" not found.`,
+        404,
+      );
+    }
+
+    const removedComponents = await listComponentsByCanvas(
+      tx,
+      params.workspaceId,
+      params.canvasId,
+    );
+    await deleteFrameRow(tx, params.workspaceId, params.canvasId);
+    await insertCanvasRevision(tx, {
+      workspaceId: params.workspaceId,
+      canvasId: null,
+      actor: "agent",
+      snapshot: {
+        op: "canvas_deleted",
+        deleted_canvas_id: frame.id,
+        deleted_name: frame.name,
+        removed_component_count: removedComponents.length,
+      },
+    });
+    log.info("widget.deleted", {
+      canvas_id: frame.id,
+      kind: "canvas",
+      removed_component_count: removedComponents.length,
+    });
+    return {
+      deleted_id: frame.id,
+      removed_component_count: removedComponents.length,
+    };
+  });
+}
+
 function validateSourceForType(
   type: WidgetComponentType,
   sourceKey: string | null,
+  datasetId: string | null,
 ): void {
   if (type === "input_field") {
-    if (sourceKey !== null) {
+    if (sourceKey !== null || datasetId !== null) {
       throw new AppApiError(
         "COMPONENT_INCOMPATIBLE",
-        "Komponen input_field tidak boleh memiliki source_key.",
+        "input_field cannot bind to a source_key or dataset_id.",
         400,
       );
     }
     return;
   }
-
-  if (sourceKey === null) {
-    if (requiresSourceKey(type)) {
-      throw new AppApiError(
-        "COMPONENT_INCOMPATIBLE",
-        `Komponen ${type} wajib memiliki source_key yang valid.`,
-        400,
-      );
-    }
-    return;
-  }
-
-  if (!isSourceAccepted(type, sourceKey)) {
-    throw new AppApiError(
-      "COMPONENT_INCOMPATIBLE",
-      `Sumber "${sourceKey}" tidak kompatibel dengan tipe ${type}.`,
-      400,
-    );
-  }
+  // Widgets bind dynamically via datasetId + mapping; legacy sourceKey is accepted only when null/optional.
 }
 
 export async function addComponentService(params: {
@@ -235,14 +265,19 @@ export async function addComponentService(params: {
   tipe: string;
   judul: string;
   sumber?: string | null;
+  datasetId?: string | null;
+  datasetVersion?: number | null;
+  mapping?: Record<string, unknown>;
+  provenance?: Record<string, unknown>;
   props?: unknown;
   ukuran?: CanvasSize;
   setelahId?: string | null;
+  runId?: string | null;
 }) {
   if (!isCatalogComponent(params.tipe)) {
     throw new AppApiError(
       "VALIDATION_ERROR",
-      `Tipe komponen "${params.tipe}" tidak terdaftar di katalog.`,
+      `Component type "${params.tipe}" is not registered.`,
       400,
     );
   }
@@ -252,7 +287,7 @@ export async function addComponentService(params: {
   if (!judul || judul.length > 120) {
     throw new AppApiError(
       "VALIDATION_ERROR",
-      "Judul komponen harus berisi 1 sampai 120 karakter.",
+      "Widget title must be 1 to 120 characters.",
       400,
     );
   }
@@ -261,7 +296,8 @@ export async function addComponentService(params: {
     params.sumber === undefined || params.sumber === null || params.sumber.trim() === ""
       ? null
       : params.sumber.trim();
-  validateSourceForType(type, sourceKey);
+  const datasetId = params.datasetId?.trim() || null;
+  validateSourceForType(type, sourceKey, datasetId);
 
   const propsCheck = validateComponentConfigProps(type, params.props);
   if (!propsCheck.ok) {
@@ -277,7 +313,7 @@ export async function addComponentService(params: {
     if (!frame) {
       throw new AppApiError(
         "CANVAS_NOT_FOUND",
-        `Frame kanvas "${params.canvasId}" tidak ditemukan.`,
+        `Canvas frame "${params.canvasId}" not found.`,
         404,
       );
     }
@@ -290,7 +326,7 @@ export async function addComponentService(params: {
     if (existing.length >= MAX_COMPONENTS_PER_FRAME) {
       throw new AppApiError(
         "VALIDATION_ERROR",
-        `Jumlah komponen maksimum per frame adalah ${MAX_COMPONENTS_PER_FRAME}.`,
+        `Maximum widgets per frame is ${MAX_COMPONENTS_PER_FRAME}.`,
         400,
       );
     }
@@ -301,7 +337,7 @@ export async function addComponentService(params: {
       if (idx === -1) {
         throw new AppApiError(
           "COMPONENT_NOT_FOUND",
-          `Komponen acuan "${params.setelahId}" tidak ditemukan di frame ini.`,
+          `Anchor component "${params.setelahId}" not found in this frame.`,
           404,
         );
       }
@@ -315,6 +351,10 @@ export async function addComponentService(params: {
       componentType: type,
       title: judul,
       sourceKey,
+      datasetId,
+      datasetVersion: params.datasetVersion ?? null,
+      mapping: params.mapping ?? {},
+      provenance: params.provenance ?? {},
       props: propsCheck.data,
       position: maxPos + 1,
       size: ukuran,
@@ -333,6 +373,32 @@ export async function addComponentService(params: {
     }
 
     await touchFrame(tx, params.workspaceId, params.canvasId);
+    await insertCanvasRevision(tx, {
+      workspaceId: params.workspaceId,
+      canvasId: params.canvasId,
+      actor: "agent",
+      runId: params.runId ?? null,
+      snapshot: {
+        op: "widget_created",
+        widget_id: inserted.id,
+        canvas_id: inserted.canvasId,
+        component_type: inserted.componentType,
+        title: inserted.title,
+        dataset_id: inserted.datasetId ?? null,
+        dataset_version: inserted.datasetVersion ?? null,
+        mapping: (inserted.mapping as Record<string, unknown>) ?? {},
+        size: inserted.size,
+        position: insertIndex,
+      },
+    });
+
+    log.info("widget.created", {
+      canvas_id: inserted.canvasId,
+      widget_id: inserted.id,
+      component_type: inserted.componentType,
+      dataset_id: inserted.datasetId ?? null,
+      actor: "agent",
+    });
 
     return {
       id: inserted.id,
@@ -340,6 +406,9 @@ export async function addComponentService(params: {
       tipe: inserted.componentType as WidgetComponentType,
       judul: inserted.title,
       sumber: inserted.sourceKey ?? null,
+      dataset_id: inserted.datasetId ?? null,
+      dataset_version: inserted.datasetVersion ?? null,
+      mapping: (inserted.mapping as Record<string, unknown>) ?? {},
       props: (inserted.props as Record<string, unknown>) ?? {},
       input_value: null,
       ukuran: inserted.size as CanvasSize,
@@ -352,9 +421,14 @@ export async function updateComponentService(params: {
   workspaceId: string;
   actorId: string;
   komponenId: string;
+  runId?: string | null;
   patch: {
     judul?: string;
     sumber?: string | null;
+    datasetId?: string | null;
+    datasetVersion?: number | null;
+    mapping?: Record<string, unknown>;
+    provenance?: Record<string, unknown>;
     props?: unknown;
     ukuran?: CanvasSize;
     tipe?: string;
@@ -403,7 +477,23 @@ export async function updateComponentService(params: {
           ? null
           : params.patch.sumber.trim()
         : existing.sourceKey ?? null;
-    validateSourceForType(nextType, nextSourceKey);
+    const nextDatasetId =
+      params.patch.datasetId !== undefined
+        ? params.patch.datasetId?.trim() || null
+        : existing.datasetId ?? null;
+    const nextDatasetVersion =
+      params.patch.datasetVersion !== undefined
+        ? params.patch.datasetVersion
+        : existing.datasetVersion ?? null;
+    const nextMapping =
+      params.patch.mapping !== undefined
+        ? params.patch.mapping
+        : (existing.mapping as Record<string, unknown>) ?? {};
+    const nextProvenance =
+      params.patch.provenance !== undefined
+        ? params.patch.provenance
+        : (existing.provenance as Record<string, unknown>) ?? {};
+    validateSourceForType(nextType, nextSourceKey, nextDatasetId);
 
     let nextProps = (existing.props as Record<string, unknown>) ?? {};
     if (params.patch.props !== undefined) {
@@ -489,10 +579,37 @@ export async function updateComponentService(params: {
       componentType: nextType,
       title: nextTitle,
       sourceKey: nextSourceKey,
+      datasetId: nextDatasetId,
+      datasetVersion: nextDatasetVersion,
+      mapping: nextMapping,
+      provenance: nextProvenance,
       props: nextProps,
       size: params.patch.ukuran ?? existing.size,
     });
     await touchFrame(tx, params.workspaceId, existing.canvasId);
+    await insertCanvasRevision(tx, {
+      workspaceId: params.workspaceId,
+      canvasId: updated.canvasId,
+      actor: "agent",
+      runId: params.runId ?? null,
+      snapshot: {
+        op: "widget_updated",
+        widget_id: updated.id,
+        canvas_id: updated.canvasId,
+        component_type: updated.componentType,
+        title: updated.title,
+        dataset_id: updated.datasetId ?? null,
+        dataset_version: updated.datasetVersion ?? null,
+        mapping: (updated.mapping as Record<string, unknown>) ?? {},
+        size: updated.size,
+      },
+    });
+    log.info("widget.updated", {
+      canvas_id: updated.canvasId,
+      widget_id: updated.id,
+      dataset_id: updated.datasetId ?? null,
+      actor: "agent",
+    });
 
     return {
       id: updated.id,
@@ -500,6 +617,9 @@ export async function updateComponentService(params: {
       tipe: updated.componentType as WidgetComponentType,
       judul: updated.title,
       sumber: updated.sourceKey ?? null,
+      dataset_id: updated.datasetId ?? null,
+      dataset_version: updated.datasetVersion ?? null,
+      mapping: (updated.mapping as Record<string, unknown>) ?? {},
       props: (updated.props as Record<string, unknown>) ?? {},
       input_value: readInputValue(updated.inputValue),
       ukuran: updated.size as CanvasSize,
@@ -550,6 +670,23 @@ export async function deleteComponentService(params: {
       remaining.map((c) => c.id),
     );
     await touchFrame(tx, params.workspaceId, existing.canvasId);
+    await insertCanvasRevision(tx, {
+      workspaceId: params.workspaceId,
+      canvasId: existing.canvasId,
+      actor: "agent",
+      snapshot: {
+        op: "widget_deleted",
+        deleted_id: existing.id,
+        canvas_id: existing.canvasId,
+        removed_link_ids: removedLinkIds,
+      },
+    });
+    log.info("widget.deleted", {
+      canvas_id: existing.canvasId,
+      widget_id: existing.id,
+      removed_link_count: removedLinkIds.length,
+      actor: "agent",
+    });
 
     return {
       deleted_id: existing.id,

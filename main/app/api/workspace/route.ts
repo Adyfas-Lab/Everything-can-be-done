@@ -10,10 +10,7 @@ import {
   saveLayoutService,
   setInputValueService,
 } from "@/lib/db/services/canvas";
-import {
-  loadWorkspaceSnapshot,
-  seedDemoAction,
-} from "@/lib/db/services/workspace";
+import { loadWorkspaceSnapshot } from "@/lib/db/services/workspace";
 
 const MAX_WORKSPACE_POST_BYTES = 64 * 1024;
 
@@ -30,11 +27,6 @@ export async function GET(request: Request) {
     return apiErrorToResponse(err);
   }
 }
-
-const SeedDemoSchema = z.object({
-  workspaceId: z.string().min(1).optional(),
-  action: z.literal("seed_demo"),
-});
 
 const DecideActionSchema = z.object({
   workspaceId: z.string().min(1).optional(),
@@ -68,7 +60,6 @@ const SetInputValueSchema = z.object({
 });
 
 const WorkspacePostSchema = z.discriminatedUnion("action", [
-  SeedDemoSchema,
   DecideActionSchema,
   UndoAuditSchema,
   SaveLayoutSchema,
@@ -86,13 +77,13 @@ export async function POST(request: Request) {
   try {
     rawBody = await request.text();
   } catch {
-    return jsonError("INVALID_JSON", "Body JSON tidak valid.", 400);
+    return jsonError("INVALID_JSON", "Invalid JSON body.", 400);
   }
 
   if (Buffer.byteLength(rawBody, "utf8") > MAX_WORKSPACE_POST_BYTES) {
     return jsonError(
       "VALIDATION_ERROR",
-      "Ukuran payload melebihi batas maksimum 64 KB.",
+      "Payload exceeds maximum 64 KB.",
       413,
     );
   }
@@ -101,14 +92,14 @@ export async function POST(request: Request) {
   try {
     body = JSON.parse(rawBody);
   } catch {
-    return jsonError("INVALID_JSON", "Body JSON tidak valid.", 400);
+    return jsonError("INVALID_JSON", "Invalid JSON body.", 400);
   }
 
   const parsed = WorkspacePostSchema.safeParse(body);
   if (!parsed.success) {
     return jsonError(
       "VALIDATION_ERROR",
-      "Payload tidak valid.",
+      "Invalid payload.",
       400,
       parsed.error.flatten(),
     );
@@ -119,19 +110,7 @@ export async function POST(request: Request) {
     const context = await resolveAccountContext(user, parsed.data.workspaceId);
 
     if (!context.limits.isActive) {
-      throw new AppApiError(
-        "ACCOUNT_INACTIVE",
-        "Akun tidak aktif. Hubungi admin untuk mengaktifkan kembali.",
-        403,
-      );
-    }
-
-    if (parsed.data.action === "seed_demo") {
-      await seedDemoAction({
-        workspaceId: context.workspaceId,
-        actorId: user.id,
-      });
-      return Response.json(await loadWorkspaceSnapshot(context.workspaceId));
+      throw new AppApiError("ACCOUNT_INACTIVE", "Account is inactive.", 403);
     }
 
     if (parsed.data.action === "decide_action") {

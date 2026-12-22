@@ -33,11 +33,17 @@ export {
   canvasComponents,
   canvases,
   canvasLinks,
+  canvasRevisions,
+  datasetRows,
   datasets,
+  recipes,
   type CanvasComponentRow,
   type CanvasLinkRow,
+  type CanvasRevisionRow,
   type CanvasRow,
+  type DatasetDataRow,
   type DatasetRow,
+  type RecipeRow,
 } from "./datasets";
 
 export {
@@ -55,9 +61,11 @@ export {
 
 export {
   agentRuns,
+  messages,
   toolTraces,
   userAnswers,
   type AgentRunRow,
+  type MessageRow,
   type ToolTraceRow,
   type UserAnswerRow,
 } from "./observability";

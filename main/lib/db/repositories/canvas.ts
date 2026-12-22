@@ -113,6 +113,18 @@ export async function findComponentById(
   return row ?? null;
 }
 
+export async function deleteFrameRow(
+  tx: DbTx,
+  workspaceId: string,
+  canvasId: string,
+): Promise<boolean> {
+  const [deleted] = await tx
+    .delete(canvases)
+    .where(and(eq(canvases.workspaceId, workspaceId), eq(canvases.id, canvasId)))
+    .returning({ id: canvases.id });
+  return Boolean(deleted);
+}
+
 export async function insertComponent(
   tx: DbTx,
   params: {
@@ -121,6 +133,10 @@ export async function insertComponent(
     componentType: string;
     title: string;
     sourceKey: string | null;
+    datasetId?: string | null;
+    datasetVersion?: number | null;
+    mapping?: Record<string, unknown>;
+    provenance?: Record<string, unknown>;
     props: Record<string, unknown>;
     position: number;
     size: string;
@@ -135,6 +151,10 @@ export async function insertComponent(
       componentType: params.componentType,
       title: params.title,
       sourceKey: params.sourceKey,
+      datasetId: params.datasetId ?? null,
+      datasetVersion: params.datasetVersion ?? null,
+      mapping: params.mapping ?? {},
+      provenance: params.provenance ?? {},
       props: params.props,
       inputValue: null,
       position: params.position,
@@ -153,6 +173,10 @@ export async function updateComponentRow(
     componentType: string;
     title: string;
     sourceKey: string | null;
+    datasetId: string | null;
+    datasetVersion: number | null;
+    mapping: Record<string, unknown>;
+    provenance: Record<string, unknown>;
     props: Record<string, unknown>;
     inputValue: number | string | null;
     size: string;

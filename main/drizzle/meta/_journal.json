@@ -36,6 +36,20 @@
       "when": 1797763010000,
       "tag": "0004_canvas_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797936260454,
+      "tag": "0005_generic_agent_mechanism",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797936261454,
+      "tag": "0006_generic_agent_rls",
+      "breakpoints": true
     }
   ]
 }

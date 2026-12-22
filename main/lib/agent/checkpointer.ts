@@ -31,6 +31,10 @@ export function buildPgPoolConfig(rawConnectionString: string): PoolConfig {
   return {
     connectionString: parsed.toString(),
     ...(ssl ? { ssl } : {}),
+    connectionTimeoutMillis: 15_000,
+    idleTimeoutMillis: 20_000,
+    query_timeout: 20_000,
+    max: 5,
   };
 }
 

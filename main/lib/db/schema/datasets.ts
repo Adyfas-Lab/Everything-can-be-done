@@ -14,6 +14,7 @@ import {
 import { desc, sql } from "drizzle-orm";
 import { profiles } from "./identity";
 import { workspaces } from "./workspace";
+import { threads } from "./hitl";
 
 export const datasets = pgTable(
   "datasets",
@@ -22,15 +23,24 @@ export const datasets = pgTable(
     workspaceId: uuid("workspace_id")
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
+    threadId: uuid("thread_id").references(() => threads.id, {
+      onDelete: "cascade",
+    }),
+    name: text("name").notNull().default(""),
     kind: text("kind").notNull(),
     version: integer("version").notNull(),
     sourceFileIds: uuid("source_file_ids")
       .array()
       .notNull()
       .default(sql`'{}'::uuid[]`),
+    columns: jsonb("columns").notNull().default(sql`'[]'::jsonb`),
+    rowCount: integer("row_count").notNull().default(0),
+    provenance: jsonb("provenance").notNull().default(sql`'{}'::jsonb`),
+    contentHash: text("content_hash"),
+    createdByRole: text("created_by_role").notNull().default("agent"),
     parameters: jsonb("parameters").notNull().default(sql`'{}'::jsonb`),
-    payload: jsonb("payload").notNull(),
-    isActive: boolean("is_active").notNull().default(false),
+    payload: jsonb("payload").notNull().default(sql`'{}'::jsonb`),
+    isActive: boolean("is_active").notNull().default(true),
     createdBy: uuid("created_by").references(() => profiles.id, {
       onDelete: "set null",
     }),
@@ -39,24 +49,89 @@ export const datasets = pgTable(
       .defaultNow(),
   },
   (table) => [
-    unique("datasets_workspace_id_kind_version_key").on(
+    uniqueIndex("datasets_thread_name_version_key")
+      .on(table.threadId, table.name, table.version)
+      .where(sql`${table.threadId} is not null`),
+    index("datasets_thread_idx").on(
       table.workspaceId,
-      table.kind,
-      table.version,
+      table.threadId,
+      table.name,
+      desc(table.version),
     ),
-    uniqueIndex("datasets_one_active_per_kind")
-      .on(table.workspaceId, table.kind)
-      .where(sql`${table.isActive} = true`),
     index("datasets_workspace_idx").on(
       table.workspaceId,
       table.kind,
       desc(table.version),
     ),
-    check(
-      "datasets_kind_check",
-      sql`${table.kind} in ('estimasi', 'rekonsiliasi', 'strategi_harga', 'ringkasan_eksekutif')`,
-    ),
+    check("datasets_kind_check", sql`${table.kind} in ('raw', 'derived')`),
     check("datasets_version_check", sql`${table.version} >= 1`),
+    check("datasets_row_count_check", sql`${table.rowCount} >= 0`),
+    check(
+      "datasets_created_by_role_check",
+      sql`${table.createdByRole} in ('user', 'agent')`,
+    ),
+  ],
+);
+
+export const datasetRows = pgTable(
+  "dataset_rows",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    datasetId: uuid("dataset_id")
+      .notNull()
+      .references(() => datasets.id, { onDelete: "cascade" }),
+    rowIndex: integer("row_index").notNull(),
+    data: jsonb("data").notNull(),
+  },
+  (table) => [
+    unique("dataset_rows_dataset_row_index_key").on(
+      table.datasetId,
+      table.rowIndex,
+    ),
+    index("dataset_rows_workspace_idx").on(table.workspaceId),
+    check("dataset_rows_row_index_check", sql`${table.rowIndex} >= 0`),
+  ],
+);
+
+export const recipes = pgTable(
+  "recipes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    threadId: uuid("thread_id")
+      .notNull()
+      .references(() => threads.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    spec: jsonb("spec").notNull(),
+    outputColumns: jsonb("output_columns").notNull().default(sql`'[]'::jsonb`),
+    version: integer("version").notNull().default(1),
+    createdBy: text("created_by").notNull().default("agent"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique("recipes_thread_name_version_key").on(
+      table.threadId,
+      table.name,
+      table.version,
+    ),
+    index("recipes_workspace_thread_idx").on(table.workspaceId, table.threadId),
+    check("recipes_name_check", sql`length(trim(${table.name})) > 0`),
+    check("recipes_version_check", sql`${table.version} >= 1`),
+    check(
+      "recipes_created_by_check",
+      sql`${table.createdBy} in ('agent', 'user')`,
+    ),
   ],
 );
 
@@ -67,7 +142,7 @@ export const canvases = pgTable(
     workspaceId: uuid("workspace_id")
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
-    name: text("name").notNull().default("Utama"),
+    name: text("name").notNull().default("Main"),
     description: text("description"),
     position: integer("position").notNull().default(0),
     createdBy: uuid("created_by").references(() => profiles.id, {
@@ -104,6 +179,12 @@ export const canvasComponents = pgTable(
     componentType: text("component_type").notNull(),
     title: text("title").notNull(),
     sourceKey: text("source_key"),
+    datasetId: uuid("dataset_id").references(() => datasets.id, {
+      onDelete: "set null",
+    }),
+    datasetVersion: integer("dataset_version"),
+    mapping: jsonb("mapping").notNull().default(sql`'{}'::jsonb`),
+    provenance: jsonb("provenance").notNull().default(sql`'{}'::jsonb`),
     props: jsonb("props").notNull().default(sql`'{}'::jsonb`),
     inputValue: jsonb("input_value"),
     position: integer("position").notNull().default(0),
@@ -124,6 +205,7 @@ export const canvasComponents = pgTable(
       table.position,
     ),
     index("canvas_components_workspace_idx").on(table.workspaceId),
+    index("canvas_components_dataset_idx").on(table.datasetId),
     uniqueIndex("canvas_components_canvas_position_unique").on(
       table.canvasId,
       table.position,
@@ -203,7 +285,45 @@ export const canvasLinks = pgTable(
   ],
 );
 
+export const canvasRevisions = pgTable(
+  "canvas_revisions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    canvasId: uuid("canvas_id").references(() => canvases.id, {
+      onDelete: "set null",
+    }),
+    revision: integer("revision").notNull(),
+    snapshot: jsonb("snapshot").notNull(),
+    actor: text("actor").notNull().default("agent"),
+    runId: uuid("run_id"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("canvas_revisions_workspace_idx").on(
+      table.workspaceId,
+      desc(table.createdAt),
+    ),
+    index("canvas_revisions_canvas_idx").on(
+      table.canvasId,
+      desc(table.revision),
+    ),
+    check("canvas_revisions_revision_check", sql`${table.revision} >= 1`),
+    check(
+      "canvas_revisions_actor_check",
+      sql`${table.actor} in ('agent', 'user', 'system')`,
+    ),
+  ],
+);
+
 export type DatasetRow = typeof datasets.$inferSelect;
+export type DatasetDataRow = typeof datasetRows.$inferSelect;
+export type RecipeRow = typeof recipes.$inferSelect;
 export type CanvasRow = typeof canvases.$inferSelect;
 export type CanvasComponentRow = typeof canvasComponents.$inferSelect;
 export type CanvasLinkRow = typeof canvasLinks.$inferSelect;
+export type CanvasRevisionRow = typeof canvasRevisions.$inferSelect;

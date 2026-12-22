@@ -22,7 +22,7 @@ import type {
   WorkspaceSnapshotData,
 } from "@/lib/ai-ui/schemas";
 import type { PlanTask } from "@/lib/agent/state";
-import type { ToolTraceEntry } from "@/lib/agent/trace";
+import type { ToolTraceEntry } from "./ToolTracePanel";
 import type { FileJenis } from "@/lib/analysis/types";
 import { streamAgentSse, type AgentStreamPayload } from "@/lib/sse";
 import type { SidebarThread } from "@/lib/type/sidebar-types";
@@ -460,41 +460,14 @@ export function WorkspaceProvider({
             }
           } else if (ev.event === "plan_updated") {
             setPlanSteps(ev.data.steps);
-          } else if (ev.event === "tool_started") {
-            setTraces((prev) => [
-              ...prev,
-              {
-                traceId: ev.data.trace_id,
-                tool: ev.data.tool,
-                argsRingkas: ev.data.args_ringkas,
-                status: "running",
-                startedAt: ev.data.started_at,
-              },
-            ]);
-          } else if (ev.event === "tool_finished") {
-            setTraces((prev) =>
-              prev.map((t) =>
-                t.traceId === ev.data.trace_id
-                  ? {
-                      ...t,
-                      status: ev.data.status,
-                      durasiMs: ev.data.durasi_ms,
-                      ringkasan: ev.data.ringkasan,
-                    }
-                  : t,
-              ),
-            );
+          } else if (ev.event === "phase") {
+            if (ev.data.state === "done") {
+              setAgentStatus((prev) => (prev === "error" || prev === "menunggu_input" ? prev : "siap"));
+            } else {
+              setAgentStatus("berjalan");
+            }
           } else if (ev.event === "canvas_updated") {
-            setSnapshot((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    canvases: ev.data.canvases,
-                    components: ev.data.components,
-                    links: ev.data.links,
-                  }
-                : prev,
-            );
+            void fetchSnapshot();
             setUndoStack([]);
             setRedoStack([]);
           } else if (ev.event === "usage_updated" && ev.data.quota) {
@@ -507,16 +480,21 @@ export function WorkspaceProvider({
               isActive: resolvedActive,
             }));
           } else if (ev.event === "message_delta") {
-            if (ev.data.teks.trim()) {
+            if (ev.data.teks) {
               appendMessage(targetThreadId, "assistant", ev.data.teks);
             }
-          } else if (ev.event === "input_required") {
+          } else if (ev.event === "decision_required") {
             interrupted = true;
-            setPendingQuestion(ev.data as QuestionInterruptData);
-            setAgentStatus("menunggu_input");
-          } else if (ev.event === "approval_required") {
-            interrupted = true;
-            setPendingApproval(ev.data as ApprovalInterruptData);
+            if (ev.data.kind === "approval") {
+              setPendingApproval(ev.data as unknown as ApprovalInterruptData);
+            } else {
+              setPendingQuestion({
+                type: "question",
+                question_id: ev.data.decision_id,
+                pertanyaan: ev.data.question,
+                pilihan: ev.data.options?.map((o) => String(o.label)),
+              } as QuestionInterruptData);
+            }
             setAgentStatus("menunggu_input");
           } else if (ev.event === "error") {
             setAgentError(ev.data.pesan);
@@ -779,19 +757,8 @@ export function WorkspaceProvider({
   );
 
   const seedDemo = useCallback(async () => {
-    setCanvasLoading(true);
-    setCanvasError(null);
-    try {
-      await postWorkspaceAction({ action: "seed_demo" });
-      showToast("Data demo berhasil dimuat");
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Gagal memuat data demo.",
-      );
-    } finally {
-      setCanvasLoading(false);
-    }
-  }, [postWorkspaceAction, showToast]);
+    showToast("Data demo telah dihapus dari mode produksi.");
+  }, [showToast]);
 
   const switchTemplate = useCallback(
     async (key: TemplateKey) => {

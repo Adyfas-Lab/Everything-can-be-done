@@ -3,127 +3,180 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildPgPoolConfig } from "@/lib/agent/checkpointer";
 import {
+  DecisionResumeSchema,
   ResumePayloadSchema,
   normalizeResumePayload,
 } from "@/lib/agent/resume";
 import {
   AGENT_TOOLS,
+  APPROVAL_GATED_TOOLS,
+  READ_ONLY_TOOLS,
   TOOL_ALLOWLIST,
-  periksaTool,
-  tambahKomponenTool,
-  ubahKomponenTool,
+  validateToolCall,
 } from "@/lib/agent/tools";
+import type { RunSnapshot } from "@/lib/agent/snapshot";
 
 const EXPECTED_TOOLS = [
-  "perbarui_rencana",
-  "tanya_pengguna",
-  "baca_file",
-  "petakan_kolom",
-  "simpan_hpp",
-  "muat_data_demo",
-  "hitung_estimasi_laba",
-  "cocokkan_income",
-  "jalankan_analisis",
-  "verifikasi_hasil",
-  "usulkan_tindakan",
-  "terapkan_perubahan",
-  "daftar_komponen",
-  "buat_kanvas",
-  "daftar_kanvas",
-  "tambah_komponen",
-  "ubah_komponen",
-  "hapus_komponen",
-  "pindah_komponen",
-  "hubungkan_kanvas",
-  "putus_hubungan",
+  "list_datasets",
+  "profile_dataset",
+  "sample_rows",
+  "distinct_values",
+  "create_dataset",
+  "run_query",
+  "list_recipes",
+  "save_recipe",
+  "use_recipe",
+  "update_data_dictionary",
+  "copy_dataset_snapshot",
+  "list_canvases",
+  "create_canvas",
+  "delete_canvas",
+  "create_widget",
+  "update_widget",
+  "delete_widget",
+  "move_widget",
+  "link_canvases",
+  "unlink_canvases",
+  "update_plan",
+  "request_decision",
 ];
 
-describe("agent tools and resume contract", () => {
-  it("registers the exact 21 final tools without removed legacy tools", () => {
-    expect(AGENT_TOOLS).toHaveLength(21);
+function createEmptySnapshot(): RunSnapshot {
+  return {
+    workspaceId: "ws1",
+    threadId: "th1",
+    datasets: new Map([
+      [
+        "d1",
+        {
+          id: "d1",
+          workspaceId: "ws1",
+          threadId: "th1",
+          name: "orders",
+          kind: "raw",
+          version: 1,
+          columns: [],
+          rowCount: 0,
+          provenance: {},
+          createdByRole: "user",
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    ]),
+    datasetRowsCache: new Map(),
+    recipes: new Map(),
+    canvases: new Map([
+      ["c1", { id: "c1", name: "Main", description: null, position: 0 }],
+    ]),
+    components: new Map([
+      [
+        "w1",
+        {
+          id: "w1",
+          canvasId: "c1",
+          componentType: "table",
+          title: "Table",
+          datasetId: "d1",
+          datasetVersion: 1,
+          mapping: {},
+          props: {},
+          inputValue: null,
+          position: 0,
+          size: "penuh",
+        },
+      ],
+    ]),
+    links: new Map(),
+    recentMessages: [],
+    approvedTargets: new Set(),
+    queryCache: new Map(),
+    hydrateCount: 1,
+    hydrateMs: 1,
+  };
+}
+
+describe("generic agent tools and resume contract", () => {
+  it("registers the exact 22 generic English tools without legacy domain or demo tools", () => {
+    expect(AGENT_TOOLS).toHaveLength(22);
     expect([...TOOL_ALLOWLIST].sort()).toEqual([...EXPECTED_TOOLS].sort());
-    expect(TOOL_ALLOWLIST.has("analisis_bisnis")).toBe(false);
-    expect(TOOL_ALLOWLIST.has("ubah_widget")).toBe(false);
+    expect(TOOL_ALLOWLIST.has("muat_data_demo")).toBe(false);
+    expect(TOOL_ALLOWLIST.has("simpan_hpp")).toBe(false);
+    expect(TOOL_ALLOWLIST.has("hitung_estimasi_laba")).toBe(false);
+    expect(TOOL_ALLOWLIST.has("cocokkan_income")).toBe(false);
+    expect(TOOL_ALLOWLIST.has("verifikasi_hasil")).toBe(false);
+    expect(READ_ONLY_TOOLS.has("list_datasets")).toBe(true);
+    expect(READ_ONLY_TOOLS.has("profile_dataset")).toBe(true);
+    expect(APPROVAL_GATED_TOOLS.has("delete_canvas")).toBe(true);
   });
 
-  it("forbids input_value inside tambah_komponen and ubah_komponen tool schemas", () => {
-    const addShape = (tambahKomponenTool.schema as unknown as { shape?: Record<string, unknown> }).shape ?? {};
-    const editShape = (ubahKomponenTool.schema as unknown as { shape?: Record<string, unknown> }).shape ?? {};
-    expect("input_value" in addShape).toBe(false);
-    expect("input_value" in editShape).toBe(false);
+  it("enforces reference existence and approval invariants only (no domain guards)", () => {
+    const snap = createEmptySnapshot();
+
+    expect(validateToolCall("profile_dataset", { dataset_id: "d1" }, snap)).toBeNull();
+    expect(validateToolCall("profile_dataset", { dataset_id: "missing" }, snap)?.code).toBe(
+      "DATASET_NOT_FOUND",
+    );
+    expect(validateToolCall("create_widget", { canvas_id: "c1" }, snap)).toBeNull();
+    expect(validateToolCall("create_widget", { canvas_id: "other" }, snap)?.code).toBe("NOT_FOUND");
+    expect(validateToolCall("delete_canvas", { canvas_id: "c1" }, snap)?.code).toBe(
+      "APPROVAL_REQUIRED",
+    );
+
+    snap.approvedTargets.add("delete_canvas:c1");
+    expect(validateToolCall("delete_canvas", { canvas_id: "c1" }, snap)).toBeNull();
+    expect(validateToolCall("unknown_tool", {}, snap)?.code).toBe("NOT_FOUND");
   });
 
-  it("enforces workspace ownership and analysis prerequisites in periksaTool", () => {
-    const ctx = {
-      workspaceId: "ws1",
-      hppKosong: ["Topi"],
-      adaEstimasi: false,
-      fileIds: new Set(["f1"]),
-      actionStatuses: new Map([["a1", "diusulkan"]]),
-      canvasIds: new Set(["c1"]),
-      componentIds: new Set(["k1", "k2"]),
-      linkIds: new Set(["l1"]),
-    };
+  it("normalizes decision, question, and approval resume payloads", () => {
+    const d = DecisionResumeSchema.parse({
+      kind: "decision",
+      decision_id: "dec_123",
+      answer: { A: 50000 },
+      approved: true,
+    });
+    expect(normalizeResumePayload(d, [{ decision_id: "dec_123" }])).toEqual({
+      answer: { A: 50000 },
+      approved: true,
+      note: undefined,
+    });
 
-    expect(periksaTool("tambah_komponen", { canvas_id: "c1" }, ctx)).toBeNull();
-    expect(periksaTool("tambah_komponen", { canvas_id: "other" }, ctx)).toContain("Ditolak");
-    expect(periksaTool("ubah_komponen", { komponen_id: "other" }, ctx)).toContain("Ditolak");
-    expect(periksaTool("hapus_komponen", { komponen_id: "k1" }, ctx)).toBeNull();
-    expect(periksaTool("hubungkan_kanvas", { sumber_komponen_id: "k1", target_komponen_id: "k2" }, ctx)).toBeNull();
-    expect(periksaTool("hubungkan_kanvas", { sumber_komponen_id: "k1", target_komponen_id: "x" }, ctx)).toContain("Ditolak");
-    expect(periksaTool("putus_hubungan", { link_id: "other" }, ctx)).toContain("Ditolak");
-    expect(periksaTool("jalankan_analisis", { jenis: "estimasi_laba" }, ctx)).toContain("HPP");
-    expect(periksaTool("jalankan_analisis", { jenis: "rekonsiliasi_income" }, ctx)).toContain("estimasi");
-    expect(periksaTool("analisis_bisnis", {}, ctx)).toContain("tidak dikenal");
-  });
-
-  it("normalizes valid question and approval payloads", () => {
     const q = ResumePayloadSchema.parse({
       kind: "question",
-      question_id: "q_hpp_topi",
+      question_id: "dec_q1",
       answer: 45000,
     });
-    expect(
-      normalizeResumePayload(q, [
-        { type: "question", question_id: "q_hpp_topi" },
-      ]),
-    ).toBe(45000);
+    expect(normalizeResumePayload(q, [{ decision_id: "dec_q1" }])).toEqual({
+      answer: 45000,
+    });
 
     const a = ResumePayloadSchema.parse({
       kind: "approval",
-      action_id: "11111111-1111-4111-8111-111111111111",
-      decision: "ubah",
-      parameter_final: { harga_baru: 65000 },
-      catatan: "Naik bertahap",
+      decision: "approve",
+      note: "Confirmed",
     });
-    expect(normalizeResumePayload(a, [{ type: "approval" }])).toEqual({
-      decision: "ubah",
-      parameter_final: { harga_baru: 65000 },
-      catatan: "Naik bertahap",
+    expect(normalizeResumePayload(a, [{ kind: "approval" }])).toEqual({
+      decision: "approve",
+      approved: true,
+      note: "Confirmed",
     });
   });
 
-  it("rejects resume when thread has no pending interrupt or question_id mismatches", () => {
-    const q = ResumePayloadSchema.parse({
-      kind: "question",
-      question_id: "q_1",
-      answer: "ya",
+  it("rejects resume when thread has no pending interrupt or mismatched decision_id", () => {
+    const d = DecisionResumeSchema.parse({
+      kind: "decision",
+      decision_id: "dec_1",
+      answer: "yes",
     });
-    expect(() => normalizeResumePayload(q, [])).toThrowError(
-      /tidak sedang menunggu/i,
+    expect(() => normalizeResumePayload(d, [])).toThrowError(/not waiting/i);
+    expect(() => normalizeResumePayload(d, [{ decision_id: "dec_2" }])).toThrowError(
+      /does not match/i,
     );
-    expect(() =>
-      normalizeResumePayload(q, [{ type: "question", question_id: "q_2" }]),
-    ).toThrowError(/question_id tidak cocok/i);
   });
 
-  it("removes MemorySaver from production graph runtime", () => {
-    const graphSource = readFileSync(
-      path.join(process.cwd(), "lib/agent/graph.ts"),
-      "utf8",
-    );
+  it("removes MemorySaver and uses PostgresSaver checkpointer in graph runtime", () => {
+    const graphSource = readFileSync(path.join(process.cwd(), "lib/agent/graph.ts"), "utf8");
     expect(graphSource).not.toContain("MemorySaver");
-    expect(graphSource).not.toContain("__athenaCheckpointer");
+    expect(graphSource).toContain("getCheckpointer");
   });
 
   it("configures pg Pool SSL safely for Supabase pooler and local URLs", () => {
@@ -144,9 +197,7 @@ describe("agent tools and resume contract", () => {
     );
     expect(disabled.ssl).toBeUndefined();
 
-    const local = buildPgPoolConfig(
-      "postgresql://postgres:pwd@localhost:5432/postgres",
-    );
+    const local = buildPgPoolConfig("postgresql://postgres:pwd@localhost:5432/postgres");
     expect(local.ssl).toBeUndefined();
   });
 });

@@ -279,7 +279,7 @@ const EmptyConfigSchema = z.object({}).strict();
 const MetricCardConfigSchema = z.object({ unit: UnitEnumSchema.optional() }).strict();
 const ComparisonConfigSchema = z.object({ unit: UnitEnumSchema.optional() }).strict();
 const TableConfigSchema = z
-  .object({ maxRows: z.number().int().min(1).max(50).optional() })
+  .object({ maxRows: z.number().int().min(1).max(200).optional() })
   .strict();
 
 const InputFieldNumberConfigSchema = z
@@ -390,6 +390,10 @@ export type ResolvedCanvasComponent = {
   component_type: WidgetComponentType;
   title: string;
   source_key: string | null;
+  dataset_id?: string | null;
+  dataset_version?: number | null;
+  mapping?: Record<string, unknown>;
+  provenance?: Record<string, unknown>;
   props: Record<string, unknown>;
   input_value: number | string | null;
   urutan: number;

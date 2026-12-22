@@ -8,6 +8,7 @@ import {
   normalizeResumePayload,
   resumeAgent,
   type AgentSseEvent,
+  type DecisionEventPayload,
 } from "@/lib/agent";
 import {
   AppApiError,
@@ -25,6 +26,7 @@ import {
   touchThread,
 } from "@/lib/db/repositories/threads";
 import { resolveAccountContext } from "@/lib/db/services/account";
+import { log } from "@/lib/observability/log";
 import {
   QuotaError,
   createDbQuotaManager,
@@ -62,14 +64,14 @@ export async function POST(request: Request) {
   try {
     body = await request.json();
   } catch {
-    return jsonError("INVALID_JSON", "Body JSON tidak valid.", 400);
+    return jsonError("INVALID_JSON", "Invalid JSON body.", 400);
   }
 
   const parsed = RequestSchema.safeParse(body);
   if (!parsed.success) {
     return jsonError(
       "VALIDATION_ERROR",
-      "Payload tidak valid.",
+      "Invalid payload.",
       400,
       parsed.error.flatten(),
     );
@@ -81,7 +83,7 @@ export async function POST(request: Request) {
   const limiterEnabled = isTokenLimiterEnabled();
   const quotaManager = limiterEnabled ? createDbQuotaManager() : undefined;
   const db = getDb();
-  const runMode = "message" in payload ? "message" : "resume";
+  let runMode: "message" | "resume" = "message" in payload ? "message" : "resume";
 
   let userId: string;
   let workspaceId: string;
@@ -95,17 +97,20 @@ export async function POST(request: Request) {
     userId = user.id;
     workspaceId = context.workspaceId;
 
-    if (runMode === "message") {
+    if (runMode === "message" && "message" in payload) {
       if (payload.threadId) {
         const owned = await getOwnedThread(db, workspaceId, payload.threadId);
         if (!owned) {
-          throw new AppApiError(
-            "THREAD_NOT_FOUND",
-            "Percakapan tidak ditemukan.",
-            404,
-          );
+          throw new AppApiError("THREAD_NOT_FOUND", "Conversation not found.", 404);
         }
         threadId = owned.id;
+
+        // Allow natural conversational replies to resume a pending decision interrupt.
+        const pendingInterrupts = await getThreadPendingInterrupts(threadId);
+        if (pendingInterrupts.length > 0) {
+          runMode = "resume";
+          normalizedResume = { answer: payload.message };
+        }
       } else {
         const created = await createThread(db, { workspaceId });
         threadId = created.id;
@@ -113,36 +118,21 @@ export async function POST(request: Request) {
     } else if ("resume" in payload) {
       const owned = await getOwnedThread(db, workspaceId, payload.threadId);
       if (!owned) {
-        throw new AppApiError(
-          "THREAD_NOT_FOUND",
-          "Percakapan tidak ditemukan.",
-          404,
-        );
+        throw new AppApiError("THREAD_NOT_FOUND", "Conversation not found.", 404);
       }
       threadId = owned.id;
 
-      if (payload.resume.kind === "approval") {
-        const action = await findActionById(
-          db,
-          workspaceId,
-          payload.resume.action_id,
-        );
+      if (payload.resume.kind === "approval" && payload.resume.action_id) {
+        const action = await findActionById(db, workspaceId, payload.resume.action_id);
         if (!action) {
-          throw new AppApiError(
-            "ACTION_NOT_FOUND",
-            "Usulan tindakan tidak ditemukan.",
-            404,
-          );
+          throw new AppApiError("ACTION_NOT_FOUND", "Action proposal not found.", 404);
         }
       }
 
       const pendingInterrupts = await getThreadPendingInterrupts(threadId);
-      normalizedResume = normalizeResumePayload(
-        payload.resume,
-        pendingInterrupts,
-      );
+      normalizedResume = normalizeResumePayload(payload.resume, pendingInterrupts);
     } else {
-      throw new AppApiError("VALIDATION_ERROR", "Payload tidak valid.", 400);
+      throw new AppApiError("VALIDATION_ERROR", "Invalid payload.", 400);
     }
 
     if (quotaManager) {
@@ -152,11 +142,7 @@ export async function POST(request: Request) {
         manager: quotaManager,
       });
     } else if (!context.limits.isActive) {
-      throw new AppApiError(
-        "ACCOUNT_INACTIVE",
-        "Akun tidak aktif. Hubungi admin untuk mengaktifkan kembali.",
-        403,
-      );
+      throw new AppApiError("ACCOUNT_INACTIVE", "Account is inactive.", 403);
     }
 
     const runRow = await startAgentRun(db, {
@@ -176,14 +162,22 @@ export async function POST(request: Request) {
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       let closed = false;
+      const startedAtMs = performance.now();
+      let lastEventAtMs = startedAtMs;
       let runTotal = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
-      let finalStatus: "completed" | "interrupted" | "failed" | "quota_exceeded" =
-        "failed";
+      let finalMetrics: Record<string, unknown> = {};
+      let finalStatus:
+        | "completed"
+        | "interrupted"
+        | "partial"
+        | "failed"
+        | "quota_exceeded" = "failed";
       let finalErrorCode: string | undefined;
       let finalErrorMessage: string | undefined;
 
       const send = (ev: AgentSseEvent) => {
         if (closed) return;
+        lastEventAtMs = performance.now();
         if (ev.event === "usage_updated") {
           runTotal = ev.data.run_total;
         }
@@ -194,7 +188,23 @@ export async function POST(request: Request) {
         }
       };
 
+      // Heartbeat keeps event gaps <= 2s while waiting on model tokens or database queries.
+      const heartbeat = setInterval(() => {
+        if (closed) return;
+        if (performance.now() - lastEventAtMs >= 950) {
+          send({
+            event: "phase",
+            data: {
+              state: "working",
+              label: "Memproses analisis",
+              elapsed_ms: Math.round(performance.now() - startedAtMs),
+            },
+          });
+        }
+      }, 1000);
+
       const closeStream = () => {
+        clearInterval(heartbeat);
         if (closed) return;
         closed = true;
         try {
@@ -213,10 +223,14 @@ export async function POST(request: Request) {
           ...(modelName ? { model: modelName } : {}),
         },
       });
+      send({
+        event: "phase",
+        data: { state: "thinking", label: "Memulai analisis", elapsed_ms: 0 },
+      });
 
       try {
         const result =
-          "message" in payload
+          runMode === "message" && "message" in payload
             ? await invokeAgent({
                 runId,
                 userId,
@@ -237,38 +251,47 @@ export async function POST(request: Request) {
               });
 
         runTotal = result.usage;
-        finalStatus = result.interrupted ? "interrupted" : "completed";
-
-        if (result.reply) {
-          send({
-            event: "message_delta",
-            data: { teks: result.reply },
-          });
-        }
+        finalMetrics = result.metrics as unknown as Record<string, unknown>;
+        finalStatus = result.status;
 
         if (result.interrupted) {
           for (const rawItem of result.interrupts) {
             const item =
               typeof rawItem === "object" && rawItem !== null
-                ? (rawItem as Record<string, unknown>)
-                : { value: rawItem };
-            const isApproval = item.type === "approval";
+                ? (rawItem as Partial<DecisionEventPayload>)
+                : {};
             send({
-              event: isApproval ? "approval_required" : "input_required",
-              data: item,
+              event: "decision_required",
+              data: {
+                decision_id: item.decision_id ?? `dec_${crypto.randomUUID().slice(0, 8)}`,
+                kind: item.kind ?? "question",
+                question: item.question ?? "Perlu konfirmasi pengguna.",
+                reason: item.reason ?? "Data atau aturan tambahan diperlukan.",
+                ...(item.options ? { options: item.options } : {}),
+                ...(item.impact ? { impact: item.impact } : {}),
+              },
             });
           }
         }
 
         send({
+          event: "phase",
+          data: {
+            state: "done",
+            elapsed_ms: Math.round(performance.now() - startedAtMs),
+          },
+        });
+
+        send({
           event: "run_completed",
           data: {
             run_id: runId,
-            status: result.interrupted ? "interrupted" : "completed",
+            status: result.status,
             mode: result.mode,
             thread_id: result.threadId,
-            traces: result.traces,
             usage: result.usage,
+            metrics: result.metrics,
+            ...(result.budgetReason ? { error_code: "STEP_LIMIT" } : {}),
           },
         });
       } catch (err) {
@@ -284,7 +307,7 @@ export async function POST(request: Request) {
             : "AGENT_RUN_ERROR";
 
         const pesan = isQuota
-          ? "Kuota token habis. Sisa kuota akan direset sesuai batas harian/bulanan."
+          ? "Kuota token habis. Sisa kuota akan direset sesuai batas harian atau bulanan."
           : isDb
             ? "Layanan database sedang tidak tersedia. Proses dihentikan."
             : err instanceof Error
@@ -295,11 +318,15 @@ export async function POST(request: Request) {
         finalErrorCode = errorCode;
         finalErrorMessage = pesan;
 
-        send({
-          event: "error",
-          data: { kode: errorCode, pesan },
+        log.error("error", {
+          workspace_id: workspaceId,
+          thread_id: threadId,
+          run_id: runId,
+          code: errorCode,
+          message: pesan,
         });
 
+        send({ event: "error", data: { kode: errorCode, pesan } });
         send({
           event: "run_completed",
           data: {
@@ -307,7 +334,6 @@ export async function POST(request: Request) {
             status: "failed",
             mode,
             thread_id: threadId,
-            traces: [],
             usage: runTotal,
             error_code: errorCode,
           },
@@ -317,6 +343,7 @@ export async function POST(request: Request) {
           status: finalStatus,
           tokensIn: runTotal.input_tokens,
           tokensOut: runTotal.output_tokens,
+          metrics: finalMetrics,
           errorCode: finalErrorCode,
           errorMessage: finalErrorMessage,
         }).catch(() => {});

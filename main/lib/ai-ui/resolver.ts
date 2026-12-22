@@ -7,9 +7,13 @@ import type {
   WorkspaceData,
 } from "@/lib/analysis/types";
 import {
+  resolveBoundWidget,
+  type BoundDataset,
+  type WidgetDataMapping,
+} from "./binding-resolver";
+import {
   COMPONENT_CATALOG,
   isCatalogComponent,
-  isSourceAccepted,
 } from "./catalog";
 import { layoutForSize } from "./layout";
 import type {
@@ -730,12 +734,13 @@ function resolveBaseComponent(
   ws: WorkspaceData,
   component: WorkspaceData["canvasComponents"][number],
   selfCheck: SelfCheckResult | null,
+  boundDatasets?: Map<string, BoundDataset>,
 ): SourceResolution {
   if (!isCatalogComponent(component.componentType)) {
     return {
       status: "error",
       data: null,
-      error: `Tipe komponen "${component.componentType}" tidak terdaftar.`,
+      error: `Component type "${component.componentType}" is not registered.`,
     };
   }
 
@@ -744,12 +749,20 @@ function resolveBaseComponent(
     return resolveInputFieldBase(component.props, component.inputValue);
   }
 
-  if (component.sourceKey !== null && !isSourceAccepted(type, component.sourceKey)) {
-    return {
-      status: "error",
-      data: null,
-      error: `Sumber "${component.sourceKey}" tidak kompatibel dengan ${type}.`,
-    };
+  if (component.datasetId && boundDatasets) {
+    return resolveBoundWidget(
+      {
+        id: component.id,
+        componentType: type,
+        title: component.title,
+        datasetId: component.datasetId,
+        datasetVersion: component.datasetVersion ?? null,
+        mapping: (component.mapping ?? {}) as WidgetDataMapping,
+        props: component.props,
+        inputValue: component.inputValue,
+      },
+      boundDatasets,
+    );
   }
 
   switch (type) {
@@ -813,6 +826,7 @@ export function detectCyclePath(
 export function resolveWorkspaceCanvas(
   ws: WorkspaceData,
   selfCheck: SelfCheckResult | null = null,
+  boundDatasets?: Map<string, BoundDataset>,
 ): WorkspaceCanvasSnapshot {
   const sortedFrames = [...ws.canvases].sort((a, b) => {
     if (a.urutan !== b.urutan) return a.urutan - b.urutan;
@@ -845,7 +859,7 @@ export function resolveWorkspaceCanvas(
 
   for (const comp of sortedComponents) {
     canvasByComponentId.set(comp.id, comp.canvasId);
-    const base = resolveBaseComponent(ws, comp, selfCheck);
+    const base = resolveBaseComponent(ws, comp, selfCheck, boundDatasets);
     const type: WidgetComponentType = isCatalogComponent(comp.componentType)
       ? comp.componentType
       : "metric_card";
@@ -855,6 +869,10 @@ export function resolveWorkspaceCanvas(
       component_type: type,
       title: comp.title,
       source_key: comp.sourceKey,
+      dataset_id: comp.datasetId ?? null,
+      dataset_version: comp.datasetVersion ?? null,
+      mapping: comp.mapping ?? {},
+      provenance: comp.provenance ?? {},
       props: comp.props,
       input_value: comp.inputValue,
       urutan: comp.urutan,
