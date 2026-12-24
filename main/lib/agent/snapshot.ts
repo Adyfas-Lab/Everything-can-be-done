@@ -117,8 +117,14 @@ export async function loadRunSnapshot(
 ): Promise<RunSnapshot> {
   const startMs = performance.now();
 
-  // Run in two small batches so we never exhaust Supabase transaction pooler slots.
-  const [datasetDbRows, recipeDbRows, canvasDbRows] = await Promise.all([
+  const [
+    datasetDbRows,
+    recipeDbRows,
+    canvasDbRows,
+    componentDbRows,
+    linkDbRows,
+    msgDbRows,
+  ] = await Promise.all([
     db
       .select()
       .from(datasets)
@@ -132,11 +138,13 @@ export async function loadRunSnapshot(
     db
       .select()
       .from(canvases)
-      .where(eq(canvases.workspaceId, workspaceId))
+      .where(
+        and(
+          eq(canvases.workspaceId, workspaceId),
+          eq(canvases.threadId, threadId),
+        ),
+      )
       .orderBy(asc(canvases.position), asc(canvases.createdAt)),
-  ]);
-
-  const [componentDbRows, linkDbRows, msgDbRows] = await Promise.all([
     db
       .select()
       .from(canvasComponents)
@@ -192,8 +200,14 @@ export async function loadRunSnapshot(
     });
   }
 
+  const scopedCanvasIds = new Set(canvasMap.keys());
+  const scopedComponentRows = componentDbRows.filter((row) =>
+    scopedCanvasIds.has(row.canvasId),
+  );
+  const scopedComponentIds = new Set(scopedComponentRows.map((row) => row.id));
+
   const componentMap = new Map<string, SnapshotComponent>();
-  for (const row of componentDbRows) {
+  for (const row of scopedComponentRows) {
     componentMap.set(row.id, {
       id: row.id,
       canvasId: row.canvasId,
@@ -214,6 +228,12 @@ export async function loadRunSnapshot(
 
   const linkMap = new Map<string, SnapshotLink>();
   for (const row of linkDbRows) {
+    if (
+      !scopedComponentIds.has(row.sourceComponentId) ||
+      !scopedComponentIds.has(row.targetComponentId)
+    ) {
+      continue;
+    }
     linkMap.set(row.id, {
       id: row.id,
       sourceComponentId: row.sourceComponentId,

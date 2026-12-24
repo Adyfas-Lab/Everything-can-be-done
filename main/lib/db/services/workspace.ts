@@ -3,10 +3,11 @@ import { resolveWorkspaceCanvas } from "@/lib/ai-ui/resolver";
 import { runVerifikasiHasil, type WorkspaceData } from "@/lib/analysis";
 import { getDb } from "@/lib/db/client";
 import {
-  getWorkspaceDatasetMeta,
+  getWorkspaceDatasetMetasByIds,
   loadDatasetsRowsByIds,
 } from "@/lib/db/repositories/generic-datasets";
 import { loadWorkspaceData } from "@/lib/db/repositories/workspaces";
+import { log } from "@/lib/observability/log";
 
 async function loadBoundDatasetsForComponents(
   ws: WorkspaceData,
@@ -23,12 +24,11 @@ async function loadBoundDatasetsForComponents(
 
   const db = getDb();
   const [metas, rowsMap] = await Promise.all([
-    Promise.all(datasetIds.map((id) => getWorkspaceDatasetMeta(db, ws.workspaceId, id))),
+    getWorkspaceDatasetMetasByIds(db, ws.workspaceId, datasetIds),
     loadDatasetsRowsByIds(db, ws.workspaceId, datasetIds),
   ]);
 
   for (const meta of metas) {
-    if (!meta) continue;
     map.set(meta.id, {
       id: meta.id,
       name: meta.name,
@@ -67,8 +67,22 @@ export function buildWorkspaceSnapshot(
   };
 }
 
-export async function loadWorkspaceSnapshot(workspaceId: string) {
-  const ws = await loadWorkspaceData(getDb(), workspaceId);
+export async function loadWorkspaceSnapshot(
+  workspaceId: string,
+  options: { threadId?: string | null } = {},
+) {
+  const startMs = performance.now();
+  const ws = await loadWorkspaceData(getDb(), workspaceId, {
+    threadId: options.threadId,
+  });
   const boundDatasets = await loadBoundDatasetsForComponents(ws);
-  return buildWorkspaceSnapshot(ws, boundDatasets);
+  const snapshot = buildWorkspaceSnapshot(ws, boundDatasets);
+  log.debug("hydrate", {
+    workspace_id: workspaceId,
+    thread_id: options.threadId ?? undefined,
+    duration_ms: Math.round(performance.now() - startMs),
+    component_count: ws.canvasComponents.length,
+    bound_dataset_count: boundDatasets.size,
+  });
+  return snapshot;
 }

@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { apiErrorToResponse, AppApiError, jsonError } from "@/lib/api-error";
 import { checkSameOrigin, requireUser } from "@/lib/auth/server";
+import { getDb } from "@/lib/db/client";
+import { getOwnedThread } from "@/lib/db/repositories/threads";
 import { resolveAccountContext } from "@/lib/db/services/account";
 import {
   decidePendingActionService,
@@ -13,6 +15,18 @@ import {
 import { loadWorkspaceSnapshot } from "@/lib/db/services/workspace";
 
 const MAX_WORKSPACE_POST_BYTES = 64 * 1024;
+const ThreadIdSchema = z.string().uuid();
+
+async function resolveThreadScope(
+  workspaceId: string,
+  rawThreadId: string | undefined,
+): Promise<string | null | undefined> {
+  if (!rawThreadId) return undefined;
+  const parsed = ThreadIdSchema.safeParse(rawThreadId);
+  if (!parsed.success) return null;
+  const owned = await getOwnedThread(getDb(), workspaceId, parsed.data);
+  return owned ? owned.id : null;
+}
 
 export async function GET(request: Request) {
   try {
@@ -20,8 +34,15 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const requestedWorkspaceId =
       searchParams.get("workspaceId")?.trim() || undefined;
+    const requestedThreadId = searchParams.get("threadId")?.trim() || undefined;
     const context = await resolveAccountContext(user, requestedWorkspaceId);
-    const snapshot = await loadWorkspaceSnapshot(context.workspaceId);
+    const threadScope = await resolveThreadScope(
+      context.workspaceId,
+      requestedThreadId,
+    );
+    const snapshot = await loadWorkspaceSnapshot(context.workspaceId, {
+      threadId: threadScope,
+    });
     return Response.json(snapshot);
   } catch (err) {
     return apiErrorToResponse(err);
@@ -30,6 +51,7 @@ export async function GET(request: Request) {
 
 const DecideActionSchema = z.object({
   workspaceId: z.string().min(1).optional(),
+  threadId: z.string().min(1).optional(),
   action: z.literal("decide_action"),
   actionId: z.string().uuid(),
   decision: z.enum(["setuju", "ubah", "tolak"]),
@@ -41,12 +63,14 @@ const DecideActionSchema = z.object({
 
 const UndoAuditSchema = z.object({
   workspaceId: z.string().min(1).optional(),
+  threadId: z.string().min(1).optional(),
   action: z.literal("undo_audit"),
   auditId: z.string().uuid(),
 });
 
 const SaveLayoutSchema = z.object({
   workspaceId: z.string().min(1).optional(),
+  threadId: z.string().min(1).optional(),
   action: z.literal("save_layout"),
   canvasId: z.string().uuid(),
   order: z.array(z.string().uuid()),
@@ -54,6 +78,7 @@ const SaveLayoutSchema = z.object({
 
 const SetInputValueSchema = z.object({
   workspaceId: z.string().min(1).optional(),
+  threadId: z.string().min(1).optional(),
   action: z.literal("set_input_value"),
   componentId: z.string().uuid(),
   value: z.union([z.number().finite(), z.string(), z.null()]),
@@ -108,6 +133,10 @@ export async function POST(request: Request) {
   try {
     const user = await requireUser();
     const context = await resolveAccountContext(user, parsed.data.workspaceId);
+    const threadScope = await resolveThreadScope(
+      context.workspaceId,
+      parsed.data.threadId,
+    );
 
     if (!context.limits.isActive) {
       throw new AppApiError("ACCOUNT_INACTIVE", "Account is inactive.", 403);
@@ -123,7 +152,11 @@ export async function POST(request: Request) {
         catatan: parsed.data.catatan,
         mode: "http",
       });
-      return Response.json(await loadWorkspaceSnapshot(context.workspaceId));
+      return Response.json(
+        await loadWorkspaceSnapshot(context.workspaceId, {
+          threadId: threadScope,
+        }),
+      );
     }
 
     if (parsed.data.action === "save_layout") {
@@ -133,7 +166,11 @@ export async function POST(request: Request) {
         canvasId: parsed.data.canvasId,
         order: parsed.data.order,
       });
-      return Response.json(await loadWorkspaceSnapshot(context.workspaceId));
+      return Response.json(
+        await loadWorkspaceSnapshot(context.workspaceId, {
+          threadId: threadScope,
+        }),
+      );
     }
 
     if (parsed.data.action === "set_input_value") {
@@ -143,7 +180,11 @@ export async function POST(request: Request) {
         componentId: parsed.data.componentId,
         value: parsed.data.value,
       });
-      return Response.json(await loadWorkspaceSnapshot(context.workspaceId));
+      return Response.json(
+        await loadWorkspaceSnapshot(context.workspaceId, {
+          threadId: threadScope,
+        }),
+      );
     }
 
     await undoAuditEntryService({
@@ -151,7 +192,11 @@ export async function POST(request: Request) {
       actorId: user.id,
       auditId: parsed.data.auditId,
     });
-    return Response.json(await loadWorkspaceSnapshot(context.workspaceId));
+    return Response.json(
+      await loadWorkspaceSnapshot(context.workspaceId, {
+        threadId: threadScope,
+      }),
+    );
   } catch (err) {
     return apiErrorToResponse(err);
   }

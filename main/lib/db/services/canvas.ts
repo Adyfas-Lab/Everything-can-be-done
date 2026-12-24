@@ -95,6 +95,7 @@ function isValueCompatibleWithInputProps(
 export async function createCanvasService(params: {
   workspaceId: string;
   actorId: string;
+  threadId?: string | null;
   nama: string;
   deskripsi?: string | null;
 }) {
@@ -118,7 +119,11 @@ export async function createCanvasService(params: {
   const db = getDb();
   return db.transaction(async (tx) => {
     await lockWorkspace(tx, params.workspaceId, params.actorId);
-    const existing = await listFrames(tx, params.workspaceId);
+    const existing = await listFrames(
+      tx,
+      params.workspaceId,
+      params.threadId ? { threadId: params.threadId } : undefined,
+    );
     if (existing.length >= MAX_FRAMES_PER_WORKSPACE) {
       throw new AppApiError(
         "VALIDATION_ERROR",
@@ -129,6 +134,7 @@ export async function createCanvasService(params: {
 
     const row = await insertFrame(tx, {
       workspaceId: params.workspaceId,
+      threadId: params.threadId ?? null,
       name: nama,
       description: deskripsi,
       position: existing.length,

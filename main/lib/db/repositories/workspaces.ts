@@ -1,5 +1,5 @@
 import { log } from "@/lib/observability/log";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { AppApiError } from "@/lib/api-error";
 import type { getDb } from "@/lib/db/client";
 import { toDateOnly, toIso, toRupiahNumber } from "@/lib/db/mappers";
@@ -82,13 +82,109 @@ export async function lockWorkspace(
 async function hydrateWorkspace(
   dbOrTx: DbOrTx,
   workspaceId: string,
+  options: { threadId?: string | null } = {},
 ): Promise<WorkspaceData> {
   const hydrateStartMs = performance.now();
-  const [wsRow] = await dbOrTx
-    .select()
-    .from(workspaces)
-    .where(eq(workspaces.id, workspaceId))
-    .limit(1);
+  const canvasScope =
+    options.threadId === null
+      ? sql`false`
+      : options.threadId
+        ? and(
+            eq(canvases.workspaceId, workspaceId),
+            eq(canvases.threadId, options.threadId),
+          )
+        : eq(canvases.workspaceId, workspaceId);
+  const [
+    [wsRow],
+    [feeRow],
+    productRows,
+    fileRows,
+    salesDbRows,
+    incomeDbRows,
+    activeDatasets,
+    canvasRows,
+    componentRows,
+    linkRows,
+    actionRows,
+    decisionRows,
+    draftRows,
+    auditRows,
+  ] = await Promise.all([
+    dbOrTx
+      .select()
+      .from(workspaces)
+      .where(eq(workspaces.id, workspaceId))
+      .limit(1),
+    dbOrTx
+      .select()
+      .from(feeRules)
+      .where(eq(feeRules.workspaceId, workspaceId))
+      .limit(1),
+    dbOrTx
+      .select()
+      .from(products)
+      .where(eq(products.workspaceId, workspaceId))
+      .orderBy(asc(products.name)),
+    dbOrTx
+      .select({
+        file: files,
+        mapping: fileMappings.mapping,
+      })
+      .from(files)
+      .leftJoin(fileMappings, eq(fileMappings.fileId, files.id))
+      .where(eq(files.workspaceId, workspaceId))
+      .orderBy(desc(files.uploadedAt)),
+    dbOrTx
+      .select({ row: salesRows })
+      .from(salesRows)
+      .innerJoin(files, eq(salesRows.fileId, files.id))
+      .where(eq(salesRows.workspaceId, workspaceId))
+      .orderBy(asc(files.uploadedAt), asc(salesRows.sourceRowIndex)),
+    dbOrTx
+      .select({ row: incomeRows })
+      .from(incomeRows)
+      .innerJoin(files, eq(incomeRows.fileId, files.id))
+      .where(eq(incomeRows.workspaceId, workspaceId))
+      .orderBy(asc(files.uploadedAt), asc(incomeRows.sourceRowIndex)),
+    dbOrTx
+      .select()
+      .from(datasets)
+      .where(eq(datasets.workspaceId, workspaceId)),
+    dbOrTx
+      .select()
+      .from(canvases)
+      .where(canvasScope)
+      .orderBy(asc(canvases.position), asc(canvases.createdAt)),
+    dbOrTx
+      .select()
+      .from(canvasComponents)
+      .where(eq(canvasComponents.workspaceId, workspaceId))
+      .orderBy(asc(canvasComponents.position), asc(canvasComponents.createdAt)),
+    dbOrTx
+      .select()
+      .from(canvasLinks)
+      .where(eq(canvasLinks.workspaceId, workspaceId))
+      .orderBy(asc(canvasLinks.createdAt)),
+    dbOrTx
+      .select()
+      .from(pendingActions)
+      .where(eq(pendingActions.workspaceId, workspaceId))
+      .orderBy(desc(pendingActions.createdAt)),
+    dbOrTx
+      .select()
+      .from(approvalDecisions)
+      .where(eq(approvalDecisions.workspaceId, workspaceId)),
+    dbOrTx
+      .select()
+      .from(drafts)
+      .where(eq(drafts.workspaceId, workspaceId))
+      .orderBy(desc(drafts.createdAt)),
+    dbOrTx
+      .select()
+      .from(auditLogs)
+      .where(eq(auditLogs.workspaceId, workspaceId))
+      .orderBy(desc(auditLogs.createdAt)),
+  ]);
 
   if (!wsRow) {
     throw new AppApiError(
@@ -97,88 +193,6 @@ async function hydrateWorkspace(
       404,
     );
   }
-
-  const [feeRow] = await dbOrTx
-    .select()
-    .from(feeRules)
-    .where(eq(feeRules.workspaceId, workspaceId))
-    .limit(1);
-
-  const productRows = await dbOrTx
-    .select()
-    .from(products)
-    .where(eq(products.workspaceId, workspaceId))
-    .orderBy(asc(products.name));
-
-  const fileRows = await dbOrTx
-    .select({
-      file: files,
-      mapping: fileMappings.mapping,
-    })
-    .from(files)
-    .leftJoin(fileMappings, eq(fileMappings.fileId, files.id))
-    .where(eq(files.workspaceId, workspaceId))
-    .orderBy(desc(files.uploadedAt));
-
-  const salesDbRows = await dbOrTx
-    .select({ row: salesRows })
-    .from(salesRows)
-    .innerJoin(files, eq(salesRows.fileId, files.id))
-    .where(eq(salesRows.workspaceId, workspaceId))
-    .orderBy(asc(files.uploadedAt), asc(salesRows.sourceRowIndex));
-
-  const incomeDbRows = await dbOrTx
-    .select({ row: incomeRows })
-    .from(incomeRows)
-    .innerJoin(files, eq(incomeRows.fileId, files.id))
-    .where(eq(incomeRows.workspaceId, workspaceId))
-    .orderBy(asc(files.uploadedAt), asc(incomeRows.sourceRowIndex));
-
-  const activeDatasets = await dbOrTx
-    .select()
-    .from(datasets)
-    .where(eq(datasets.workspaceId, workspaceId));
-
-  const canvasRows = await dbOrTx
-    .select()
-    .from(canvases)
-    .where(eq(canvases.workspaceId, workspaceId))
-    .orderBy(asc(canvases.position), asc(canvases.createdAt));
-
-  const componentRows = await dbOrTx
-    .select()
-    .from(canvasComponents)
-    .where(eq(canvasComponents.workspaceId, workspaceId))
-    .orderBy(asc(canvasComponents.position), asc(canvasComponents.createdAt));
-
-  const linkRows = await dbOrTx
-    .select()
-    .from(canvasLinks)
-    .where(eq(canvasLinks.workspaceId, workspaceId))
-    .orderBy(asc(canvasLinks.createdAt));
-
-  const actionRows = await dbOrTx
-    .select()
-    .from(pendingActions)
-    .where(eq(pendingActions.workspaceId, workspaceId))
-    .orderBy(desc(pendingActions.createdAt));
-
-  const decisionRows = await dbOrTx
-    .select()
-    .from(approvalDecisions)
-    .where(eq(approvalDecisions.workspaceId, workspaceId));
-
-  const draftRows = await dbOrTx
-    .select()
-    .from(drafts)
-    .where(eq(drafts.workspaceId, workspaceId))
-    .orderBy(desc(drafts.createdAt));
-
-  const auditRows = await dbOrTx
-    .select()
-    .from(auditLogs)
-    .where(eq(auditLogs.workspaceId, workspaceId))
-    .orderBy(desc(auditLogs.createdAt));
 
   const productsMap = new Map<string, ProductMaster>();
   for (const p of productRows) {
@@ -238,6 +252,27 @@ async function hydrateWorkspace(
     }
   }
 
+  const visibleComponentRows =
+    options.threadId === undefined
+      ? componentRows
+      : (() => {
+          const visibleCanvasIds = new Set(canvasRows.map((c) => c.id));
+          return componentRows.filter((c) => visibleCanvasIds.has(c.canvasId));
+        })();
+  const visibleLinkRows =
+    options.threadId === undefined
+      ? linkRows
+      : (() => {
+          const visibleComponentIds = new Set(
+            visibleComponentRows.map((c) => c.id),
+          );
+          return linkRows.filter(
+            (l) =>
+              visibleComponentIds.has(l.sourceComponentId) &&
+              visibleComponentIds.has(l.targetComponentId),
+          );
+        })();
+
   const mappedCanvases: CanvasFrameRecord[] = canvasRows.map((c) => ({
     id: c.id,
     nama: c.name,
@@ -247,7 +282,7 @@ async function hydrateWorkspace(
     updatedAt: toIso(c.updatedAt),
   }));
 
-  const mappedComponents: CanvasComponentRecord[] = componentRows.map((c) => ({
+  const mappedComponents: CanvasComponentRecord[] = visibleComponentRows.map((c) => ({
     id: c.id,
     canvasId: c.canvasId,
     componentType: c.componentType,
@@ -268,7 +303,7 @@ async function hydrateWorkspace(
     updatedAt: toIso(c.updatedAt),
   }));
 
-  const mappedLinks: CanvasLinkRecord[] = linkRows.map((l) => ({
+  const mappedLinks: CanvasLinkRecord[] = visibleLinkRows.map((l) => ({
     id: l.id,
     sourceComponentId: l.sourceComponentId,
     sourcePort: l.sourcePort,
@@ -404,13 +439,14 @@ async function hydrateWorkspace(
 export async function loadWorkspaceData(
   dbOrTx: DbOrTx,
   workspaceId: string,
-  options: { inTransaction?: boolean } = {},
+  options: { inTransaction?: boolean; threadId?: string | null } = {},
 ): Promise<WorkspaceData> {
+  const scope = { threadId: options.threadId };
   if (options.inTransaction) {
-    return hydrateWorkspace(dbOrTx, workspaceId);
+    return hydrateWorkspace(dbOrTx, workspaceId, scope);
   }
   const db = dbOrTx as DbClient;
-  return db.transaction((tx) => hydrateWorkspace(tx, workspaceId), {
+  return db.transaction((tx) => hydrateWorkspace(tx, workspaceId, scope), {
     isolationLevel: "repeatable read",
     accessMode: "read only",
   });

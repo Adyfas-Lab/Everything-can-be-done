@@ -698,9 +698,10 @@ export const listCanvasesTool = tool(
 
 export const createCanvasTool = tool(
   async ({ name, description }) => {
-    const { workspaceId, actorId, snapshot } = requireContext();
+    const { workspaceId, threadId, actorId, snapshot } = requireContext();
     const created = await createCanvasService({
       workspaceId,
+      threadId,
       actorId,
       nama: name,
       deskripsi: description ?? null,

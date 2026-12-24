@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type {
   ColumnMeta,
   DataRow,
@@ -162,6 +162,22 @@ export async function getWorkspaceDatasetMeta(
   return row ? mapDatasetRowToMeta(row) : null;
 }
 
+export async function getWorkspaceDatasetMetasByIds(
+  db: DbOrTx,
+  workspaceId: string,
+  datasetIds: string[],
+): Promise<GenericDatasetMeta[]> {
+  const uniqueIds = Array.from(new Set(datasetIds.filter(Boolean)));
+  if (uniqueIds.length === 0) return [];
+  const rows = await db
+    .select()
+    .from(datasets)
+    .where(
+      and(eq(datasets.workspaceId, workspaceId), inArray(datasets.id, uniqueIds)),
+    );
+  return rows.map(mapDatasetRowToMeta);
+}
+
 export async function loadDatasetRows(
   db: DbOrTx,
   workspaceId: string,
@@ -196,11 +212,27 @@ export async function loadDatasetsRowsByIds(
   const uniqueIds = Array.from(new Set(datasetIds.filter(Boolean)));
   if (uniqueIds.length === 0) return result;
 
-  await Promise.all(
-    uniqueIds.map(async (id) => {
-      result.set(id, await loadDatasetRows(db, workspaceId, id));
-    }),
-  );
+  for (const id of uniqueIds) {
+    result.set(id, []);
+  }
+
+  const rows = await db
+    .select({ datasetId: datasetRows.datasetId, data: datasetRows.data })
+    .from(datasetRows)
+    .where(
+      and(
+        eq(datasetRows.workspaceId, workspaceId),
+        inArray(datasetRows.datasetId, uniqueIds),
+      ),
+    )
+    .orderBy(asc(datasetRows.datasetId), asc(datasetRows.rowIndex));
+
+  for (const row of rows) {
+    const bucket = result.get(row.datasetId);
+    if (bucket) {
+      bucket.push((row.data as DataRow) ?? {});
+    }
+  }
 
   return result;
 }

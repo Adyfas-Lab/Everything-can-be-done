@@ -12,11 +12,19 @@ import type { DbOrTx, DbTx } from "./workspaces";
 export async function listFrames(
   db: DbOrTx,
   workspaceId: string,
+  options: { threadId?: string } = {},
 ): Promise<CanvasRow[]> {
   return db
     .select()
     .from(canvases)
-    .where(eq(canvases.workspaceId, workspaceId))
+    .where(
+      options.threadId
+        ? and(
+            eq(canvases.workspaceId, workspaceId),
+            eq(canvases.threadId, options.threadId),
+          )
+        : eq(canvases.workspaceId, workspaceId),
+    )
     .orderBy(asc(canvases.position), asc(canvases.createdAt));
 }
 
@@ -37,6 +45,7 @@ export async function insertFrame(
   tx: DbTx,
   params: {
     workspaceId: string;
+    threadId?: string | null;
     name: string;
     description: string | null;
     position: number;
@@ -47,6 +56,7 @@ export async function insertFrame(
     .insert(canvases)
     .values({
       workspaceId: params.workspaceId,
+      threadId: params.threadId ?? null,
       name: params.name,
       description: params.description,
       position: params.position,

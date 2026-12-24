@@ -107,21 +107,19 @@ export async function resolveAccountContext(
   const db = getDb();
 
   const readContext = async (): Promise<AccountContext | null> => {
-    const [profile] = await db
-      .select()
-      .from(profiles)
-      .where(eq(profiles.id, user.id))
-      .limit(1);
-    const [limits] = await db
-      .select()
-      .from(userLimits)
-      .where(eq(userLimits.userId, user.id))
-      .limit(1);
-    const [workspace] = await db
-      .select({ id: workspaces.id })
-      .from(workspaces)
-      .where(eq(workspaces.ownerId, user.id))
-      .limit(1);
+    const [[profile], [limits], [workspace]] = await Promise.all([
+      db.select().from(profiles).where(eq(profiles.id, user.id)).limit(1),
+      db
+        .select()
+        .from(userLimits)
+        .where(eq(userLimits.userId, user.id))
+        .limit(1),
+      db
+        .select({ id: workspaces.id })
+        .from(workspaces)
+        .where(eq(workspaces.ownerId, user.id))
+        .limit(1),
+    ]);
 
     if (!profile || !limits || !workspace) {
       return null;

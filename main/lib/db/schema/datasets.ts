@@ -142,6 +142,9 @@ export const canvases = pgTable(
     workspaceId: uuid("workspace_id")
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
+    threadId: uuid("thread_id").references(() => threads.id, {
+      onDelete: "cascade",
+    }),
     name: text("name").notNull().default("Main"),
     description: text("description"),
     position: integer("position").notNull().default(0),
@@ -160,6 +163,10 @@ export const canvases = pgTable(
       table.workspaceId,
       table.position,
       table.createdAt,
+    ),
+    index("canvases_workspace_thread_idx").on(
+      table.workspaceId,
+      table.threadId,
     ),
     check("canvases_name_check", sql`length(trim(${table.name})) > 0`),
     check("canvases_position_check", sql`${table.position} >= 0`),

@@ -50,6 +50,13 @@
       "when": 1797936261454,
       "tag": "0006_generic_agent_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798019565625,
+      "tag": "0007_canvas_thread_scope",
+      "breakpoints": true
     }
   ]
 }
