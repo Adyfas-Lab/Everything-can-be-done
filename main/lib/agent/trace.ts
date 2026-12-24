@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
+  log,
   registerLogCorrelationProvider,
   type LogCorrelationContext,
 } from "@/lib/observability/log";
@@ -17,6 +18,16 @@ import type { RunSnapshot } from "./snapshot";
 import type { PlanTask } from "./state";
 
 export type { QuotaSnapshot, RunMetrics, UsageTokens };
+
+export type ToolTraceEntry = {
+  traceId: string;
+  tool: string;
+  argsRingkas: string;
+  status: "running" | "ok" | "rejected" | "error";
+  durasiMs?: number;
+  ringkasan?: string;
+  startedAt: string;
+};
 
 export type PhaseState = "thinking" | "working" | "done";
 
@@ -45,9 +56,19 @@ export type DecisionEventPayload = {
   reason: string;
   options?: Array<{ label: string; value: unknown; recommended?: boolean }>;
   impact?: { summary: string; diff?: unknown };
+  target?: string;
 };
 
-// Client SSE stream intentionally excludes tool traces; tool diagnostics go to server console logs only.
+export type ToolTracePayload = {
+  trace_id: string;
+  name: string;
+  status: "running" | "ok" | "rejected" | "error";
+  args_ringkas?: string;
+  duration_ms?: number;
+  ringkasan?: string;
+};
+
+// Tool activity rides on the phase event so the UI can show live diagnostics.
 export type AgentSseEvent =
   | {
       event: "run_started";
@@ -64,6 +85,8 @@ export type AgentSseEvent =
         state: PhaseState;
         label?: string;
         elapsed_ms?: number;
+        tool?: ToolTracePayload;
+        heartbeat?: boolean;
       };
     }
   | { event: "plan_updated"; data: { steps: PlanTask[] } }
@@ -168,11 +191,25 @@ export function trackBackgroundWrite(promise: Promise<unknown>): void {
   ctx.pendingWrites.push(promise.catch(() => {}));
 }
 
-export async function flushBackgroundWrites(): Promise<void> {
+export async function flushBackgroundWrites(timeoutMs = 4000): Promise<void> {
   const ctx = runContextStorage.getStore();
   if (!ctx || ctx.pendingWrites.length === 0) return;
   const batch = ctx.pendingWrites.splice(0, ctx.pendingWrites.length);
-  await Promise.allSettled(batch);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), timeoutMs);
+  });
+  const result = await Promise.race([
+    Promise.allSettled(batch).then(() => "done" as const),
+    timeout,
+  ]);
+  if (timer) clearTimeout(timer);
+  if (result === "timeout") {
+    log.warn("writes.flush_timeout", {
+      pending: batch.length,
+      timeout_ms: timeoutMs,
+    });
+  }
 }
 
 export function getLastEventAtMs(): number {

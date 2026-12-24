@@ -49,6 +49,7 @@ export function createAgentModel(options?: {
     temperature: 0.1,
     maxTokens: options?.maxOutputTokens ?? 600,
     timeout: 30_000,
+    maxRetries: 1,
     streaming: true,
     streamUsage: true,
     configuration: {

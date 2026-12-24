@@ -1,8 +1,6 @@
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { sanitizeNextPath } from "@/lib/auth/safe-next";
-import { getSessionUser } from "@/lib/auth/server";
 
 type SearchParams = Promise<{ next?: string | string[] }>;
 
@@ -10,11 +8,6 @@ async function LoginContent({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   const rawNext = Array.isArray(params.next) ? params.next[0] : params.next;
   const nextPath = sanitizeNextPath(rawNext);
-
-  const user = await getSessionUser();
-  if (user) {
-    redirect(nextPath);
-  }
 
   return <LoginForm nextPath={nextPath} />;
 }

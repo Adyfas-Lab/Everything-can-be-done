@@ -84,4 +84,6 @@ export {
   type DecisionEventPayload,
   type PhaseState,
   type RunMetrics,
+  type ToolTraceEntry,
+  type ToolTracePayload,
 } from "./trace";

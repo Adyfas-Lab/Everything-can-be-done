@@ -30,8 +30,14 @@ function traceMeta(status: ToolTraceEntry["status"]): {
   }
 }
 
-export function ToolTracePanel({ traces }: { traces: ToolTraceEntry[] }) {
-  const [open, setOpen] = useState(false);
+export function ToolTracePanel({
+  traces,
+  defaultOpen = false,
+}: {
+  traces: ToolTraceEntry[];
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
 
   if (traces.length === 0) return null;
 

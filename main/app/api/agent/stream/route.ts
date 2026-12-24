@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { z } from "zod";
 import {
   ResumePayloadSchema,
@@ -15,6 +16,7 @@ import {
   apiErrorToResponse,
   isDbConnectionError,
   jsonError,
+  type ApiErrorCode,
 } from "@/lib/api-error";
 import { checkSameOrigin, requireUser } from "@/lib/auth/server";
 import { getDb } from "@/lib/db/client";
@@ -34,10 +36,18 @@ import {
   preFlightCheckAndIncrementRun,
 } from "@/lib/quota";
 
+const ChatAttachmentSchema = z.object({
+  name: z.string().trim().min(1).max(255),
+  jenis: z.enum(["penjualan", "income"]),
+  rowCount: z.number().int().nonnegative().optional(),
+  sizeBytes: z.number().int().nonnegative().optional(),
+});
+
 const InvokeSchema = z.object({
   threadId: z.string().uuid().optional(),
   workspaceId: z.string().min(1).optional(),
   message: z.string().trim().min(1),
+  attachments: z.array(ChatAttachmentSchema).max(5).optional(),
 });
 
 const ResumeSchema = z.object({
@@ -53,7 +63,42 @@ function encodeSseFrame(ev: AgentSseEvent): Uint8Array {
   return new TextEncoder().encode(payload);
 }
 
+const AUTH_TIMEOUT_MS = Number(process.env.AUTH_TIMEOUT_MS) || 15_000;
+const SETUP_TIMEOUT_MS = Number(process.env.SETUP_TIMEOUT_MS) || 30_000;
+const RUN_TIMEOUT_MS = Number(process.env.RUN_TIMEOUT_MS) || 90_000;
+
+function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  code: ApiErrorCode,
+  label: string,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      log.warn("timeout", { stage: code, label, timeout_ms: ms });
+      reject(
+        new AppApiError(
+          code,
+          `Proses ${label} melewati batas waktu ${Math.round(ms / 1000)} detik.`,
+          504,
+        ),
+      );
+    }, ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
 export async function POST(request: Request) {
+  const requestStartMs = performance.now();
   try {
     checkSameOrigin(request);
   } catch (err) {
@@ -83,81 +128,12 @@ export async function POST(request: Request) {
   const limiterEnabled = isTokenLimiterEnabled();
   const quotaManager = limiterEnabled ? createDbQuotaManager() : undefined;
   const db = getDb();
-  let runMode: "message" | "resume" = "message" in payload ? "message" : "resume";
-
-  let userId: string;
-  let workspaceId: string;
-  let threadId: string;
-  let runId: string;
-  let normalizedResume: unknown;
-
-  try {
-    const user = await requireUser();
-    const context = await resolveAccountContext(user, payload.workspaceId);
-    userId = user.id;
-    workspaceId = context.workspaceId;
-
-    if (runMode === "message" && "message" in payload) {
-      if (payload.threadId) {
-        const owned = await getOwnedThread(db, workspaceId, payload.threadId);
-        if (!owned) {
-          throw new AppApiError("THREAD_NOT_FOUND", "Conversation not found.", 404);
-        }
-        threadId = owned.id;
-
-        // Allow natural conversational replies to resume a pending decision interrupt.
-        const pendingInterrupts = await getThreadPendingInterrupts(threadId);
-        if (pendingInterrupts.length > 0) {
-          runMode = "resume";
-          normalizedResume = { answer: payload.message };
-        }
-      } else {
-        const created = await createThread(db, { workspaceId });
-        threadId = created.id;
-      }
-    } else if ("resume" in payload) {
-      const owned = await getOwnedThread(db, workspaceId, payload.threadId);
-      if (!owned) {
-        throw new AppApiError("THREAD_NOT_FOUND", "Conversation not found.", 404);
-      }
-      threadId = owned.id;
-
-      if (payload.resume.kind === "approval" && payload.resume.action_id) {
-        const action = await findActionById(db, workspaceId, payload.resume.action_id);
-        if (!action) {
-          throw new AppApiError("ACTION_NOT_FOUND", "Action proposal not found.", 404);
-        }
-      }
-
-      const pendingInterrupts = await getThreadPendingInterrupts(threadId);
-      normalizedResume = normalizeResumePayload(payload.resume, pendingInterrupts);
-    } else {
-      throw new AppApiError("VALIDATION_ERROR", "Invalid payload.", 400);
-    }
-
-    if (quotaManager) {
-      await preFlightCheckAndIncrementRun({
-        userId,
-        isLlmMode,
-        manager: quotaManager,
-      });
-    } else if (!context.limits.isActive) {
-      throw new AppApiError("ACCOUNT_INACTIVE", "Account is inactive.", 403);
-    }
-
-    const runRow = await startAgentRun(db, {
-      workspaceId,
-      threadId,
-      userId,
-      mode: runMode,
-      model: modelName,
-    });
-    runId = runRow.id;
-  } catch (err) {
-    return apiErrorToResponse(err);
-  }
-
   const mode = isLlmMode ? "llm" : "mock";
+
+  let finalizePromise: Promise<void> = Promise.resolve();
+  after(async () => {
+    await finalizePromise;
+  });
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -174,6 +150,14 @@ export async function POST(request: Request) {
         | "quota_exceeded" = "failed";
       let finalErrorCode: string | undefined;
       let finalErrorMessage: string | undefined;
+
+      let userId = "";
+      let workspaceId = "";
+      let threadId: string | null = null;
+      let runId: string | null = null;
+      let runMode: "message" | "resume" =
+        "message" in payload ? "message" : "resume";
+      let normalizedResume: unknown;
 
       const send = (ev: AgentSseEvent) => {
         if (closed) return;
@@ -198,6 +182,7 @@ export async function POST(request: Request) {
               state: "working",
               label: "Memproses analisis",
               elapsed_ms: Math.round(performance.now() - startedAtMs),
+              heartbeat: true,
             },
           });
         }
@@ -214,41 +199,184 @@ export async function POST(request: Request) {
         }
       };
 
-      send({
-        event: "run_started",
-        data: {
-          run_id: runId,
-          thread_id: threadId,
-          mode,
-          ...(modelName ? { model: modelName } : {}),
-        },
-      });
+      // Flush an immediate phase frame before any auth/database roundtrip.
       send({
         event: "phase",
         data: { state: "thinking", label: "Memulai analisis", elapsed_ms: 0 },
       });
+      log.debug("sse.first_event", {
+        duration_ms: Math.round(performance.now() - requestStartMs),
+      });
 
       try {
-        const result =
+        const authStartMs = performance.now();
+        const user = await withTimeout(
+          requireUser(),
+          AUTH_TIMEOUT_MS,
+          "AUTH_TIMEOUT",
+          "autentikasi",
+        );
+        log.debug("auth", {
+          duration_ms: Math.round(performance.now() - authStartMs),
+        });
+        userId = user.id;
+
+        const setupStartMs = performance.now();
+        const { activeThreadId, runRow } = await withTimeout(
+          (async () => {
+            const context = await resolveAccountContext(
+              user,
+              payload.workspaceId,
+            );
+            workspaceId = context.workspaceId;
+            let nextThreadId: string;
+
+            if (runMode === "message" && "message" in payload) {
+              if (payload.threadId) {
+                const owned = await getOwnedThread(
+                  db,
+                  workspaceId,
+                  payload.threadId,
+                );
+                if (!owned) {
+                  throw new AppApiError(
+                    "THREAD_NOT_FOUND",
+                    "Conversation not found.",
+                    404,
+                  );
+                }
+                nextThreadId = owned.id;
+
+                // Allow natural conversational replies to resume a pending decision interrupt.
+                const pendingInterrupts =
+                  await getThreadPendingInterrupts(nextThreadId);
+                if (pendingInterrupts.length > 0) {
+                  runMode = "resume";
+                  normalizedResume = { answer: payload.message };
+                }
+              } else {
+                const created = await createThread(db, { workspaceId });
+                nextThreadId = created.id;
+              }
+            } else if ("resume" in payload) {
+              const owned = await getOwnedThread(
+                db,
+                workspaceId,
+                payload.threadId,
+              );
+              if (!owned) {
+                throw new AppApiError(
+                  "THREAD_NOT_FOUND",
+                  "Conversation not found.",
+                  404,
+                );
+              }
+              nextThreadId = owned.id;
+
+              if (
+                payload.resume.kind === "approval" &&
+                payload.resume.action_id
+              ) {
+                const action = await findActionById(
+                  db,
+                  workspaceId,
+                  payload.resume.action_id,
+                );
+                if (!action) {
+                  throw new AppApiError(
+                    "ACTION_NOT_FOUND",
+                    "Action proposal not found.",
+                    404,
+                  );
+                }
+              }
+
+              const pendingInterrupts =
+                await getThreadPendingInterrupts(nextThreadId);
+              normalizedResume = normalizeResumePayload(
+                payload.resume,
+                pendingInterrupts,
+              );
+            } else {
+              throw new AppApiError(
+                "VALIDATION_ERROR",
+                "Invalid payload.",
+                400,
+              );
+            }
+
+            if (quotaManager) {
+              await preFlightCheckAndIncrementRun({
+                userId,
+                isLlmMode,
+                manager: quotaManager,
+              });
+            } else if (!context.limits.isActive) {
+              throw new AppApiError(
+                "ACCOUNT_INACTIVE",
+                "Account is inactive.",
+                403,
+              );
+            }
+
+            threadId = nextThreadId;
+            const row = await startAgentRun(db, {
+              workspaceId,
+              threadId: nextThreadId,
+              userId,
+              mode: runMode,
+              model: modelName,
+            });
+            return { activeThreadId: nextThreadId, runRow: row };
+          })(),
+          SETUP_TIMEOUT_MS,
+          "SETUP_TIMEOUT",
+          "menyiapkan sesi",
+        );
+        runId = runRow.id;
+        log.debug("route.setup", {
+          duration_ms: Math.round(performance.now() - setupStartMs),
+          run_mode: runMode,
+        });
+
+        send({
+          event: "run_started",
+          data: {
+            run_id: runId,
+            thread_id: activeThreadId,
+            mode,
+            ...(modelName ? { model: modelName } : {}),
+          },
+        });
+
+        const activeRunId = runId;
+        const agentRun =
           runMode === "message" && "message" in payload
-            ? await invokeAgent({
-                runId,
+            ? invokeAgent({
+                runId: activeRunId,
                 userId,
                 quotaManager,
-                threadId,
+                threadId: activeThreadId,
                 workspaceId,
                 message: payload.message,
+                attachments: payload.attachments,
                 onEvent: send,
               })
-            : await resumeAgent({
-                runId,
+            : resumeAgent({
+                runId: activeRunId,
                 userId,
                 quotaManager,
-                threadId,
+                threadId: activeThreadId,
                 workspaceId,
                 resume: normalizedResume,
                 onEvent: send,
               });
+        const result = await withTimeout(
+          agentRun,
+          RUN_TIMEOUT_MS,
+          "RUN_TIMEOUT",
+          "menjalankan agen",
+        );
 
         runTotal = result.usage;
         finalMetrics = result.metrics as unknown as Record<string, unknown>;
@@ -269,6 +397,7 @@ export async function POST(request: Request) {
                 reason: item.reason ?? "Data atau aturan tambahan diperlukan.",
                 ...(item.options ? { options: item.options } : {}),
                 ...(item.impact ? { impact: item.impact } : {}),
+                ...(item.target ? { target: item.target } : {}),
               },
             });
           }
@@ -285,7 +414,7 @@ export async function POST(request: Request) {
         send({
           event: "run_completed",
           data: {
-            run_id: runId,
+            run_id: activeRunId,
             status: result.status,
             mode: result.mode,
             thread_id: result.threadId,
@@ -299,12 +428,13 @@ export async function POST(request: Request) {
         const isDb =
           (err instanceof AppApiError && err.code === "DB_UNAVAILABLE") ||
           isDbConnectionError(err);
+        const appCode = err instanceof AppApiError ? err.code : null;
 
         const errorCode = isQuota
           ? "QUOTA_EXCEEDED"
           : isDb
             ? "DB_UNAVAILABLE"
-            : "AGENT_RUN_ERROR";
+            : appCode ?? "AGENT_RUN_ERROR";
 
         const pesan = isQuota
           ? "Kuota token habis. Sisa kuota akan direset sesuai batas harian atau bulanan."
@@ -320,8 +450,8 @@ export async function POST(request: Request) {
 
         log.error("error", {
           workspace_id: workspaceId,
-          thread_id: threadId,
-          run_id: runId,
+          thread_id: threadId ?? undefined,
+          run_id: runId ?? undefined,
           code: errorCode,
           message: pesan,
         });
@@ -330,24 +460,33 @@ export async function POST(request: Request) {
         send({
           event: "run_completed",
           data: {
-            run_id: runId,
+            run_id: runId ?? "",
             status: "failed",
             mode,
-            thread_id: threadId,
+            thread_id: threadId ?? "",
             usage: runTotal,
             error_code: errorCode,
           },
         });
       } finally {
-        await finishAgentRun(db, runId, {
+        const finalRunId = runId;
+        const finalThreadId = threadId;
+        const finalState = {
           status: finalStatus,
           tokensIn: runTotal.input_tokens,
           tokensOut: runTotal.output_tokens,
           metrics: finalMetrics,
           errorCode: finalErrorCode,
           errorMessage: finalErrorMessage,
-        }).catch(() => {});
-        await touchThread(db, threadId).catch(() => {});
+        };
+        finalizePromise = (async () => {
+          if (finalRunId) {
+            await finishAgentRun(db, finalRunId, finalState).catch(() => {});
+          }
+          if (finalThreadId) {
+            await touchThread(db, finalThreadId).catch(() => {});
+          }
+        })();
         closeStream();
       }
     },

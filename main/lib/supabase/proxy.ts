@@ -5,6 +5,10 @@ import { getSupabaseEnv, isSupabaseConfigured } from "./env";
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
+  if (request.nextUrl.pathname.startsWith("/api/")) {
+    return supabaseResponse;
+  }
+
   if (!isSupabaseConfigured()) {
     return supabaseResponse;
   }

@@ -1,11 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import type { QuestionOption } from "./QuestionCard";
 
 export type ApprovalInterruptData = {
+  decision_id?: string;
   action_id?: string;
-  jenis?: string;
+  kind?: string;
+  question?: string;
+  reason?: string;
   target?: string;
+  impact?: { summary?: string; diff?: unknown };
+  options?: QuestionOption[];
+  jenis?: string;
   preview?: string;
   parameter?: Record<string, string | number>;
   alasan?: string;
@@ -31,6 +38,11 @@ export function ApprovalCard({
   const [editVal, setEditVal] = useState(
     firstEntry ? String(firstEntry[1]) : "",
   );
+  const title =
+    approval.question ||
+    approval.preview ||
+    `Usulan tindakan untuk ${approval.target ?? "-"}`;
+  const reason = approval.reason || approval.alasan;
 
   return (
     <div className="rounded-xl border border-warning/25 bg-warning-soft p-3">
@@ -38,11 +50,21 @@ export function ApprovalCard({
         Persetujuan diperlukan
       </div>
       <p className="mt-1 text-[13px] leading-snug font-medium text-ink">
-        {approval.preview || `Usulan tindakan untuk ${approval.target ?? "-"}`}
+        {title}
       </p>
-      {approval.alasan && (
+      {approval.target && approval.question && (
         <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-          {approval.alasan}
+          Target: {approval.target}
+        </p>
+      )}
+      {reason && (
+        <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+          {reason}
+        </p>
+      )}
+      {approval.impact?.summary && (
+        <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+          Dampak: {approval.impact.summary}
         </p>
       )}
 

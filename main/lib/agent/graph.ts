@@ -63,6 +63,7 @@ import {
   trackBackgroundWrite,
   type AgentSseEvent,
   type RunMetrics,
+  type ToolTracePayload,
 } from "./trace";
 
 export function cleanAgentReply(raw: string): string {
@@ -186,29 +187,66 @@ async function streamModelTurn(params: {
     maxOutputTokens: reservation?.reserveOutput ?? params.maxOutputTokens,
   });
 
-  let merged: AIMessageChunk | null = null;
+  const mergedState: { chunk: AIMessageChunk | null } = { chunk: null };
   let sawToolCalls = false;
 
+  const streamTimeoutMs = Math.max(
+    5_000,
+    Number(process.env.LLM_STREAM_TIMEOUT_MS) || 45_000,
+  );
+  const controller = new AbortController();
+  let timedOut = false;
+  let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
+
   try {
-    const stream = await model.stream(params.promptMessages);
-    for await (const rawChunk of stream) {
-      const chunk = rawChunk as AIMessageChunk;
-      if (chunk.tool_call_chunks?.length || chunk.tool_calls?.length) {
-        sawToolCalls = true;
-      }
-      const chunkText = readMessageText(chunk.content);
-      if (ttftMs === null && (chunkText.length > 0 || sawToolCalls)) {
-        ttftMs = Math.round(performance.now() - startMs);
-      }
-      if (!sawToolCalls && chunkText.length > 0) {
-        const sanitized = sanitizeStreamChunk(chunkText);
-        if (sanitized) {
-          emitAgentEvent({ event: "message_delta", data: { teks: sanitized } });
+    const consume = (async () => {
+      const stream = await model.stream(params.promptMessages, {
+        signal: controller.signal,
+      });
+      for await (const rawChunk of stream) {
+        if (controller.signal.aborted) break;
+        const chunk = rawChunk as AIMessageChunk;
+        if (chunk.tool_call_chunks?.length || chunk.tool_calls?.length) {
+          sawToolCalls = true;
         }
+        const chunkText = readMessageText(chunk.content);
+        if (ttftMs === null && (chunkText.length > 0 || sawToolCalls)) {
+          ttftMs = Math.round(performance.now() - startMs);
+          log.debug("llm.first_token", { ttft_ms: ttftMs });
+        }
+        if (!sawToolCalls && chunkText.length > 0) {
+          const sanitized = sanitizeStreamChunk(chunkText);
+          if (sanitized) {
+            emitAgentEvent({ event: "message_delta", data: { teks: sanitized } });
+          }
+        }
+        mergedState.chunk = mergedState.chunk
+          ? mergedState.chunk.concat(chunk)
+          : chunk;
       }
-      merged = merged ? merged.concat(chunk) : chunk;
-    }
+    })();
+    consume.catch(() => {});
+    const timeout = new Promise<never>((_, reject) => {
+      timeoutTimer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+        reject(
+          new AppApiError(
+            "LLM_TIMEOUT",
+            "Model tidak merespons tepat waktu. Silakan coba lagi.",
+            504,
+          ),
+        );
+      }, streamTimeoutMs);
+    });
+    await Promise.race([consume, timeout]);
   } catch (err) {
+    if (timedOut) {
+      log.warn("llm.timeout", {
+        timeout_ms: streamTimeoutMs,
+        latency_ms: Math.round(performance.now() - startMs),
+      });
+    }
     if (reservation && params.quotaCtx?.userId && params.quotaCtx.quotaManager) {
       await params.quotaCtx.quotaManager
         .releaseReservation({
@@ -219,10 +257,20 @@ async function streamModelTurn(params: {
         })
         .catch(() => {});
     }
+    if (timedOut) {
+      throw new AppApiError(
+        "LLM_TIMEOUT",
+        "Model tidak merespons tepat waktu. Silakan coba lagi.",
+        504,
+      );
+    }
     throw err;
+  } finally {
+    if (timeoutTimer) clearTimeout(timeoutTimer);
   }
 
   const durationMs = Math.round(performance.now() - startMs);
+  const merged = mergedState.chunk;
   const response = merged
     ? new AIMessage({
         content: merged.content,
@@ -385,6 +433,19 @@ async function agentNode(state: AgentStateType): Promise<Partial<AgentStateType>
 
 type ToolCallItem = NonNullable<AIMessage["tool_calls"]>[number];
 
+function emitToolTracePayload(tool: ToolTracePayload): void {
+  const budget = getRunBudget();
+  emitAgentEvent({
+    event: "phase",
+    data: {
+      state: "working",
+      label: getPhaseLabelForTool(tool.name),
+      elapsed_ms: budget?.counts.elapsedMs ?? 0,
+      tool,
+    },
+  });
+}
+
 async function executeSingleToolCall(
   toolCall: ToolCallItem,
   state: AgentStateType,
@@ -412,6 +473,14 @@ async function executeSingleToolCall(
         tool: toolCall.name,
         reason: check.reason,
       });
+      emitToolTracePayload({
+        trace_id: traceId,
+        name: toolCall.name,
+        status: "rejected",
+        args_ringkas: argsKeys,
+        duration_ms: Math.round(performance.now() - startMs),
+        ringkasan: check.reason,
+      });
       return {
         message: new ToolMessage({
           tool_call_id: toolCallId,
@@ -433,6 +502,12 @@ async function executeSingleToolCall(
     tool: toolCall.name,
     args_hash: argsHash,
     args_keys: argsKeys,
+  });
+  emitToolTracePayload({
+    trace_id: traceId,
+    name: toolCall.name,
+    status: "running",
+    args_ringkas: argsKeys,
   });
 
   if (activeRunId && state.workspaceId) {
@@ -466,6 +541,14 @@ async function executeSingleToolCall(
       duration_ms: durationMs,
       error_code: validationErr.code,
     });
+    emitToolTracePayload({
+      trace_id: traceId,
+      name: toolCall.name,
+      status: "rejected",
+      args_ringkas: argsKeys,
+      duration_ms: durationMs,
+      ringkasan: truncateSummary(validationErr.message, 160),
+    });
     if (activeRunId) {
       trackBackgroundWrite(
         finishTrace(getDb(), traceId, {
@@ -496,6 +579,14 @@ async function executeSingleToolCall(
 
   const registeredTool = TOOLS_BY_NAME.get(toolCall.name);
   if (!registeredTool) {
+    emitToolTracePayload({
+      trace_id: traceId,
+      name: toolCall.name,
+      status: "error",
+      args_ringkas: argsKeys,
+      duration_ms: Math.round(performance.now() - startMs),
+      ringkasan: `Tool "${toolCall.name}" tidak ditemukan`,
+    });
     return {
       message: new ToolMessage({
         tool_call_id: toolCallId,
@@ -536,6 +627,17 @@ async function executeSingleToolCall(
       status: finalStatus,
       duration_ms: durationMs,
       error_code: errorCode,
+    });
+    emitToolTracePayload({
+      trace_id: traceId,
+      name: toolCall.name,
+      status: finalStatus,
+      args_ringkas: argsKeys,
+      duration_ms: durationMs,
+      ringkasan: truncateSummary(
+        failed ? String(parsed?.message ?? errorCode ?? "Gagal") : "ok",
+        160,
+      ),
     });
 
     if (activeRunId) {
@@ -591,6 +693,14 @@ async function executeSingleToolCall(
         duration_ms: durationMs,
         interrupted: true,
       });
+      emitToolTracePayload({
+        trace_id: traceId,
+        name: toolCall.name,
+        status: "ok",
+        args_ringkas: argsKeys,
+        duration_ms: durationMs,
+        ringkasan: "Menunggu keputusan pengguna",
+      });
       if (activeRunId) {
         trackBackgroundWrite(
           finishTrace(getDb(), traceId, {
@@ -612,6 +722,14 @@ async function executeSingleToolCall(
       duration_ms: durationMs,
       error_code: "INTERNAL_ERROR",
       error: truncateSummary(message, 300),
+    });
+    emitToolTracePayload({
+      trace_id: traceId,
+      name: toolCall.name,
+      status: "error",
+      args_ringkas: argsKeys,
+      duration_ms: durationMs,
+      ringkasan: truncateSummary(message, 160),
     });
     if (activeRunId) {
       trackBackgroundWrite(
@@ -856,6 +974,7 @@ export async function invokeAgent(params: {
   threadId: string;
   workspaceId: string;
   message: string;
+  attachments?: unknown[];
   runId?: string;
   userId?: string;
   quotaManager?: QuotaManager;
@@ -888,6 +1007,7 @@ export async function invokeAgent(params: {
               state: "working",
               label: "Memproses analisis",
               elapsed_ms: Math.round(performance.now() - startedAtMs),
+              heartbeat: true,
             },
           });
         }
@@ -900,6 +1020,7 @@ export async function invokeAgent(params: {
             runId,
             role: "user",
             content: params.message,
+            attachments: params.attachments ?? [],
           }),
         );
         log.info("run.start", { mode: "message", prompt_len: params.message.length });
@@ -979,6 +1100,7 @@ export async function resumeAgent(params: {
               state: "working",
               label: "Memproses analisis",
               elapsed_ms: Math.round(performance.now() - startedAtMs),
+              heartbeat: true,
             },
           });
         }

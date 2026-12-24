@@ -75,7 +75,7 @@ export function getLogLevel(): LogLevel {
   if (raw === "debug" || raw === "info" || raw === "warn" || raw === "error") {
     return raw;
   }
-  return "info";
+  return process.env.NODE_ENV === "production" ? "info" : "debug";
 }
 
 export function shouldLog(level: LogLevel): boolean {
@@ -184,7 +184,39 @@ function writeLogLine(
   };
 
   try {
-    process.stdout.write(`${JSON.stringify(record)}\n`);
+    if (process.env.NODE_ENV !== "production") {
+      const ctxPairs = [
+        ctx.run_id ? `run=${String(ctx.run_id).slice(0, 8)}` : "",
+        ctx.thread_id ? `thread=${String(ctx.thread_id).slice(0, 8)}` : "",
+        ctx.workspace_id ? `ws=${String(ctx.workspace_id).slice(0, 8)}` : "",
+        typeof ctx.step === "number" ? `step=${ctx.step}` : "",
+      ].filter(Boolean);
+      const fieldPairs = Object.entries(record)
+        .filter(
+          ([key]) =>
+            ![
+              "ts",
+              "level",
+              "event",
+              "workspace_id",
+              "thread_id",
+              "run_id",
+              "step",
+            ].includes(key),
+        )
+        .map(([key, value]) => {
+          const text =
+            typeof value === "string" ? value : JSON.stringify(value);
+          return `${key}=${text}`;
+        });
+      const time = new Date().toISOString().slice(11, 23);
+      const line = `${time} ${level.toUpperCase().padEnd(5)} ${event}${
+        ctxPairs.length ? ` [${ctxPairs.join(" ")}]` : ""
+      }${fieldPairs.length ? ` ${fieldPairs.join(" ")}` : ""}\n`;
+      process.stdout.write(line);
+    } else {
+      process.stdout.write(`${JSON.stringify(record)}\n`);
+    }
   } catch {
     // Never break application control flow on stdout write errors.
   }

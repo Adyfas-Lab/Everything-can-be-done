@@ -2,8 +2,20 @@
 
 import { useState } from "react";
 
+export type QuestionOption = {
+  label: string;
+  value?: unknown;
+  recommended?: boolean;
+};
+
 export type QuestionInterruptData = {
+  decision_id?: string;
   question_id?: string;
+  kind?: string;
+  question?: string;
+  reason?: string;
+  options?: QuestionOption[];
+  impact?: { summary?: string; diff?: unknown };
   pertanyaan?: string;
   pilihan?: string[];
   field?: string;
@@ -22,7 +34,13 @@ export function QuestionCard({
   onAnswer,
 }: QuestionCardProps) {
   const [customInput, setCustomInput] = useState("");
-  const choices = Array.isArray(question.pilihan) ? question.pilihan : [];
+  const choices = Array.isArray(question.options)
+    ? question.options
+    : Array.isArray(question.pilihan)
+      ? question.pilihan.map((label): QuestionOption => ({ label }))
+      : [];
+  const text = question.question || question.pertanyaan;
+  const reason = question.reason || question.alasan;
 
   return (
     <div className="rounded-xl border border-accent/25 bg-accent-soft p-3">
@@ -30,11 +48,16 @@ export function QuestionCard({
         Klarifikasi diperlukan
       </div>
       <p className="mt-1 text-[13px] leading-snug font-medium text-ink">
-        {question.pertanyaan || "Mohon lengkapi informasi berikut:"}
+        {text || "Mohon lengkapi informasi berikut:"}
       </p>
-      {question.alasan && (
+      {reason && (
         <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-          {question.alasan}
+          {reason}
+        </p>
+      )}
+      {question.impact?.summary && (
+        <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+          Dampak: {question.impact.summary}
         </p>
       )}
 
@@ -42,13 +65,17 @@ export function QuestionCard({
         <div className="mt-3 flex flex-wrap gap-1.5">
           {choices.map((choice) => (
             <button
-              key={choice}
+              key={choice.label}
               type="button"
               disabled={disabled}
-              onClick={() => onAnswer(choice)}
-              className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent/40 hover:bg-surface-warm disabled:opacity-50"
+              onClick={() => onAnswer(choice.label)}
+              className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors hover:border-accent/40 hover:bg-surface-warm disabled:opacity-50 ${
+                choice.recommended
+                  ? "border-accent/50 bg-surface text-accent-hover"
+                  : "border-line bg-surface text-ink"
+              }`}
             >
-              {choice}
+              {choice.label}
             </button>
           ))}
         </div>
