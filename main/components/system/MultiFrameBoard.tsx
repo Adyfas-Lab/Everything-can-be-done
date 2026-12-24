@@ -1,15 +1,62 @@
 "use client";
 
-import { useRef } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
-import { WidgetCardShell } from "@/components/ai/widgets/WidgetState";
-import { isCatalogComponent } from "@/lib/ai-ui/catalog";
-import { CANVAS_GRID_CLASS, getWidgetGridClasses } from "@/lib/ai-ui/layout";
-import { WIDGET_REGISTRY } from "@/lib/ai-ui/registry";
-import { resolvedComponentToWidgetProps } from "@/lib/ai-ui/resolver";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { CANVAS_GRID_CLASS } from "@/lib/ai-ui/layout";
+import { CanvasWidgetItem } from "./CanvasWidgetItem";
 import { ConnectorLayer } from "./ConnectorLayer";
-import { EmptyState, ErrorState, LoadingState } from "./StateViews";
+import { EmptyState, ErrorState } from "./StateViews";
+import { CanvasLoadingSkeleton } from "./WorkspaceLoadingSkeleton";
 import { useWorkspace } from "./WorkspaceContext";
+
+const ENTER_DURATION_MS = 480;
+
+function useEnteringIds(ids: string[]) {
+  const seenRef = useRef<Set<string> | null>(null);
+  const timersRef = useRef<number[]>([]);
+  const [entering, setEntering] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    if (seenRef.current === null) {
+      seenRef.current = new Set(ids);
+      if (ids.length === 0) return;
+      const raf = requestAnimationFrame(() => setEntering(new Set(ids)));
+      const timer = window.setTimeout(
+        () => setEntering(new Set()),
+        ENTER_DURATION_MS,
+      );
+      timersRef.current.push(timer);
+      return () => cancelAnimationFrame(raf);
+    }
+    const fresh = ids.filter((id) => !seenRef.current!.has(id));
+    if (fresh.length === 0) return;
+    fresh.forEach((id) => seenRef.current!.add(id));
+    const raf = requestAnimationFrame(() => {
+      setEntering((prev) => {
+        const next = new Set(prev);
+        fresh.forEach((id) => next.add(id));
+        return next;
+      });
+    });
+    const timer = window.setTimeout(() => {
+      setEntering((prev) => {
+        const next = new Set(prev);
+        fresh.forEach((id) => next.delete(id));
+        return next;
+      });
+    }, ENTER_DURATION_MS);
+    timersRef.current.push(timer);
+    return () => cancelAnimationFrame(raf);
+  }, [ids]);
+
+  useEffect(
+    () => () => {
+      timersRef.current.forEach((timer) => window.clearTimeout(timer));
+    },
+    [],
+  );
+
+  return entering;
+}
 
 export function MultiFrameBoard() {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -18,22 +65,26 @@ export function MultiFrameBoard() {
     canvasLoading,
     canvasError,
     refreshWorkspace,
-    seedDemo,
     decideAction,
     busyActionId,
     setInputValue,
     reorderComponent,
     accountActive,
+    scale,
   } = useWorkspace();
 
   const frames = snapshot?.canvases ?? [];
   const components = snapshot?.components ?? [];
   const links = snapshot?.links ?? [];
+  const frameIds = frames.map((frame) => frame.id);
+  const componentIds = components.map((comp) => comp.id);
+  const enteringFrames = useEnteringIds(frameIds);
+  const enteringComponents = useEnteringIds(componentIds);
 
   if (canvasLoading && !snapshot) {
     return (
-      <div className="mx-auto max-w-4xl py-16">
-        <LoadingState />
+      <div role="status" aria-live="polite" aria-busy="true" className="w-full">
+        <CanvasLoadingSkeleton />
       </div>
     );
   }
@@ -50,31 +101,39 @@ export function MultiFrameBoard() {
   }
 
   if (frames.length === 0) {
-    const canSeed = accountActive && (snapshot?.files.length ?? 0) === 0;
     return (
       <div className="mx-auto max-w-2xl py-16">
         <EmptyState
           title="Belum ada frame kanvas"
-          description="Mulai percakapan di sidebar untuk menyusun analisis dan menambahkan frame beserta komponen. Anda juga bisa memuat data demo ke workspace kosong."
-          actionLabel={canSeed ? "Muat Data Demo" : undefined}
-          onAction={canSeed ? () => void seedDemo() : undefined}
+          description="Lampirkan file CSV/XLSX lewat kolom chat di sidebar, lalu minta Athena menyusun analisis dan kanvasnya."
         />
       </div>
     );
   }
 
   return (
-    <div ref={containerRef} className="relative space-y-5 pb-20">
-      {frames.map((frame) => {
+    <div ref={containerRef} className="relative w-full space-y-5 pb-20">
+      {frames.map((frame, frameIndex) => {
         const frameComponents = components
-          .filter((c) => c.canvas_id === frame.id)
+          .filter((comp) => comp.canvas_id === frame.id)
           .sort((a, b) => a.urutan - b.urutan);
+        const frameEntering = enteringFrames.has(frame.id);
 
         return (
           <section
             key={frame.id}
             aria-labelledby={`frame-title-${frame.id}`}
-            className="relative z-20 rounded-2xl border border-line bg-surface p-4 shadow-[0_2px_10px_rgba(24,35,52,0.03)] sm:p-5"
+            data-canvas-interactive
+            className={`relative z-20 rounded-2xl border border-line bg-surface p-4 shadow-[0_2px_10px_rgba(24,35,52,0.03)] sm:p-5 ${
+              frameEntering ? "athena-enter" : ""
+            }`}
+            style={
+              frameEntering
+                ? ({
+                    "--enter-delay": `${Math.min(frameIndex, 6) * 55}ms`,
+                  } as CSSProperties)
+                : undefined
+            }
           >
             <header className="mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3">
               <div className="min-w-0">
@@ -102,111 +161,29 @@ export function MultiFrameBoard() {
             ) : (
               <div className={CANVAS_GRID_CLASS}>
                 {frameComponents.map((comp, index) => {
-                  const gridClass = getWidgetGridClasses(
-                    comp.layout,
-                    comp.component_type,
-                  );
-                  const canMoveUp = accountActive && index > 0;
-                  const canMoveDown =
-                    accountActive && index < frameComponents.length - 1;
-
-                  const showEmptyCard =
-                    comp.status === "empty" &&
-                    comp.component_type !== "input_field" &&
-                    comp.component_type !== "source_detail";
-
-                  const emptyMessage = comp.linked_from
-                    ? "Belum ada nilai dari input yang terhubung."
-                    : comp.source_key
-                      ? `Belum ada data untuk sumber ${comp.source_key}.`
-                      : "Belum ada sumber data atau link terhubung.";
-
-                  const WidgetComponent = isCatalogComponent(comp.component_type)
-                    ? WIDGET_REGISTRY[comp.component_type]
-                    : null;
-
+                  const compEntering = enteringComponents.has(comp.id);
                   return (
-                    <div
+                    <CanvasWidgetItem
                       key={comp.id}
-                      data-component-id={comp.id}
-                      className={`${gridClass} flex flex-col gap-1.5`}
-                    >
-                      <div className="flex items-center justify-between gap-2 px-0.5">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          {comp.linked_from && comp.component_type !== "input_field" && (
-                            <span className="inline-flex items-center rounded border border-accent/25 bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent-hover">
-                              Dari input
-                            </span>
-                          )}
-                          {comp.status === "error" && (
-                            <span className="inline-flex items-center rounded border border-danger/25 bg-danger-soft px-1.5 py-0.5 text-[11px] font-medium text-danger">
-                              Error
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={!canMoveUp}
-                            aria-label={`Pindah ${comp.title} ke atas`}
-                            title="Pindah ke atas"
-                            onClick={() =>
-                              void reorderComponent(frame.id, comp.id, -1)
-                            }
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-surface text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-35"
-                          >
-                            <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={!canMoveDown}
-                            aria-label={`Pindah ${comp.title} ke bawah`}
-                            title="Pindah ke bawah"
-                            onClick={() =>
-                              void reorderComponent(frame.id, comp.id, 1)
-                            }
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-surface text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-35"
-                          >
-                            <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="flex-1">
-                        {comp.status === "error" ? (
-                          <WidgetCardShell
-                            title={comp.title}
-                            error={comp.error ?? "Gagal memuat komponen."}
-                          >
-                            {null}
-                          </WidgetCardShell>
-                        ) : showEmptyCard ? (
-                          <WidgetCardShell
-                            title={comp.title}
-                            empty
-                            emptyMessage={emptyMessage}
-                          >
-                            {null}
-                          </WidgetCardShell>
-                        ) : WidgetComponent ? (
-                          <WidgetComponent
-                            {...resolvedComponentToWidgetProps(comp, {
-                              onDecide: decideAction,
-                              busyActionId,
-                              onSaveValue: setInputValue,
-                              disabled: !accountActive,
-                            })}
-                          />
-                        ) : (
-                          <WidgetCardShell
-                            title={comp.title}
-                            error={`Tipe komponen "${comp.component_type}" tidak dikenal.`}
-                          >
-                            {null}
-                          </WidgetCardShell>
-                        )}
-                      </div>
-                    </div>
+                      comp={comp}
+                      index={index}
+                      canMoveUp={accountActive && index > 0}
+                      canMoveDown={
+                        accountActive && index < frameComponents.length - 1
+                      }
+                      accountActive={accountActive}
+                      busyActionId={busyActionId}
+                      entering={compEntering}
+                      enterDelay={Math.min(index, 8) * 45}
+                      onMoveUp={() =>
+                        void reorderComponent(frame.id, comp.id, -1)
+                      }
+                      onMoveDown={() =>
+                        void reorderComponent(frame.id, comp.id, 1)
+                      }
+                      onDecide={decideAction}
+                      onSaveValue={setInputValue}
+                    />
                   );
                 })}
               </div>
@@ -219,6 +196,7 @@ export function MultiFrameBoard() {
         containerRef={containerRef}
         links={links}
         components={components}
+        scale={scale}
       />
     </div>
   );
