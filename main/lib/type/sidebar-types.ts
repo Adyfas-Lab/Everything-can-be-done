@@ -1,8 +1,11 @@
+import type { ChatAttachment } from "@/lib/chat-attachments";
+
 export type ChatMessage = {
     id: string;
     role: "user" | "assistant" | "system";
     content: string;
     timestamp: string;
+    attachments?: ChatAttachment[];
     isError?: boolean;
 };
 
@@ -20,4 +23,5 @@ export type WorkspaceSidebarProps = {
     isOpen?: boolean;
     onToggleOpen?: (open: boolean) => void;
     className?: string;
+    autoScroll?: boolean;
 };

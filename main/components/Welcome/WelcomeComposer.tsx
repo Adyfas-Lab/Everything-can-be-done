@@ -2,6 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp } from "lucide-react";
+import type { PendingChatFile } from "@/lib/chat-attachments";
+import {
+  AttachmentChips,
+  AttachmentTrigger,
+  usePendingAttachments,
+} from "@/components/Sidebar/ChatAttachments";
 
 const PLACEHOLDER_EXAMPLES = [
   "Kenapa laba bulan ini turun?",
@@ -12,7 +18,10 @@ const PLACEHOLDER_EXAMPLES = [
 
 type WelcomeComposerProps = {
   disabled?: boolean;
-  onSubmit: (prompt: string) => void;
+  onSubmit: (
+    prompt: string,
+    files: PendingChatFile[],
+  ) => Promise<{ ok: boolean; error?: string } | void> | void;
 };
 
 export function WelcomeComposer({
@@ -22,7 +31,16 @@ export function WelcomeComposer({
   const [prompt, setPrompt] = useState("");
   const [focused, setFocused] = useState(false);
   const [exampleIndex, setExampleIndex] = useState(0);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const {
+    attachments,
+    error: attachmentError,
+    addFiles,
+    removeAttachment,
+    setAttachmentJenis,
+    clearAttachments,
+  } = usePendingAttachments();
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -46,14 +64,34 @@ export function WelcomeComposer({
     return () => window.clearInterval(timer);
   }, [focused]);
 
-  function submit() {
-    const clean = prompt.trim();
-    if (!clean || disabled) return;
-    onSubmit(clean);
+  async function submit() {
+    if (disabled) return;
+    const clean =
+      prompt.trim() ||
+      (attachments.length > 0 ? "Analisis file yang saya lampirkan." : "");
+    if (!clean) return;
+    const files: PendingChatFile[] = attachments.map((item) => ({
+      file: item.file,
+      jenis: item.jenis,
+    }));
+    setSubmitError(null);
+    const result = await onSubmit(clean, files);
+    if (result && !result.ok) {
+      setSubmitError(result.error ?? "Gagal memulai percakapan.");
+      return;
+    }
+    setPrompt("");
+    clearAttachments();
   }
 
   return (
     <div className="athena-composer">
+      <AttachmentChips
+        attachments={attachments}
+        disabled={disabled}
+        onRemove={removeAttachment}
+        onJenisChange={setAttachmentJenis}
+      />
       <textarea
         ref={textareaRef}
         id="welcome-prompt"
@@ -66,7 +104,7 @@ export function WelcomeComposer({
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
-            submit();
+            void submit();
           }
         }}
         placeholder={`Contoh: ${PLACEHOLDER_EXAMPLES[exampleIndex]}`}
@@ -74,15 +112,30 @@ export function WelcomeComposer({
         className="athena-composer-input"
       />
 
+      {(attachmentError || submitError) && (
+        <p className="mt-1.5 px-1 text-xs font-medium text-[#be123c]">
+          {attachmentError ?? submitError}
+        </p>
+      )}
+
       <div className="athena-composer-footer">
-        <span className="athena-composer-hint">
-          Enter untuk kirim · Shift + Enter baris baru
-        </span>
+        <div className="flex min-w-0 items-center gap-2">
+          <AttachmentTrigger
+            onFiles={addFiles}
+            disabled={disabled}
+            className="grid h-9 w-9 flex-none place-items-center rounded-xl border border-[#e5e8ed] bg-white text-[#5b6571] transition hover:bg-[#f5f7fa] hover:text-[#17191c] disabled:cursor-not-allowed disabled:opacity-45"
+          />
+          <span className="athena-composer-hint">
+            CSV/XLSX maks 5 MB · Enter kirim · Shift + Enter baris baru
+          </span>
+        </div>
         <button
           type="button"
           aria-label="Kirim pesan"
-          disabled={disabled || !prompt.trim()}
-          onClick={submit}
+          disabled={
+            disabled || (!prompt.trim() && attachments.length === 0)
+          }
+          onClick={() => void submit()}
           className="athena-composer-send"
         >
           <ArrowUp className="h-4 w-4" strokeWidth={2} aria-hidden="true" />

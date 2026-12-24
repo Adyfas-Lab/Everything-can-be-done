@@ -7,17 +7,20 @@ import type { SidebarThread } from "@/lib/type/sidebar-types";
 type MessageListProps = {
   thread: SidebarThread;
   isAgentRunning?: boolean;
+  autoScroll?: boolean;
 };
 
 export function MessageList({
   thread,
   isAgentRunning = false,
+  autoScroll = true,
 }: MessageListProps) {
   const bottomAnchorRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (!autoScroll) return;
     bottomAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [thread.id, thread.messages.length, isAgentRunning]);
+  }, [autoScroll, thread.id, thread.messages.length, isAgentRunning]);
 
   return (
     <div className="space-y-3.5">

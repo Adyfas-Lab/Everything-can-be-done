@@ -1,19 +1,25 @@
 "use client";
 
-import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Menu, Upload } from "lucide-react";
+import { Menu } from "lucide-react";
 import { SidebarComposer } from "@/components/Sidebar/SidebarComposer";
 import { SidebarHeader } from "@/components/Sidebar/SidebarHeader";
 import { SidebarMessageList } from "@/components/Sidebar/SidebarMessageList";
+import type { PendingChatFile } from "@/lib/chat-attachments";
 import { ApprovalCard } from "./ApprovalCard";
 import { PlanPanel } from "./PlanPanel";
 import { QuestionCard } from "./QuestionCard";
-import { ToolTracePanel } from "./ToolTracePanel";
-import { UploadDropzone } from "./UploadDropzone";
 import { useWorkspace } from "./WorkspaceContext";
 
-export function CanvasChatSidebar() {
+type CanvasChatSidebarProps = {
+  autoScroll?: boolean;
+  onNewChat?: () => void;
+};
+
+export function CanvasChatSidebar({
+  autoScroll = true,
+  onNewChat,
+}: CanvasChatSidebarProps = {}) {
   const router = useRouter();
   const {
     sidebarOpen,
@@ -21,39 +27,32 @@ export function CanvasChatSidebar() {
     threads,
     activeThread,
     agentStatus,
+    phaseState,
+    phaseLabel,
+    phaseElapsedMs,
     selectThread,
     deleteThread,
     sendMessage,
     answerQuestion,
     decideApprovalInterrupt,
     planSteps,
-    traces,
     pendingQuestion,
     pendingApproval,
-    uploadFile,
-    snapshot,
     accountActive,
     userEmail,
     usageSummary,
   } = useWorkspace();
-  const [prompt, setPrompt] = useState("");
-  const [uploadOpen, setUploadOpen] = useState(false);
   const isRunning = agentStatus === "berjalan";
 
-  function handleSend() {
-    const clean = prompt.trim();
-    if (!clean || isRunning || !accountActive) return;
-    setPrompt("");
-    void sendMessage(clean);
+  function handleSend(message: string, files: PendingChatFile[]) {
+    void sendMessage(message, files.length > 0 ? { uploads: files } : undefined);
   }
 
   const hasExtras =
     !accountActive ||
     planSteps.length > 0 ||
-    traces.length > 0 ||
     Boolean(pendingQuestion) ||
-    Boolean(pendingApproval) ||
-    uploadOpen;
+    Boolean(pendingApproval);
 
   return (
     <>
@@ -78,7 +77,7 @@ export function CanvasChatSidebar() {
         }`}
       >
         <SidebarHeader
-          onNewChat={() => router.push("/workspace")}
+          onNewChat={onNewChat ?? (() => router.push("/workspace"))}
           onCollapse={() => setSidebarOpen(false)}
         />
 
@@ -87,6 +86,11 @@ export function CanvasChatSidebar() {
           activeThread={activeThread}
           onSelectThread={selectThread}
           onDeleteThread={deleteThread}
+          autoScroll={autoScroll}
+          agentRunning={isRunning}
+          phaseState={phaseState}
+          phaseLabel={phaseLabel}
+          phaseElapsedMs={phaseElapsedMs}
         />
 
         {hasExtras && (
@@ -117,27 +121,13 @@ export function CanvasChatSidebar() {
             )}
 
             {planSteps.length > 0 && <PlanPanel steps={planSteps} />}
-            {traces.length > 0 && <ToolTracePanel traces={traces} />}
-            {uploadOpen && accountActive && (
-              <UploadDropzone
-                files={snapshot?.files ?? []}
-                onUpload={uploadFile}
-              />
-            )}
           </div>
         )}
 
         <div className="flex items-center justify-between gap-2 border-t border-line bg-white/80 px-3 py-1.5 text-[11px] text-ink-secondary">
-          <button
-            type="button"
-            disabled={!accountActive}
-            aria-expanded={uploadOpen}
-            onClick={() => setUploadOpen((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-45"
-          >
-            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{uploadOpen ? "Tutup unggah" : "Unggah CSV/XLSX"}</span>
-          </button>
+          <span className="truncate">
+            {!accountActive ? "Akun nonaktif" : "Siap membantu analisis"}
+          </span>
           <span className="truncate tabular-nums" title={userEmail}>
             {usageSummary
               ? `${usageSummary.dailyRunsUsed}/${usageSummary.dailyRunsLimit} run`
@@ -146,15 +136,19 @@ export function CanvasChatSidebar() {
         </div>
 
         <SidebarComposer
-          prompt={prompt}
-          onPromptChange={setPrompt}
           onSend={handleSend}
           disabled={isRunning || !accountActive}
           disabledReason={
             !accountActive
               ? "Akun nonaktif. Pengiriman pesan dimatikan."
               : isRunning
-                ? "Agen sedang memproses..."
+                ? `${phaseState === "working" ? "Working" : "Thinking"}${
+                    phaseLabel ? ` · ${phaseLabel}` : ""
+                  }${
+                    phaseElapsedMs
+                      ? ` · ${Math.max(1, Math.round(phaseElapsedMs / 1000))}s`
+                      : ""
+                  }`
                 : undefined
           }
         />

@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { takePendingPrompt } from "@/lib/workspace-sessions";
+import {
+  takePendingPrompt,
+  type PendingPromptPayload,
+} from "@/lib/workspace-sessions";
 import { AuditPanel } from "./AuditPanel";
 import { CanvasChatSidebar } from "./CanvasChatSidebar";
 import { CanvasRenderer } from "./CanvasRenderer";
@@ -47,7 +50,8 @@ export function AppShell({
   userRole = "user",
   accountActive = true,
 }: AppShellProps) {
-  const [pendingPrompt, setPendingPrompt] = useState<string | null>(null);
+  const [pendingPrompt, setPendingPrompt] =
+    useState<PendingPromptPayload | null>(null);
 
   useEffect(() => {
     if (!threadId) return;
@@ -64,7 +68,8 @@ export function AppShell({
       workspaceId={workspaceId}
       threadId={threadId}
       projectName={projectName}
-      initialPrompt={pendingPrompt}
+      initialPrompt={pendingPrompt?.prompt ?? null}
+      initialAttachments={pendingPrompt?.attachments ?? null}
       userEmail={userEmail}
       userRole={userRole}
       accountActive={accountActive}

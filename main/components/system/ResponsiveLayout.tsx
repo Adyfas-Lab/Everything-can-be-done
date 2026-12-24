@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 type ResponsiveLayoutProps = {
   sidebar: ReactNode;
   workspace: ReactNode;
+  autoScroll?: boolean;
 };
 
 export function ResponsiveLayout({

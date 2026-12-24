@@ -9,7 +9,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useRouter } from "next/navigation";
 import {
   getSalesPerformanceSyntheticTree,
   resolveSnapshotToCanvasTree,
@@ -23,9 +22,14 @@ import type {
 } from "@/lib/ai-ui/schemas";
 import type { PlanTask } from "@/lib/agent/state";
 import type { ToolTraceEntry } from "./ToolTracePanel";
-import type { FileJenis } from "@/lib/analysis/types";
+import {
+  normalizeChatAttachments,
+  uploadChatFile,
+  type ChatAttachment,
+  type PendingChatFile,
+} from "@/lib/chat-attachments";
 import { streamAgentSse, type AgentStreamPayload } from "@/lib/sse";
-import type { SidebarThread } from "@/lib/type/sidebar-types";
+import type { ChatMessage, SidebarThread } from "@/lib/type/sidebar-types";
 import type { ApprovalInterruptData } from "./ApprovalCard";
 import type { QuestionInterruptData } from "./QuestionCard";
 
@@ -57,7 +61,7 @@ type LayoutHistoryEntry = {
 
 type Point = { x: number; y: number };
 
-type WorkspaceContextValue = {
+export type WorkspaceContextValue = {
   workspaceId: string;
   userEmail: string;
   userRole: "user" | "admin";
@@ -69,6 +73,9 @@ type WorkspaceContextValue = {
   activeThread: SidebarThread;
   activeThreadId: string;
   agentStatus: AgentStatus;
+  phaseState: "thinking" | "working" | "done";
+  phaseLabel?: string | null;
+  phaseElapsedMs?: number;
   syncStatus: SyncStatus;
   agentError: string | null;
   canvasLoading: boolean;
@@ -120,19 +127,20 @@ type WorkspaceContextValue = {
   createThread: () => void;
   selectThread: (threadId: string) => void;
   deleteThread: (threadId: string) => void;
-  sendMessage: (message: string) => Promise<void>;
+  sendMessage: (
+    message: string,
+    options?: {
+      attachments?: ChatAttachment[];
+      uploads?: PendingChatFile[];
+    },
+  ) => Promise<void>;
   answerQuestion: (answer: string) => Promise<void>;
   decideApprovalInterrupt: (payload: {
     decision: "setuju" | "ubah" | "tolak";
     parameter_final?: Record<string, string | number>;
     catatan?: string;
   }) => Promise<void>;
-  uploadFile: (
-    file: File,
-    jenis: FileJenis,
-  ) => Promise<{ ok: boolean; error?: string }>;
   refreshWorkspace: () => Promise<void>;
-  seedDemo: () => Promise<void>;
   switchTemplate: (key: TemplateKey) => Promise<void>;
   decideAction: ActionDecisionHandler;
   undoAudit: (auditId: string) => Promise<void>;
@@ -149,7 +157,7 @@ const INITIAL_THREADS: SidebarThread[] = [
         id: "msg-welcome-1",
         role: "assistant",
         content:
-          "Halo, saya Athena. Unggah CSV/XLSX penjualan dan income atau tanyakan analisis profit, rekonsiliasi dana, atau strategi harga.",
+          "Halo, saya Athena. Lampirkan CSV/XLSX penjualan atau income lewat kolom chat, lalu tanyakan analisis profit, rekonsiliasi dana, atau strategi harga.",
         timestamp: "09:00",
       },
     ],
@@ -160,7 +168,12 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type RunPayload =
-  | { kind: "message"; workspaceId: string; message: string }
+  | {
+      kind: "message";
+      workspaceId: string;
+      message: string;
+      attachments?: ChatAttachment[];
+    }
   | { kind: "resume"; resume: unknown };
 
 function titleFromProject(projectName: string | undefined): string {
@@ -182,10 +195,20 @@ function applyOrderLocally(
   });
 }
 
-const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
+export const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 function currentTimeLabel(): string {
   return new Date().toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+function timeLabelFromIso(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return currentTimeLabel();
+  return date.toLocaleTimeString("en-GB", {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
@@ -197,6 +220,7 @@ export function WorkspaceProvider({
   threadId,
   projectName,
   initialPrompt = null,
+  initialAttachments = null,
   userEmail = "",
   userRole = "user",
   accountActive = true,
@@ -206,12 +230,12 @@ export function WorkspaceProvider({
   threadId?: string;
   projectName?: string;
   initialPrompt?: string | null;
+  initialAttachments?: ChatAttachment[] | null;
   userEmail?: string;
   userRole?: "user" | "admin";
   accountActive?: boolean;
   children: ReactNode;
 }) {
-  const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [threads, setThreads] = useState<SidebarThread[]>(() =>
     threadId
@@ -230,6 +254,11 @@ export function WorkspaceProvider({
     threadId ?? INITIAL_THREADS[0].id,
   );
   const [agentStatus, setAgentStatus] = useState<AgentStatus>("siap");
+  const [phaseState, setPhaseState] = useState<"thinking" | "working" | "done">(
+    "done",
+  );
+  const [phaseLabel, setPhaseLabel] = useState<string | null>(null);
+  const [phaseElapsedMs, setPhaseElapsedMs] = useState<number>(0);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("memuat");
   const [agentError, setAgentError] = useState<string | null>(null);
   const [canvasLoading, setCanvasLoading] = useState(true);
@@ -264,6 +293,13 @@ export function WorkspaceProvider({
 
   const counterRef = useRef(1);
   const backendThreadIdsRef = useRef<Record<string, string>>({});
+  const snapshotCacheRef = useRef<Map<string, WorkspaceSnapshotData>>(new Map());
+  const pendingUploadRefreshRef = useRef(false);
+  const canvasDirtyRef = useRef(false);
+  const activeThreadIdRef = useRef(activeThreadId);
+  useEffect(() => {
+    activeThreadIdRef.current = activeThreadId;
+  }, [activeThreadId]);
   const nextId = (prefix: string) => {
     const id = `${prefix}-${counterRef.current}`;
     counterRef.current += 1;
@@ -318,42 +354,152 @@ export function WorkspaceProvider({
     }
   }, []);
 
-  const fetchSnapshot = useCallback(async () => {
-    setCanvasLoading(true);
-    setCanvasError(null);
+  const snapshotSeqRef = useRef(0);
+
+  const fetchSnapshot = useCallback(
+    async (targetThreadId?: string) => {
+      const threadKey = targetThreadId ?? activeThreadIdRef.current;
+      const backendId = backendThreadIdsRef.current[threadKey] ?? threadKey;
+      const seq = snapshotSeqRef.current + 1;
+      snapshotSeqRef.current = seq;
+      const cached = snapshotCacheRef.current.get(threadKey);
+      if (cached) {
+        setSnapshot(cached);
+        setCanvasLoading(false);
+        setSyncStatus("tersinkron");
+      } else {
+        setCanvasLoading(true);
+      }
+      setCanvasError(null);
+      try {
+        const url = `/api/workspace?workspaceId=${encodeURIComponent(
+          workspaceId,
+        )}&threadId=${encodeURIComponent(backendId)}`;
+        const res = await fetch(url);
+        if (res.status === 401) {
+          throw new Error(
+            "Sesi tidak ditemukan atau sudah berakhir. Silakan login kembali.",
+          );
+        }
+        if (!res.ok) {
+          const errBody = (await res.json().catch(() => ({}))) as {
+            error?: string;
+          };
+          throw new Error(errBody.error ?? "Gagal mengambil snapshot workspace.");
+        }
+        const data = (await res.json()) as WorkspaceSnapshotData;
+        if (seq !== snapshotSeqRef.current) return;
+        snapshotCacheRef.current.set(threadKey, data);
+        setSnapshot(data);
+        setSyncStatus("tersinkron");
+      } catch (err) {
+        if (seq !== snapshotSeqRef.current) return;
+        setCanvasError(
+          err instanceof Error ? err.message : "Gagal memuat ruang kerja.",
+        );
+        setSyncStatus("gagal");
+      } finally {
+        if (seq === snapshotSeqRef.current) setCanvasLoading(false);
+      }
+    },
+    [workspaceId],
+  );
+
+  const applyThreadRows = useCallback(
+    (rows: Array<{ id: string; title: string; updatedAt: string }>) => {
+      setThreads((prev) => {
+        const prevMap = new Map(prev.map((t) => [t.id, t]));
+        const mapped: SidebarThread[] = rows.map((row) => {
+          const existing = prevMap.get(row.id);
+          return {
+            id: row.id,
+            title: row.title || "Percakapan baru",
+            updatedAt: timeLabelFromIso(row.updatedAt),
+            dateLabel: existing?.dateLabel ?? "Hari ini",
+            messages: existing?.messages ?? [],
+          };
+        });
+        const currentId = activeThreadIdRef.current;
+        const activeExisting = prev.find((t) => t.id === currentId);
+        if (activeExisting && !mapped.some((t) => t.id === currentId)) {
+          return [activeExisting, ...mapped];
+        }
+        return mapped.length > 0 ? mapped : prev;
+      });
+    },
+    [],
+  );
+
+  const fetchThreads = useCallback(async () => {
     try {
-      const url = `/api/workspace?workspaceId=${encodeURIComponent(workspaceId)}`;
-      const res = await fetch(url);
-      if (res.status === 401) {
-        router.push("/auth/login?next=/workspace");
-        return;
+      const res = await fetch("/api/threads");
+      if (!res.ok) return;
+      const body = (await res.json()) as {
+        threads?: Array<{ id: string; title: string; updatedAt: string }>;
+      };
+      if (Array.isArray(body.threads)) {
+        applyThreadRows(body.threads);
       }
-      if (!res.ok) {
-        const errBody = (await res.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        throw new Error(errBody.error ?? "Gagal mengambil snapshot workspace.");
-      }
-      const data = (await res.json()) as WorkspaceSnapshotData;
-      setSnapshot(data);
-      setSyncStatus("tersinkron");
-    } catch (err) {
-      setCanvasError(
-        err instanceof Error ? err.message : "Gagal memuat ruang kerja.",
-      );
-      setSyncStatus("gagal");
-    } finally {
-      setCanvasLoading(false);
+    } catch {
+      // Daftar thread bersifat pelengkap; kegagalan tidak memblokir kanvas.
     }
-  }, [router, workspaceId]);
+  }, [applyThreadRows]);
+
+  const loadThreadHistory = useCallback(async (targetId: string) => {
+    const backendId =
+      backendThreadIdsRef.current[targetId] ??
+      (UUID_RE.test(targetId) ? targetId : null);
+    if (!backendId) return;
+    try {
+      const res = await fetch(`/api/threads/${encodeURIComponent(backendId)}`);
+      if (!res.ok) return;
+      const body = (await res.json()) as {
+        messages?: Array<{
+          id: string;
+          role: string;
+          content: string;
+          attachments?: unknown[];
+          createdAt: string;
+        }>;
+      };
+      const rows = Array.isArray(body.messages) ? body.messages : [];
+      if (rows.length === 0) return;
+      const mapped: ChatMessage[] = rows.map((row) => ({
+        id: row.id,
+        role:
+          row.role === "user"
+            ? "user"
+            : row.role === "assistant"
+              ? "assistant"
+              : "system",
+        content: row.content,
+        timestamp: timeLabelFromIso(row.createdAt),
+        ...(() => {
+          const attachments = normalizeChatAttachments(row.attachments);
+          return attachments.length > 0 ? { attachments } : {};
+        })(),
+      }));
+      setThreads((prev) =>
+        prev.map((thread) => {
+          if (thread.id !== targetId) return thread;
+          if (thread.messages.length > 0) return thread;
+          return { ...thread, messages: mapped };
+        }),
+      );
+    } catch {
+      // Riwayat bersifat pelengkap; abaikan bila gagal dimuat.
+    }
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void fetchSnapshot();
       void fetchUsage();
+      void fetchThreads();
+      void loadThreadHistory(activeThreadIdRef.current);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [fetchSnapshot, fetchUsage]);
+  }, [fetchSnapshot, fetchThreads, fetchUsage, loadThreadHistory]);
 
   const setCamera = useCallback(
     (next: { scale?: number; tx?: number; ty?: number }) => {
@@ -404,6 +550,7 @@ export function WorkspaceProvider({
       role: "user" | "assistant" | "system",
       content: string,
       isError = false,
+      attachments?: ChatAttachment[],
     ) => {
       const timestamp = currentTimeLabel();
       const msgId = nextId("msg");
@@ -414,6 +561,7 @@ export function WorkspaceProvider({
             role === "user" &&
             (thread.title.startsWith("Percakapan baru") ||
               thread.title.startsWith("Sesi baru") ||
+              thread.title.startsWith("Percakapan Baru") ||
               thread.messages.length <= 1);
           return {
             ...thread,
@@ -423,7 +571,16 @@ export function WorkspaceProvider({
             updatedAt: timestamp,
             messages: [
               ...thread.messages,
-              { id: msgId, role, content, timestamp, isError },
+              {
+                id: msgId,
+                role,
+                content,
+                timestamp,
+                isError,
+                ...(attachments && attachments.length > 0
+                  ? { attachments }
+                  : {}),
+              },
             ],
           };
         }),
@@ -443,14 +600,66 @@ export function WorkspaceProvider({
               workspaceId: payload.workspaceId,
               message: payload.message,
               ...(backendId ? { threadId: backendId } : {}),
+              ...(payload.attachments && payload.attachments.length > 0
+                ? { attachments: payload.attachments }
+                : {}),
             }
           : { threadId: backendId ?? targetThreadId, resume: payload.resume };
 
       setAgentStatus("berjalan");
       setAgentError(null);
+      setPhaseState("thinking");
+      setPhaseLabel("Memulai analisis");
+      setPhaseElapsedMs(0);
       setTraces([]);
+      canvasDirtyRef.current = false;
 
       let interrupted = false;
+      let streamedAssistantId: string | null = null;
+
+      const appendAssistantDelta = (text: string) => {
+        const timestamp = currentTimeLabel();
+        if (!streamedAssistantId) {
+          const id = nextId("msg");
+          streamedAssistantId = id;
+          setThreads((prev) =>
+            prev.map((thread) =>
+              thread.id === targetThreadId
+                ? {
+                    ...thread,
+                    updatedAt: timestamp,
+                    messages: [
+                      ...thread.messages,
+                      {
+                        id,
+                        role: "assistant",
+                        content: text,
+                        timestamp,
+                      },
+                    ],
+                  }
+                : thread,
+            ),
+          );
+          return;
+        }
+        const activeId = streamedAssistantId;
+        setThreads((prev) =>
+          prev.map((thread) =>
+            thread.id === targetThreadId
+              ? {
+                  ...thread,
+                  updatedAt: timestamp,
+                  messages: thread.messages.map((msg) =>
+                    msg.id === activeId
+                      ? { ...msg, content: msg.content + text }
+                      : msg,
+                  ),
+                }
+              : thread,
+          ),
+        );
+      };
 
       try {
         await streamAgentSse(ssePayload, (ev) => {
@@ -461,13 +670,64 @@ export function WorkspaceProvider({
           } else if (ev.event === "plan_updated") {
             setPlanSteps(ev.data.steps);
           } else if (ev.event === "phase") {
+            if (typeof ev.data.elapsed_ms === "number") {
+              setPhaseElapsedMs(ev.data.elapsed_ms);
+            }
+            if (!ev.data.heartbeat) {
+              if (
+                ev.data.state === "thinking" ||
+                ev.data.state === "working" ||
+                ev.data.state === "done"
+              ) {
+                setPhaseState(ev.data.state);
+              }
+              if (ev.data.label) {
+                setPhaseLabel(ev.data.label);
+              }
+            }
+            const toolEv = ev.data.tool;
+            if (toolEv) {
+              setTraces((prev) => {
+                const idx = prev.findIndex(
+                  (item) => item.traceId === toolEv.trace_id,
+                );
+                if (idx === -1) {
+                  return [
+                    ...prev,
+                    {
+                      traceId: toolEv.trace_id,
+                      tool: toolEv.name,
+                      argsRingkas: toolEv.args_ringkas ?? "",
+                      status: toolEv.status,
+                      durasiMs: toolEv.duration_ms,
+                      ringkasan: toolEv.ringkasan,
+                      startedAt: currentTimeLabel(),
+                    },
+                  ];
+                }
+                const next = [...prev];
+                const existing = prev[idx];
+                next[idx] = {
+                  ...existing,
+                  tool: toolEv.name,
+                  argsRingkas: toolEv.args_ringkas ?? existing.argsRingkas,
+                  status: toolEv.status,
+                  durasiMs: toolEv.duration_ms ?? existing.durasiMs,
+                  ringkasan: toolEv.ringkasan ?? existing.ringkasan,
+                };
+                return next;
+              });
+            }
             if (ev.data.state === "done") {
               setAgentStatus((prev) => (prev === "error" || prev === "menunggu_input" ? prev : "siap"));
             } else {
+              if (ev.data.state === "thinking") {
+                streamedAssistantId = null;
+              }
               setAgentStatus("berjalan");
             }
           } else if (ev.event === "canvas_updated") {
-            void fetchSnapshot();
+            canvasDirtyRef.current = true;
             setUndoStack([]);
             setRedoStack([]);
           } else if (ev.event === "usage_updated" && ev.data.quota) {
@@ -481,19 +741,29 @@ export function WorkspaceProvider({
             }));
           } else if (ev.event === "message_delta") {
             if (ev.data.teks) {
-              appendMessage(targetThreadId, "assistant", ev.data.teks);
+              appendAssistantDelta(ev.data.teks);
             }
           } else if (ev.event === "decision_required") {
             interrupted = true;
             if (ev.data.kind === "approval") {
-              setPendingApproval(ev.data as unknown as ApprovalInterruptData);
+              setPendingApproval({
+                decision_id: ev.data.decision_id,
+                kind: ev.data.kind,
+                question: ev.data.question,
+                reason: ev.data.reason,
+                target: ev.data.target,
+                impact: ev.data.impact,
+                options: ev.data.options,
+              });
             } else {
               setPendingQuestion({
-                type: "question",
-                question_id: ev.data.decision_id,
-                pertanyaan: ev.data.question,
-                pilihan: ev.data.options?.map((o) => String(o.label)),
-              } as QuestionInterruptData);
+                decision_id: ev.data.decision_id,
+                kind: ev.data.kind,
+                question: ev.data.question,
+                reason: ev.data.reason,
+                options: ev.data.options,
+                impact: ev.data.impact,
+              });
             }
             setAgentStatus("menunggu_input");
           } else if (ev.event === "error") {
@@ -503,7 +773,13 @@ export function WorkspaceProvider({
           }
         });
 
-        await Promise.all([fetchSnapshot(), fetchUsage()]);
+        const background: Promise<void>[] = [fetchUsage()];
+        if (canvasDirtyRef.current || pendingUploadRefreshRef.current) {
+          canvasDirtyRef.current = false;
+          pendingUploadRefreshRef.current = false;
+          background.push(fetchSnapshot());
+        }
+        await Promise.all(background);
         if (!interrupted) {
           setAgentStatus((prev) => (prev === "error" ? "error" : "siap"));
         }
@@ -513,22 +789,83 @@ export function WorkspaceProvider({
         setAgentError(message);
         appendMessage(targetThreadId, "assistant", message, true);
         setAgentStatus("error");
+      } finally {
+        setPhaseLabel(null);
+        setPhaseElapsedMs(0);
+        setPhaseState("done");
       }
     },
     [appendMessage, fetchSnapshot, fetchUsage, resolvedActive],
   );
 
   const sendMessage = useCallback(
-    async (message: string) => {
+    async (
+      message: string,
+      options?: {
+        attachments?: ChatAttachment[];
+        uploads?: PendingChatFile[];
+      },
+    ) => {
       if (!resolvedActive) return;
       const targetThreadId = activeThread.id;
-      appendMessage(targetThreadId, "user", message);
+      const uploads = options?.uploads ?? [];
+      const presetAttachments = options?.attachments ?? [];
+      const optimisticAttachments: ChatAttachment[] =
+        uploads.length > 0
+          ? uploads.map((item) => ({
+              name: item.file.name,
+              jenis: item.jenis,
+              sizeBytes: item.file.size,
+            }))
+          : presetAttachments;
+
+      appendMessage(
+        targetThreadId,
+        "user",
+        message,
+        false,
+        optimisticAttachments.length > 0 ? optimisticAttachments : undefined,
+      );
       setPendingQuestion(null);
       setPendingApproval(null);
+
+      let attachments = presetAttachments;
+      if (uploads.length > 0) {
+        setAgentStatus("berjalan");
+        setAgentError(null);
+        setPhaseState("thinking");
+        setPhaseLabel("Mengunggah lampiran");
+        setPhaseElapsedMs(0);
+        const uploaded: ChatAttachment[] = [];
+        for (const item of uploads) {
+          const backendId =
+            backendThreadIdsRef.current[targetThreadId] ??
+            (UUID_RE.test(targetThreadId) ? targetThreadId : undefined);
+          const result = await uploadChatFile({
+            file: item.file,
+            jenis: item.jenis,
+            workspaceId,
+            threadId: backendId,
+          });
+          if (!result.ok) {
+            setAgentError(result.error);
+            setAgentStatus("error");
+            setPhaseState("done");
+            setPhaseLabel(null);
+            appendMessage(targetThreadId, "assistant", result.error, true);
+            return;
+          }
+          uploaded.push(result.attachment);
+        }
+        attachments = uploaded;
+        pendingUploadRefreshRef.current = true;
+      }
+
       await runStream(targetThreadId, {
         kind: "message",
         workspaceId,
         message,
+        ...(attachments.length > 0 ? { attachments } : {}),
       });
     },
     [activeThread.id, appendMessage, resolvedActive, runStream, workspaceId],
@@ -539,25 +876,27 @@ export function WorkspaceProvider({
     if (!initialPrompt || !resolvedActive) return;
     if (initialPromptSentRef.current === initialPrompt) return;
     initialPromptSentRef.current = initialPrompt;
-    void sendMessage(initialPrompt);
-  }, [initialPrompt, resolvedActive, sendMessage]);
+    void sendMessage(initialPrompt, {
+      attachments: initialAttachments ?? undefined,
+    });
+  }, [initialAttachments, initialPrompt, resolvedActive, sendMessage]);
 
   const answerQuestion = useCallback(
     async (answer: string) => {
       const targetThreadId = activeThread.id;
-      const questionId = pendingQuestion?.question_id;
+      const decisionId = pendingQuestion?.decision_id ?? pendingQuestion?.question_id;
       setPendingQuestion(null);
       appendMessage(targetThreadId, "user", answer);
       await runStream(targetThreadId, {
         kind: "resume",
         resume: {
-          kind: "question",
-          ...(questionId ? { question_id: questionId } : {}),
+          kind: "decision",
+          ...(decisionId ? { decision_id: decisionId } : {}),
           answer,
         },
       });
     },
-    [activeThread.id, appendMessage, pendingQuestion?.question_id, runStream],
+    [activeThread.id, appendMessage, pendingQuestion?.decision_id, pendingQuestion?.question_id, runStream],
   );
 
   const decideApprovalInterrupt = useCallback(
@@ -566,8 +905,9 @@ export function WorkspaceProvider({
       parameter_final?: Record<string, string | number>;
       catatan?: string;
     }) => {
+      const decisionId = pendingApproval?.decision_id;
       const actionId = pendingApproval?.action_id;
-      if (!actionId) return;
+      if (!decisionId && !actionId) return;
       const targetThreadId = activeThread.id;
       setPendingApproval(null);
       appendMessage(
@@ -579,52 +919,23 @@ export function WorkspaceProvider({
         kind: "resume",
         resume: {
           kind: "approval",
-          action_id: actionId,
+          ...(decisionId ? { decision_id: decisionId } : {}),
+          ...(actionId ? { action_id: actionId } : {}),
           ...payload,
         },
       });
     },
-    [activeThread.id, appendMessage, pendingApproval?.action_id, runStream],
-  );
-
-  const uploadFile = useCallback(
-    async (file: File, jenis: FileJenis) => {
-      try {
-        const formData = new FormData();
-        formData.append("file", file);
-        formData.append("jenis", jenis);
-        formData.append("workspaceId", workspaceId);
-
-        const res = await fetch("/api/files", {
-          method: "POST",
-          body: formData,
-        });
-        const body = (await res.json()) as {
-          error?: string;
-          file?: { nama: string; rowCount: number };
-        };
-        if (!res.ok) {
-          return { ok: false, error: body.error ?? "Gagal mengunggah file." };
-        }
-        showToast(`File ${body.file?.nama ?? file.name} berhasil diunggah`);
-        await fetchSnapshot();
-        return { ok: true };
-      } catch (err) {
-        return {
-          ok: false,
-          error: err instanceof Error ? err.message : "Gagal mengunggah file.",
-        };
-      }
-    },
-    [fetchSnapshot, showToast, workspaceId],
+    [activeThread.id, appendMessage, pendingApproval?.action_id, pendingApproval?.decision_id, runStream],
   );
 
   const postWorkspaceAction = useCallback(
     async (payload: Record<string, unknown>) => {
+      const threadKey = activeThreadIdRef.current;
+      const threadId = backendThreadIdsRef.current[threadKey] ?? threadKey;
       const res = await fetch("/api/workspace", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspaceId, ...payload }),
+        body: JSON.stringify({ workspaceId, threadId, ...payload }),
       });
       const body = (await res.json()) as WorkspaceSnapshotData & {
         error?: string;
@@ -632,6 +943,7 @@ export function WorkspaceProvider({
       if (!res.ok) {
         throw new Error(body.error ?? "Gagal memperbarui workspace.");
       }
+      snapshotCacheRef.current.set(threadKey, body);
       setSnapshot(body);
       setSyncStatus("tersinkron");
       return body;
@@ -756,10 +1068,6 @@ export function WorkspaceProvider({
     [postWorkspaceAction, showToast],
   );
 
-  const seedDemo = useCallback(async () => {
-    showToast("Data demo telah dihapus dari mode produksi.");
-  }, [showToast]);
-
   const switchTemplate = useCallback(
     async (key: TemplateKey) => {
       setActiveTemplateKey(key);
@@ -825,26 +1133,70 @@ export function WorkspaceProvider({
     };
     setThreads((prev) => [newThread, ...prev]);
     setActiveThreadId(newThread.id);
+    activeThreadIdRef.current = newThread.id;
     setPlanSteps([]);
     setTraces([]);
     setPendingQuestion(null);
     setPendingApproval(null);
-  }, [threads.length]);
+    setSnapshot(null);
+    void fetchSnapshot(newThread.id);
+  }, [fetchSnapshot, threads.length]);
 
-  const selectThread = useCallback((nextThreadId: string) => {
-    setActiveThreadId(nextThreadId);
-  }, []);
+  const selectThread = useCallback(
+    (nextThreadId: string) => {
+      setActiveThreadId(nextThreadId);
+      activeThreadIdRef.current = nextThreadId;
+      setPlanSteps([]);
+      setTraces([]);
+      setPendingQuestion(null);
+      setPendingApproval(null);
+      setAgentError(null);
+      setSnapshot(null);
+      void fetchSnapshot(nextThreadId);
+      void loadThreadHistory(nextThreadId);
+    },
+    [fetchSnapshot, loadThreadHistory],
+  );
 
   const deleteThread = useCallback(
     (targetId: string) => {
       if (threads.length <= 1) return;
+      const backendId =
+        backendThreadIdsRef.current[targetId] ??
+        (UUID_RE.test(targetId) ? targetId : null);
       const remaining = threads.filter((t) => t.id !== targetId);
+      snapshotCacheRef.current.delete(targetId);
       setThreads(remaining);
-      if (activeThreadId === targetId) {
-        setActiveThreadId(remaining[0].id);
+      if (backendId) {
+        void fetch(`/api/threads/${encodeURIComponent(backendId)}`, {
+          method: "DELETE",
+        })
+          .then((res) => {
+            if (!res.ok) {
+              showToast("Gagal menghapus percakapan di server");
+              void fetchThreads();
+            }
+          })
+          .catch(() => {
+            showToast("Gagal menghapus percakapan di server");
+            void fetchThreads();
+          });
+      }
+      if (activeThreadIdRef.current === targetId) {
+        const nextThreadId = remaining[0].id;
+        setActiveThreadId(nextThreadId);
+        activeThreadIdRef.current = nextThreadId;
+        setPlanSteps([]);
+        setTraces([]);
+        setPendingQuestion(null);
+        setPendingApproval(null);
+        setAgentError(null);
+        setSnapshot(null);
+        void fetchSnapshot(nextThreadId);
+        void loadThreadHistory(nextThreadId);
       }
     },
-    [activeThreadId, threads],
+    [fetchSnapshot, fetchThreads, loadThreadHistory, showToast, threads],
   );
 
   const canvasTree: CanvasTree | null =
@@ -868,6 +1220,9 @@ export function WorkspaceProvider({
         activeThread,
         activeThreadId,
         agentStatus,
+        phaseState,
+        phaseLabel,
+        phaseElapsedMs,
         syncStatus,
         agentError,
         canvasLoading,
@@ -915,9 +1270,7 @@ export function WorkspaceProvider({
         sendMessage,
         answerQuestion,
         decideApprovalInterrupt,
-        uploadFile,
         refreshWorkspace: fetchSnapshot,
-        seedDemo,
         switchTemplate,
         decideAction,
         undoAudit,

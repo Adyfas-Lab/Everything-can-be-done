@@ -1,3 +1,5 @@
+import type { ChatAttachment } from "@/lib/chat-attachments";
+
 export type RecentWorkspaceSession = {
   id: string;
   title: string;
@@ -5,24 +7,14 @@ export type RecentWorkspaceSession = {
   updatedAt: string;
 };
 
+export type PendingPromptPayload = {
+  prompt: string;
+  attachments?: ChatAttachment[];
+};
+
 const STORAGE_KEY = "athena:recent-sessions";
 const PENDING_PREFIX = "athena:pending-prompt:";
 const MAX_RECENT = 8;
-
-export const DEMO_SESSIONS: RecentWorkspaceSession[] = [
-  {
-    id: "chat-demo-profit",
-    title: "Analisis profit & rekonsiliasi",
-    project: "analisis-profit",
-    updatedAt: "09:00",
-  },
-  {
-    id: "chat-demo-harga",
-    title: "Strategi harga produk",
-    project: "strategi-harga",
-    updatedAt: "Kemarin",
-  },
-];
 
 function hasBrowserStorage(): boolean {
   return typeof window !== "undefined";
@@ -92,18 +84,19 @@ export function slugifyProjectName(text: string): string {
 }
 
 export function listRecentSessions(): RecentWorkspaceSession[] {
-  const stored = readStoredSessions();
-  const seen = new Set(stored.map((session) => session.id));
-  const demos = DEMO_SESSIONS.filter((session) => !seen.has(session.id));
-  return [...stored, ...demos].slice(0, MAX_RECENT);
+  return readStoredSessions().slice(0, MAX_RECENT);
 }
 
-export function createWorkspaceSession(prompt: string): RecentWorkspaceSession {
+export function createWorkspaceSession(
+  prompt: string,
+  id?: string,
+  attachments?: ChatAttachment[],
+): RecentWorkspaceSession {
   const clean = prompt.trim().replace(/\s+/g, " ");
   const title =
     clean.length > 42 ? `${clean.slice(0, 42).trimEnd()}…` : clean || "Proyek baru";
   const session: RecentWorkspaceSession = {
-    id: `chat-${randomHex(10)}`,
+    id: id?.trim() || `chat-${randomHex(10)}`,
     title,
     project: slugifyProjectName(clean),
     updatedAt: timeLabel(),
@@ -113,7 +106,14 @@ export function createWorkspaceSession(prompt: string): RecentWorkspaceSession {
     const stored = readStoredSessions().filter((item) => item.id !== session.id);
     writeStoredSessions([session, ...stored].slice(0, MAX_RECENT));
     try {
-      window.sessionStorage.setItem(PENDING_PREFIX + session.id, clean);
+      const payload: PendingPromptPayload = {
+        prompt: clean,
+        ...(attachments && attachments.length > 0 ? { attachments } : {}),
+      };
+      window.sessionStorage.setItem(
+        PENDING_PREFIX + session.id,
+        JSON.stringify(payload),
+      );
     } catch {
       // Abaikan jika sessionStorage tidak tersedia.
     }
@@ -122,13 +122,33 @@ export function createWorkspaceSession(prompt: string): RecentWorkspaceSession {
   return session;
 }
 
-export function takePendingPrompt(sessionId: string): string | null {
+export function takePendingPrompt(sessionId: string): PendingPromptPayload | null {
   if (!hasBrowserStorage()) return null;
   try {
     const key = PENDING_PREFIX + sessionId;
     const value = window.sessionStorage.getItem(key);
-    if (value) window.sessionStorage.removeItem(key);
-    return value;
+    if (!value) return null;
+    window.sessionStorage.removeItem(key);
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      if (typeof parsed === "string") {
+        return { prompt: parsed };
+      }
+      if (typeof parsed === "object" && parsed !== null) {
+        const obj = parsed as Record<string, unknown>;
+        if (typeof obj.prompt === "string") {
+          return {
+            prompt: obj.prompt,
+            ...(Array.isArray(obj.attachments)
+              ? { attachments: obj.attachments as ChatAttachment[] }
+              : {}),
+          };
+        }
+      }
+    } catch {
+      return { prompt: value };
+    }
+    return null;
   } catch {
     return null;
   }

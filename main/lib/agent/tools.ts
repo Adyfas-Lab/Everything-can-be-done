@@ -1393,22 +1393,20 @@ export function validateToolCall(
 }
 
 export function getPhaseLabelForTool(toolName: string): string {
-  if (READ_ONLY_TOOLS.has(toolName)) return "Membaca data";
-  if (toolName === "run_query" || toolName === "use_recipe") return "Menghitung data";
-  if (
-    toolName === "create_canvas" ||
-    toolName === "delete_canvas" ||
-    toolName === "create_widget" ||
-    toolName === "update_widget" ||
-    toolName === "delete_widget" ||
-    toolName === "move_widget" ||
-    toolName === "link_canvases" ||
-    toolName === "unlink_canvases"
-  ) {
-    return "Memperbarui kanvas";
+  if (READ_ONLY_TOOLS.has(toolName)) return "Membaca data yang tersedia";
+  if (toolName === "run_query" || toolName === "use_recipe") {
+    return "Menghitung hasil analisis";
   }
-  if (toolName === "save_recipe") return "Menyimpan resep";
-  if (toolName === "create_dataset") return "Menyimpan data";
-  if (toolName === "request_decision") return "Menunggu keputusan";
+  if (toolName === "create_canvas") return "Menyiapkan kanvas baru";
+  if (toolName === "delete_canvas") return "Menghapus kanvas";
+  if (toolName === "create_widget") return "Menambahkan komponen ke kanvas";
+  if (toolName === "update_widget") return "Memperbarui komponen kanvas";
+  if (toolName === "delete_widget") return "Menghapus komponen kanvas";
+  if (toolName === "move_widget") return "Menata ulang komponen kanvas";
+  if (toolName === "link_canvases") return "Menghubungkan komponen kanvas";
+  if (toolName === "unlink_canvases") return "Melepas hubungan komponen";
+  if (toolName === "save_recipe") return "Menyimpan resep analisis";
+  if (toolName === "create_dataset") return "Menyiapkan data hasil olahan";
+  if (toolName === "request_decision") return "Menunggu persetujuan Anda";
   return "Memproses permintaan";
 }

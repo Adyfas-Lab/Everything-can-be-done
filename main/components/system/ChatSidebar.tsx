@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { Plus } from "lucide-react";
 import { APP_NAME } from "@/lib/brand";
 import { ApprovalCard } from "./ApprovalCard";
@@ -9,20 +8,20 @@ import { MessageList } from "./MessageList";
 import { PlanPanel } from "./PlanPanel";
 import { QuestionCard } from "./QuestionCard";
 import { ThreadList } from "./ThreadList";
-import { ToolTracePanel } from "./ToolTracePanel";
-import { UploadDropzone } from "./UploadDropzone";
 import { useWorkspace } from "./WorkspaceContext";
 
-export function ChatSidebar() {
+export function ChatSidebar({
+  autoScroll = true,
+}: {
+  autoScroll?: boolean;
+} = {}) {
   const {
     threads,
     activeThread,
     activeThreadId,
     agentStatus,
     agentError,
-    snapshot,
     planSteps,
-    traces,
     pendingQuestion,
     pendingApproval,
     createThread,
@@ -31,10 +30,8 @@ export function ChatSidebar() {
     sendMessage,
     answerQuestion,
     decideApprovalInterrupt,
-    uploadFile,
   } = useWorkspace();
 
-  const [uploadOpen, setUploadOpen] = useState(false);
   const isRunning = agentStatus === "berjalan";
 
   return (
@@ -64,15 +61,7 @@ export function ChatSidebar() {
           onDeleteThread={deleteThread}
         />
 
-        {uploadOpen && (
-          <UploadDropzone
-            files={snapshot?.files ?? []}
-            onUpload={uploadFile}
-          />
-        )}
-
         <PlanPanel steps={planSteps} />
-        <ToolTracePanel traces={traces} />
 
         {pendingQuestion && (
           <QuestionCard
@@ -90,15 +79,17 @@ export function ChatSidebar() {
           />
         )}
 
-        <MessageList thread={activeThread} isAgentRunning={isRunning} />
+        <MessageList
+          thread={activeThread}
+          isAgentRunning={isRunning}
+          autoScroll={autoScroll}
+        />
       </div>
 
       <ChatComposer
         disabled={isRunning}
         error={agentError}
         onSend={sendMessage}
-        uploadOpen={uploadOpen}
-        onToggleUpload={() => setUploadOpen((prev) => !prev)}
       />
     </div>
   );

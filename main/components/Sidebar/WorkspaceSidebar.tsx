@@ -27,7 +27,6 @@ export function WorkspaceSidebar({
     startingThreads[0].id,
   );
   const [internalOpen, setInternalOpen] = useState(initialOpen);
-  const [prompt, setPrompt] = useState("");
   const idCounterRef = useRef(1);
 
   const open = controlledOpen ?? internalOpen;
@@ -76,9 +75,14 @@ export function WorkspaceSidebar({
     }
   }
 
-  function sendPromptText() {
+  function sendPromptText(prompt: string, files: Array<{ file: File; jenis: "penjualan" | "income" }>) {
     const clean = prompt.trim();
     if (!clean) return;
+    const attachments = files.map((item) => ({
+      name: item.file.name,
+      jenis: item.jenis,
+      sizeBytes: item.file.size,
+    }));
 
     const timestamp = formatTimeNow();
     const messageId = nextId("local-msg");
@@ -100,12 +104,12 @@ export function WorkspaceSidebar({
               role: "user" as const,
               content: clean,
               timestamp,
+              ...(attachments.length > 0 ? { attachments } : {}),
             },
           ],
         };
       }),
     );
-    setPrompt("");
   }
 
   return (
@@ -141,11 +145,7 @@ export function WorkspaceSidebar({
           onDeleteThread={handleDeleteThread}
         />
 
-        <SidebarComposer
-          prompt={prompt}
-          onPromptChange={setPrompt}
-          onSend={sendPromptText}
-        />
+        <SidebarComposer onSend={sendPromptText} />
       </aside>
     </>
   );

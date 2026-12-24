@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { History, LogOut, Redo2, RotateCcw, Shield, Undo2 } from "lucide-react";
+import { History, LogOut, Redo2, Shield, Undo2 } from "lucide-react";
 import { logoutAction } from "@/app/auth/actions";
 import { useWorkspace } from "./WorkspaceContext";
 
@@ -12,20 +12,16 @@ export function WorkspaceHeader() {
     snapshot,
     auditOpen,
     setAuditOpen,
-    seedDemo,
-    canvasLoading,
     canUndoLayout,
     canRedoLayout,
     undoLayout,
     redoLayout,
     usageSummary,
     userRole,
-    accountActive,
   } = useWorkspace();
 
   const frameCount = snapshot?.canvases.length ?? 0;
   const auditCount = snapshot?.auditLogs.length ?? 0;
-  const canSeed = accountActive && (snapshot?.files.length ?? 0) === 0;
 
   const syncLabel =
     syncStatus === "tersinkron"
@@ -34,7 +30,7 @@ export function WorkspaceHeader() {
         ? "Memuat..."
         : syncStatus === "gagal"
           ? "Gagal sinkron"
-          : "Mode demo";
+          : "Mode lokal";
 
   return (
     <header
@@ -95,18 +91,6 @@ export function WorkspaceHeader() {
           <History className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
           <span className="hidden sm:inline">Audit ({auditCount})</span>
         </button>
-
-        {canSeed && (
-          <button
-            type="button"
-            disabled={canvasLoading}
-            onClick={() => void seedDemo()}
-            className="hidden h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-45 sm:inline-flex"
-          >
-            <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-            <span>Data demo</span>
-          </button>
-        )}
 
         {userRole === "admin" && (
           <Link

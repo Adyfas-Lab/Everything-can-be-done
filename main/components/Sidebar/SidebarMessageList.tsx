@@ -3,13 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import { APP_NAME } from "@/lib/brand";
 import type { SidebarThread } from "@/lib/type/sidebar-types";
-import { ChevronDown, Sparkles, Trash2 } from "lucide-react";
+import { ChevronDown, FileSpreadsheet, Sparkles, Trash2 } from "lucide-react";
+import { AgentStatusIndicator } from "@/components/system/AgentStatusIndicator";
 
 type SidebarMessageListProps = {
   threads: SidebarThread[];
   activeThread: SidebarThread;
   onSelectThread: (threadId: string) => void;
   onDeleteThread: (threadId: string) => void;
+  autoScroll?: boolean;
+  agentRunning?: boolean;
+  phaseState?: "thinking" | "working" | "done";
+  phaseLabel?: string | null;
+  phaseElapsedMs?: number;
 };
 
 export function SidebarMessageList({
@@ -17,13 +23,25 @@ export function SidebarMessageList({
   activeThread,
   onSelectThread,
   onDeleteThread,
+  autoScroll = true,
+  agentRunning = false,
+  phaseState = "thinking",
+  phaseLabel = null,
+  phaseElapsedMs,
 }: SidebarMessageListProps) {
   const [recentOpen, setRecentOpen] = useState(true);
   const bottomAnchorRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (!autoScroll) return;
     bottomAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [activeThread.id, activeThread.messages.length]);
+  }, [
+    autoScroll,
+    activeThread.id,
+    activeThread.messages.length,
+    agentRunning,
+    phaseLabel,
+  ]);
 
   return (
     <section
@@ -96,7 +114,33 @@ export function SidebarMessageList({
                 key={msg.id}
                 className="rounded-[12px] bg-[#f5f7fa] px-3.5 py-3 text-[11px] leading-[1.65] text-[#5b6571]"
               >
-                {msg.content}
+                {msg.attachments && msg.attachments.length > 0 && (
+                  <div className="mb-2 space-y-1.5">
+                    {msg.attachments.map((att, index) => (
+                      <div
+                        key={`${msg.id}-att-${index}`}
+                        className="flex items-center gap-2 rounded-[9px] border border-[#e1e6ed] bg-white px-2.5 py-1.5"
+                      >
+                        <FileSpreadsheet
+                          className="h-3.5 w-3.5 shrink-0 text-[#2868d7]"
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-[11px] font-medium text-[#17191c]">
+                            {att.name}
+                          </div>
+                          <div className="text-[10px] text-[#8c95a0]">
+                            {att.jenis === "income" ? "Income" : "Penjualan"}
+                            {typeof att.rowCount === "number"
+                              ? ` · ${att.rowCount} baris`
+                              : ""}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <p className="whitespace-pre-line">{msg.content}</p>
               </div>
             );
           }
@@ -115,6 +159,13 @@ export function SidebarMessageList({
             </div>
           );
         })}
+        {agentRunning && (
+          <AgentStatusIndicator
+            state={phaseState}
+            label={phaseLabel}
+            elapsedMs={phaseElapsedMs}
+          />
+        )}
         <div ref={bottomAnchorRef} />
       </div>
     </section>

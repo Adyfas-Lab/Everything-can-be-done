@@ -1,10 +1,12 @@
 import type { AgentSseEvent } from "@/lib/agent";
+import type { ChatAttachment } from "@/lib/chat-attachments";
 
 export type AgentStreamPayload =
   | {
       threadId?: string;
       workspaceId: string;
       message: string;
+      attachments?: ChatAttachment[];
     }
   | {
       threadId: string;
