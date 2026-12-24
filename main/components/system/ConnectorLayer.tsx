@@ -17,21 +17,25 @@ type ConnectorLayerProps = {
   containerRef: RefObject<HTMLDivElement | null>;
   links: CanvasLinkDto[];
   components: ResolvedCanvasComponent[];
+  scale?: number;
 };
 
 export function ConnectorLayer({
   containerRef,
   links,
   components,
+  scale = 1,
 }: ConnectorLayerProps) {
   const [paths, setPaths] = useState<ConnectorPath[]>([]);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container || links.length === 0) {
+      setPaths([]);
       return;
     }
 
+    const safeScale = scale > 0 ? scale : 1;
     const titleById = new Map(components.map((c) => [c.id, c.title]));
 
     const measure = () => {
@@ -47,8 +51,24 @@ export function ConnectorLayer({
         );
         if (!srcEl || !tgtEl) continue;
 
-        const sr = srcEl.getBoundingClientRect();
-        const tr = tgtEl.getBoundingClientRect();
+        const srScreen = srcEl.getBoundingClientRect();
+        const trScreen = tgtEl.getBoundingClientRect();
+        const sr = {
+          left: (srScreen.left - containerRect.left) / safeScale,
+          top: (srScreen.top - containerRect.top) / safeScale,
+          right: (srScreen.right - containerRect.left) / safeScale,
+          bottom: (srScreen.bottom - containerRect.top) / safeScale,
+          width: srScreen.width / safeScale,
+          height: srScreen.height / safeScale,
+        };
+        const tr = {
+          left: (trScreen.left - containerRect.left) / safeScale,
+          top: (trScreen.top - containerRect.top) / safeScale,
+          right: (trScreen.right - containerRect.left) / safeScale,
+          bottom: (trScreen.bottom - containerRect.top) / safeScale,
+          width: trScreen.width / safeScale,
+          height: trScreen.height / safeScale,
+        };
 
         const sameColumn = Math.abs(sr.left - tr.left) < 40;
         let x1: number;
@@ -58,24 +78,24 @@ export function ConnectorLayer({
         let d: string;
 
         if (tr.left > sr.right - 20) {
-          x1 = sr.right - containerRect.left;
-          y1 = sr.top + sr.height / 2 - containerRect.top;
-          x2 = tr.left - containerRect.left;
-          y2 = tr.top + tr.height / 2 - containerRect.top;
+          x1 = sr.right;
+          y1 = sr.top + sr.height / 2;
+          x2 = tr.left;
+          y2 = tr.top + tr.height / 2;
           const dx = Math.max(40, Math.abs(x2 - x1) * 0.45);
           d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
         } else if (sr.left > tr.right - 20) {
-          x1 = sr.left - containerRect.left;
-          y1 = sr.top + sr.height / 2 - containerRect.top;
-          x2 = tr.right - containerRect.left;
-          y2 = tr.top + tr.height / 2 - containerRect.top;
+          x1 = sr.left;
+          y1 = sr.top + sr.height / 2;
+          x2 = tr.right;
+          y2 = tr.top + tr.height / 2;
           const dx = Math.max(40, Math.abs(x2 - x1) * 0.45);
           d = `M ${x1} ${y1} C ${x1 - dx} ${y1}, ${x2 + dx} ${y2}, ${x2} ${y2}`;
         } else {
-          x1 = sr.left + sr.width / 2 - containerRect.left;
-          y1 = (sr.top < tr.top ? sr.bottom : sr.top) - containerRect.top;
-          x2 = tr.left + tr.width / 2 - containerRect.left;
-          y2 = (sr.top < tr.top ? tr.top : tr.bottom) - containerRect.top;
+          x1 = sr.left + sr.width / 2;
+          y1 = sr.top < tr.top ? sr.bottom : sr.top;
+          x2 = tr.left + tr.width / 2;
+          y2 = sr.top < tr.top ? tr.top : tr.bottom;
           const dy = Math.max(28, Math.abs(y2 - y1) * 0.45);
           const sign = sr.top < tr.top ? 1 : -1;
           d = sameColumn
@@ -100,18 +120,21 @@ export function ConnectorLayer({
     };
 
     measure();
+    const raf = requestAnimationFrame(measure);
+    const enterTimer = window.setTimeout(measure, 540);
     const ro = new ResizeObserver(measure);
     ro.observe(container);
     window.addEventListener("resize", measure);
     return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(enterTimer);
       ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [containerRef, links, components]);
+  }, [containerRef, links, components, scale]);
 
   if (links.length === 0) return null;
 
-  const visiblePaths = links.length === 0 ? [] : paths;
   const titleById = new Map(components.map((c) => [c.id, c.title]));
 
   return (
@@ -133,7 +156,7 @@ export function ConnectorLayer({
             <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--accent)" />
           </marker>
         </defs>
-        {visiblePaths.map((p) => (
+        {paths.map((p) => (
           <g key={p.id}>
             <path
               d={p.d}
@@ -150,7 +173,8 @@ export function ConnectorLayer({
 
       <aside
         aria-label="Koneksi antar komponen"
-        className="mt-4 rounded-xl border border-line bg-surface-warm px-4 py-3"
+        data-canvas-interactive
+        className="relative z-20 mt-4 rounded-xl border border-line bg-surface-warm px-4 py-3"
       >
         <h3 className="text-xs font-semibold text-ink-secondary">
           Koneksi aktif ({links.length})

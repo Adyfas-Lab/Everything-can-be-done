@@ -501,3 +501,137 @@
     transition: none;
   }
 }
+
+/* Canvas interaktif: latar titik, dunia yang bisa digeser/di-zoom. */
+.athena-canvas-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  background: var(--paper);
+  user-select: none;
+}
+
+.athena-canvas-viewport input,
+.athena-canvas-viewport textarea,
+.athena-canvas-viewport select {
+  user-select: text;
+}
+
+.athena-canvas-viewport.tool-select {
+  cursor: default;
+}
+
+.athena-canvas-viewport.tool-hand {
+  cursor: grab;
+}
+
+.athena-canvas-viewport.is-panning {
+  cursor: grabbing;
+}
+
+.athena-dot-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-color: var(--paper);
+  background-image: radial-gradient(#dfe4eb 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-position: 0 0;
+  will-change: background-position, background-size;
+}
+
+.athena-canvas-world {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1040px;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+@media (min-width: 768px) {
+  .athena-workspace:not(.sidebar-hidden) .athena-canvas-world {
+    left: calc(50% + 180px);
+  }
+}
+
+/* Animasi masuk untuk frame/komponen yang baru ditambahkan. */
+@keyframes athena-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.athena-enter {
+  animation: athena-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--enter-delay, 0ms);
+}
+
+/* Indikator status AI: tiga titik berulang. */
+@keyframes athena-dot-bounce {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+  40% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+
+.athena-dots span {
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--accent);
+  animation: athena-dot-bounce 1.15s ease-in-out infinite;
+}
+
+.athena-dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.athena-dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes athena-status-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0.55;
+  }
+}
+
+.athena-status-pulse {
+  animation: athena-status-pulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .athena-canvas-world,
+  .athena-dot-grid {
+    will-change: auto;
+  }
+
+  .athena-enter {
+    animation: none;
+  }
+
+  .athena-dots span,
+  .athena-status-pulse {
+    animation: none;
+  }
+}
