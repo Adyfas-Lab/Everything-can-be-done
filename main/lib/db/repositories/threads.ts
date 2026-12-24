@@ -1,5 +1,5 @@
-import { and, desc, eq } from "drizzle-orm";
-import { threads, type ThreadRow } from "@/lib/db/schema";
+import { and, desc, eq, exists, sql } from "drizzle-orm";
+import { messages, threads, type ThreadRow } from "@/lib/db/schema";
 import type { DbOrTx } from "./workspaces";
 
 export async function createThread(
@@ -31,6 +31,27 @@ export async function listThreadsByWorkspace(
     .orderBy(desc(threads.updatedAt));
 }
 
+export async function listThreadsWithMessages(
+  db: DbOrTx,
+  workspaceId: string,
+): Promise<ThreadRow[]> {
+  return db
+    .select()
+    .from(threads)
+    .where(
+      and(
+        eq(threads.workspaceId, workspaceId),
+        exists(
+          db
+            .select({ value: sql`1` })
+            .from(messages)
+            .where(eq(messages.threadId, threads.id)),
+        ),
+      ),
+    )
+    .orderBy(desc(threads.updatedAt));
+}
+
 export async function getOwnedThread(
   db: DbOrTx,
   workspaceId: string,
@@ -42,6 +63,18 @@ export async function getOwnedThread(
     .where(and(eq(threads.workspaceId, workspaceId), eq(threads.id, threadId)))
     .limit(1);
   return row ?? null;
+}
+
+export async function deleteOwnedThread(
+  db: DbOrTx,
+  workspaceId: string,
+  threadId: string,
+): Promise<boolean> {
+  const rows = await db
+    .delete(threads)
+    .where(and(eq(threads.workspaceId, workspaceId), eq(threads.id, threadId)))
+    .returning({ id: threads.id });
+  return rows.length > 0;
 }
 
 export async function touchThread(
