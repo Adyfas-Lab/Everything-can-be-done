@@ -14,7 +14,10 @@ export function LoadingState({
       aria-busy="true"
       className="w-full max-w-sm rounded-2xl border border-line bg-surface px-6 py-10 text-center"
     >
-      <div className="mx-auto mb-4 w-40 space-y-2" aria-hidden="true">
+      <div
+        className="mx-auto mb-4 w-40 animate-pulse space-y-2 motion-reduce:animate-none"
+        aria-hidden="true"
+      >
         <div className="mx-auto h-3 w-24 rounded-md bg-surface-sunken" />
         <div className="h-2.5 w-full rounded-md bg-surface-sunken" />
         <div className="mx-auto h-2.5 w-3/4 rounded-md bg-surface-sunken" />
@@ -29,7 +32,7 @@ export function LoadingState({
 
 export function EmptyState({
   title = "Kanvas masih kosong",
-  description = "Unggah CSV/XLSX penjualan atau muat data demo untuk mulai melihat analisis.",
+  description = "Lampirkan file CSV/XLSX lewat kolom chat di sidebar untuk mulai melihat analisis.",
   actionLabel,
   onAction,
 }: {
