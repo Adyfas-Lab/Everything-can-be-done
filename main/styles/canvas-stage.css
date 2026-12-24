@@ -1,0 +1,272 @@
+/* Canvas stage: full-bleed viewport, floating UI, toolbar, and zoom controls. Keep global tokens in globals.css. */
+
+.workspace-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--paper);
+  font-family: var(--font-sans);
+  isolation: isolate;
+}
+
+.canvas-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  background: var(--paper);
+}
+
+.canvas-grid {
+  position: absolute;
+  inset: -40px;
+  pointer-events: none;
+  background-image: radial-gradient(#dfe4eb 0.85px, transparent 0.85px);
+  background-size: 24px 24px;
+  will-change: background-position;
+}
+
+.canvas-viewport.tool-hand {
+  cursor: grab;
+}
+
+.canvas-viewport.is-panning {
+  cursor: grabbing;
+}
+
+.canvas-viewport.tool-select {
+  cursor: default;
+}
+
+.canvas-title {
+  position: absolute;
+  z-index: 20;
+  top: 24px;
+  left: 24px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 12px;
+}
+
+.canvas-title strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.canvas-title span {
+  color: var(--ink-muted);
+}
+
+.canvas-world {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1px;
+  height: 1px;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.canvas-object-position {
+  position: absolute;
+  width: max-content;
+  height: max-content;
+}
+
+.canvas-toolbar,
+.canvas-controls {
+  position: absolute;
+  z-index: 30;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgba(24, 35, 52, 0.1);
+}
+
+.canvas-toolbar {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.canvas-toolbar button,
+.canvas-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+
+.canvas-toolbar button:hover,
+.canvas-controls button:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.canvas-toolbar button.active {
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  font-weight: 600;
+}
+
+.toolbar-separator,
+.control-separator {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--line);
+}
+
+.canvas-controls {
+  right: 24px;
+}
+
+.canvas-controls button {
+  min-width: 34px;
+}
+
+.zoom-label {
+  min-width: 42px;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.canvas-hint {
+  position: absolute;
+  z-index: 5;
+  bottom: 34px;
+  left: 26px;
+  color: var(--ink-muted);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.canvas-toast {
+  position: absolute;
+  z-index: 50;
+  top: 72px;
+  left: 50%;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -6px);
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease;
+}
+
+.canvas-toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.selection-action {
+  position: absolute;
+  z-index: 31;
+  right: 24px;
+  bottom: 82px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--danger);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: 0 4px 14px rgba(24, 35, 52, 0.08);
+  transition: background 140ms ease;
+}
+
+.selection-action:hover {
+  background: var(--danger-soft);
+}
+
+@media (max-width: 760px) {
+  .canvas-title {
+    top: 14px;
+    left: 14px;
+  }
+
+  .canvas-toolbar {
+    bottom: 14px;
+    left: 12px;
+    max-width: calc(100vw - 24px);
+    transform: none;
+    overflow-x: auto;
+  }
+
+  .canvas-toolbar button {
+    padding: 0 10px;
+    white-space: nowrap;
+  }
+
+  .canvas-controls {
+    right: 12px;
+    bottom: 76px;
+  }
+
+  .canvas-hint {
+    display: none;
+  }
+
+  .selection-action {
+    right: 12px;
+    bottom: 132px;
+  }
+}
+
+@media (max-width: 430px) {
+  .canvas-toolbar {
+    gap: 0;
+  }
+
+  .canvas-controls {
+    bottom: 72px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-object,
+  .canvas-toast,
+  .canvas-toolbar button,
+  .canvas-controls button,
+  .selection-action {
+    transition: none;
+  }
+}
