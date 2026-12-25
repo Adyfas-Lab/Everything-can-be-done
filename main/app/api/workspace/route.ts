@@ -4,6 +4,7 @@ import { checkSameOrigin, requireUser } from "@/lib/auth/server";
 import { getDb } from "@/lib/db/client";
 import { getOwnedThread } from "@/lib/db/repositories/threads";
 import { resolveAccountContext } from "@/lib/db/services/account";
+import { FileInputRefSchema, type InputFieldValue } from "@/lib/ai-ui/schemas";
 import {
   decidePendingActionService,
   undoAuditEntryService,
@@ -12,6 +13,7 @@ import {
   saveLayoutService,
   setInputValueService,
 } from "@/lib/db/services/canvas";
+import { importRecordsService, submitFormService } from "@/lib/db/services/forms";
 import { loadWorkspaceSnapshot } from "@/lib/db/services/workspace";
 
 const MAX_WORKSPACE_POST_BYTES = 64 * 1024;
@@ -81,7 +83,43 @@ const SetInputValueSchema = z.object({
   threadId: z.string().min(1).optional(),
   action: z.literal("set_input_value"),
   componentId: z.string().uuid(),
-  value: z.union([z.number().finite(), z.string(), z.null()]),
+  value: z.union([
+    z.number().finite(),
+    z.string(),
+    z.boolean(),
+    FileInputRefSchema,
+    z.null(),
+  ]),
+});
+
+const SubmitFormSchema = z.object({
+  workspaceId: z.string().min(1).optional(),
+  threadId: z.string().min(1).optional(),
+  action: z.literal("submit_form"),
+  canvasId: z.string().uuid(),
+  formId: z.string().uuid(),
+  idempotencyKey: z.string().uuid(),
+  values: z.record(z.string(), z.unknown()),
+});
+
+const ImportRecordsSchema = z.object({
+  workspaceId: z.string().min(1).optional(),
+  threadId: z.string().min(1).optional(),
+  action: z.literal("import_records"),
+  formId: z.string().uuid(),
+  datasetId: z.string().uuid(),
+  fileId: z.string().uuid(),
+  mode: z.enum(["preview", "commit"]),
+  idempotencyKey: z.string().uuid().optional(),
+  mapping: z
+    .array(
+      z.object({
+        source: z.string().min(1),
+        target: z.string().min(1),
+      }),
+    )
+    .min(1)
+    .max(40),
 });
 
 const WorkspacePostSchema = z.discriminatedUnion("action", [
@@ -89,6 +127,8 @@ const WorkspacePostSchema = z.discriminatedUnion("action", [
   UndoAuditSchema,
   SaveLayoutSchema,
   SetInputValueSchema,
+  SubmitFormSchema,
+  ImportRecordsSchema,
 ]);
 
 export async function POST(request: Request) {
@@ -178,13 +218,48 @@ export async function POST(request: Request) {
         workspaceId: context.workspaceId,
         actorId: user.id,
         componentId: parsed.data.componentId,
-        value: parsed.data.value,
+        value: parsed.data.value as InputFieldValue,
       });
       return Response.json(
         await loadWorkspaceSnapshot(context.workspaceId, {
           threadId: threadScope,
         }),
       );
+    }
+
+    if (parsed.data.action === "submit_form") {
+      const submission = await submitFormService({
+        workspaceId: context.workspaceId,
+        actorId: user.id,
+        canvasId: parsed.data.canvasId,
+        formId: parsed.data.formId,
+        idempotencyKey: parsed.data.idempotencyKey,
+        values: parsed.data.values,
+      });
+      const snapshot = await loadWorkspaceSnapshot(context.workspaceId, {
+        threadId: threadScope,
+      });
+      return Response.json({ ...snapshot, submission });
+    }
+
+    if (parsed.data.action === "import_records") {
+      const importResult = await importRecordsService({
+        workspaceId: context.workspaceId,
+        actorId: user.id,
+        formId: parsed.data.formId,
+        datasetId: parsed.data.datasetId,
+        fileId: parsed.data.fileId,
+        mode: parsed.data.mode,
+        idempotencyKey: parsed.data.idempotencyKey,
+        mapping: parsed.data.mapping,
+      });
+      if (parsed.data.mode === "preview") {
+        return Response.json({ importResult });
+      }
+      const snapshot = await loadWorkspaceSnapshot(context.workspaceId, {
+        threadId: threadScope,
+      });
+      return Response.json({ ...snapshot, importResult });
     }
 
     await undoAuditEntryService({

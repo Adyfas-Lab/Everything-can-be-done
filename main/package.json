@@ -24,6 +24,7 @@
     "@langchain/openai": "^1.9.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.1",
+    "chart.js": "^4.6.4",
     "csv-parse": "^7.0.3",
     "decimal.js": "^10.6.0",
     "drizzle-orm": "^0.45.4",

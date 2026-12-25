@@ -15,6 +15,7 @@ import {
 import type {
   ActionDecisionHandler,
   CanvasTree,
+  InputFieldValue,
   ResolvedCanvasComponent,
   TemplateKey,
   WorkspaceSnapshotData,
@@ -544,7 +545,7 @@ export function ShowcaseWorkspaceProvider({
   }, [redoStack, showToast, snapshot]);
 
   const setInputValue = useCallback(
-    async (componentId: string, value: number | string | null) => {
+    async (componentId: string, value: InputFieldValue) => {
       if (!snapshot) {
         return { ok: false, error: "Snapshot workspace belum tersedia." };
       }

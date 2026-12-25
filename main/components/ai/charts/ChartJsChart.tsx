@@ -1,0 +1,198 @@
+"use client";
+
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import type { Chart as ChartInstance } from "chart.js";
+import type { ChartModel } from "@/lib/ai-ui/chart-spec";
+import {
+  DEFAULT_CHART_PALETTE,
+  type ChartThemePalette,
+} from "./build-chart-config";
+import { CHART_ADAPTER_REGISTRY } from "./registry";
+
+type ChartJsChartProps = {
+  model: ChartModel;
+  heightClassName?: string;
+  showLegend?: boolean;
+};
+
+function readPaletteFromElement(el: HTMLElement): ChartThemePalette {
+  const styles = getComputedStyle(el);
+  const pick = (name: string, fallback: string) =>
+    styles.getPropertyValue(name).trim() || fallback;
+  const accent = pick("--accent", DEFAULT_CHART_PALETTE.accent);
+  const ink = pick("--ink", DEFAULT_CHART_PALETTE.ink);
+  const inkSecondary = pick("--ink-secondary", DEFAULT_CHART_PALETTE.inkSecondary);
+  const line = pick("--line", DEFAULT_CHART_PALETTE.line);
+  const positive = pick("--positive", DEFAULT_CHART_PALETTE.positive);
+  const danger = pick("--danger", DEFAULT_CHART_PALETTE.danger);
+  const neutral = pick("--chart-neutral", DEFAULT_CHART_PALETTE.neutral);
+  return {
+    ink,
+    inkSecondary,
+    line,
+    accent,
+    positive,
+    danger,
+    neutral,
+    series: [
+      accent,
+      "#6366F1",
+      positive,
+      "#B45309",
+      "#0F766E",
+      "#64748B",
+      danger,
+      "#2563EB",
+    ],
+  };
+}
+
+export function ChartJsChart({
+  model,
+  heightClassName = "h-56",
+  showLegend,
+}: ChartJsChartProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const chartRef = useRef<ChartInstance | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [ready, setReady] = useState(false);
+  const [tableOpen, setTableOpen] = useState(false);
+  const tableId = useId();
+  const summaryId = useId();
+
+  const adapter = useMemo(
+    () => CHART_ADAPTER_REGISTRY[model.kind],
+    [model.kind],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const canvas = canvasRef.current;
+    const container = containerRef.current;
+    if (!canvas || !container) return;
+
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const palette = readPaletteFromElement(container);
+    const config = adapter.buildConfig(model, {
+      palette,
+      reducedMotion,
+      showLegend,
+    });
+
+    async function mountOrUpdate() {
+      const chartMod = await import("chart.js/auto");
+      if (cancelled || !canvasRef.current) return;
+      const ChartCtor = chartMod.Chart;
+
+      if (chartRef.current) {
+        const existing = chartRef.current;
+        if ((existing.config as { type?: string }).type === config.type) {
+          existing.data = config.data;
+          existing.options = config.options ?? {};
+          existing.update(reducedMotion ? "none" : undefined);
+          setReady(true);
+          return;
+        }
+        existing.destroy();
+        chartRef.current = null;
+      }
+
+      chartRef.current = new ChartCtor(canvasRef.current, config);
+      setReady(true);
+    }
+
+    void mountOrUpdate();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [adapter, model, showLegend]);
+
+  useEffect(() => {
+    return () => {
+      if (chartRef.current) {
+        chartRef.current.destroy();
+        chartRef.current = null;
+      }
+    };
+  }, []);
+
+  return (
+    <div ref={containerRef} className="space-y-3">
+      <div className={`relative w-full ${heightClassName}`}>
+        {!ready && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 rounded-lg bg-surface-sunken"
+          />
+        )}
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label={model.title}
+          aria-describedby={summaryId}
+          className="h-full w-full"
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
+        <p id={summaryId} className="leading-relaxed">
+          {model.summaryText}
+        </p>
+        <button
+          type="button"
+          aria-expanded={tableOpen}
+          aria-controls={tableId}
+          onClick={() => setTableOpen((prev) => !prev)}
+          className="shrink-0 rounded-md border border-line px-2 py-1 font-medium text-ink transition-colors hover:bg-surface-hover"
+        >
+          {tableOpen ? "Sembunyikan data" : "Lihat data"}
+        </button>
+      </div>
+
+      {tableOpen && (
+        <div
+          id={tableId}
+          className="overflow-x-auto rounded-lg border border-line"
+        >
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-line bg-surface-warm">
+                {model.tableColumns.map((col) => (
+                  <th
+                    key={col}
+                    scope="col"
+                    className="px-3 py-2 font-medium text-ink-secondary"
+                  >
+                    {col}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {model.tableRows.map((row, rowIdx) => (
+                <tr
+                  key={`row-${rowIdx}`}
+                  className="border-b border-line last:border-b-0"
+                >
+                  {row.map((cell, cellIdx) => (
+                    <td
+                      key={`cell-${rowIdx}-${cellIdx}`}
+                      className={`px-3 py-2 tabular-nums ${
+                        cellIdx === 0 ? "font-medium text-ink" : "text-ink-secondary"
+                      }`}
+                    >
+                      {cell}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

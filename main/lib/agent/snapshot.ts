@@ -1,4 +1,9 @@
 import { asc, desc, eq, and } from "drizzle-orm";
+import {
+  isDefaultAppearance,
+  normalizeAppearance,
+  type ComponentAppearance,
+} from "@/lib/ai-ui/appearance";
 import type {
   DataRow,
   GenericDatasetMeta,
@@ -35,7 +40,8 @@ export type SnapshotComponent = {
   datasetVersion: number | null;
   mapping: Record<string, unknown>;
   props: Record<string, unknown>;
-  inputValue: number | string | null;
+  appearance?: ComponentAppearance;
+  inputValue: number | string | boolean | Record<string, unknown> | null;
   position: number;
   size: string;
 };
@@ -46,6 +52,8 @@ export type SnapshotLink = {
   sourcePort: string;
   targetComponentId: string;
   targetPort: string;
+  relationKind?: "value" | "record_field" | "dataset_feed";
+  config?: Record<string, unknown>;
 };
 
 export type SnapshotMessage = {
@@ -217,9 +225,13 @@ export async function loadRunSnapshot(
       datasetVersion: row.datasetVersion ?? null,
       mapping: (row.mapping as Record<string, unknown>) ?? {},
       props: (row.props as Record<string, unknown>) ?? {},
+      appearance: normalizeAppearance(row.appearance),
       inputValue:
-        typeof row.inputValue === "number" || typeof row.inputValue === "string"
-          ? row.inputValue
+        typeof row.inputValue === "number" ||
+        typeof row.inputValue === "string" ||
+        typeof row.inputValue === "boolean" ||
+        (typeof row.inputValue === "object" && row.inputValue !== null && !Array.isArray(row.inputValue))
+          ? (row.inputValue as number | string | boolean | Record<string, unknown>)
           : null,
       position: row.position,
       size: row.size,
@@ -240,6 +252,11 @@ export async function loadRunSnapshot(
       sourcePort: row.sourcePort,
       targetComponentId: row.targetComponentId,
       targetPort: row.targetPort,
+      relationKind:
+        row.relationKind === "record_field" || row.relationKind === "dataset_feed"
+          ? row.relationKind
+          : "value",
+      config: (row.config as Record<string, unknown>) ?? {},
     });
   }
 
@@ -292,7 +309,13 @@ export function buildSnapshotPromptContext(snapshot: RunSnapshot): string {
     const compStr =
       comps.length > 0
         ? comps
-            .map((comp) => `${comp.id}:${comp.componentType}("${comp.title}",ds=${comp.datasetId ?? "none"})`)
+            .map((comp) => {
+              const appNote =
+                comp.appearance && !isDefaultAppearance(comp.appearance)
+                  ? `,bg=${comp.appearance.background}`
+                  : "";
+              return `${comp.id}:${comp.componentType}("${comp.title}",ds=${comp.datasetId ?? "none"}${appNote})`;
+            })
             .join(", ")
         : "empty";
     return `  - ${c.id} name="${c.name}" widgets=[${compStr}]`;

@@ -93,14 +93,18 @@ export type DatasetProvenance = {
   recipeId?: string;
   parents?: DatasetParentRef[];
   sourceName?: string;
+  analysisTool?: string;
+  parameters?: Record<string, unknown>;
 };
+
+export type DatasetKind = "raw" | "derived" | "records";
 
 export type GenericDatasetMeta = {
   id: string;
   workspaceId: string;
   threadId: string;
   name: string;
-  kind: "raw" | "derived";
+  kind: DatasetKind;
   version: number;
   columns: ColumnMeta[];
   rowCount: number;
@@ -130,6 +134,8 @@ export type StructuredErrorCode =
   | "INVALID_PORT"
   | "LINK_CYCLE"
   | "LINK_SHAPE_MISMATCH"
+  | "VALIDATION_ERROR"
+  | "UNSUPPORTED_FILE_TYPE"
   | "INTERNAL_ERROR";
 
 export type StructuredToolError = {

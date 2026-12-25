@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import type { InputFieldData } from "@/lib/ai-ui/schemas";
+import { FileInputRefSchema, type InputFieldData, type InputFieldValue } from "@/lib/ai-ui/schemas";
 import { WidgetCardShell } from "./WidgetState";
 
 export type InputFieldWidgetFullProps = {
@@ -10,8 +10,9 @@ export type InputFieldWidgetFullProps = {
   data?: InputFieldData;
   onSaveValue?: (
     componentId: string,
-    value: number | string | null,
+    value: InputFieldValue,
   ) => Promise<{ ok: boolean; error?: string }>;
+  onUploadFile?: (file: File) => Promise<{ ok: true; ref: { file_id: string; filename: string; mime_type?: string; size_bytes?: number } } | { ok: false; error: string }>;
   disabled?: boolean;
   loading?: boolean;
   error?: string | null;
@@ -24,8 +25,9 @@ function formatUnitSuffix(unit: InputFieldData["unit"]): string {
   return "";
 }
 
-function toDraft(val: number | string | null | undefined): string {
+function toDraft(val: InputFieldValue | undefined): string {
   if (val === null || val === undefined) return "";
+  if (typeof val === "object") return val.filename ?? val.file_id;
   return String(val);
 }
 
@@ -34,6 +36,7 @@ export function InputFieldWidget({
   title,
   data,
   onSaveValue,
+  onUploadFile,
   disabled = false,
   loading = false,
   error = null,
@@ -150,6 +153,9 @@ export function InputFieldWidget({
           className="block text-xs font-medium text-ink-secondary"
         >
           {title}
+          {data?.required && (
+            <span className="ml-1 text-danger" aria-hidden="true">*</span>
+          )}
         </label>
 
         {isReadOnly ? (
@@ -161,7 +167,9 @@ export function InputFieldWidget({
             <span>
               {data?.value === null || data?.value === undefined || data.value === ""
                 ? "Belum ada nilai"
-                : String(data.value)}
+                : typeof data.value === "object"
+                  ? data.value.filename ?? data.value.file_id
+                  : String(data.value)}
             </span>
             {unitSuffix && data?.value !== null && data?.value !== undefined && (
               <span className="text-xs font-normal text-ink-secondary">
@@ -169,10 +177,85 @@ export function InputFieldWidget({
               </span>
             )}
           </div>
+        ) : inputType === "checkbox" ? (
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-ink">
+            <input
+              id={inputId}
+              type="checkbox"
+              checked={data?.value === true}
+              required={data?.required}
+              disabled={disabled || saving}
+              aria-invalid={Boolean(fieldError)}
+              aria-describedby={describedBy}
+              onChange={async (e) => {
+                if (!onSaveValue || disabled) return;
+                setSaving(true);
+                setFieldError(null);
+                const res = await onSaveValue(componentId, e.target.checked);
+                setSaving(false);
+                if (!res.ok) setFieldError(res.error ?? "Gagal menyimpan nilai.");
+              }}
+              className="h-4 w-4 rounded border-line-strong accent-accent"
+            />
+            <span>{data?.placeholder || title}</span>
+          </label>
+        ) : inputType === "file" ? (
+          <div className="space-y-2">
+            <input
+              id={inputId}
+              type="file"
+              accept=".csv,.xlsx"
+              required={data?.required && !data?.value}
+              disabled={disabled || saving}
+              aria-invalid={Boolean(fieldError)}
+              aria-describedby={describedBy}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const lower = file.name.toLowerCase();
+                if (!lower.endsWith(".csv") && !lower.endsWith(".xlsx")) {
+                  setFieldError("Format file tidak didukung. Gunakan .csv atau .xlsx.");
+                  return;
+                }
+                if (!onUploadFile || !onSaveValue || disabled) {
+                  setDraft(file.name);
+                  return;
+                }
+                setSaving(true);
+                setFieldError(null);
+                const uploaded = await onUploadFile(file);
+                if (!uploaded.ok) {
+                  setSaving(false);
+                  setFieldError(uploaded.error);
+                  return;
+                }
+                const parsedRef = FileInputRefSchema.safeParse(uploaded.ref);
+                if (!parsedRef.success) {
+                  setSaving(false);
+                  setFieldError("Referensi file tidak valid.");
+                  return;
+                }
+                const saved = await onSaveValue(componentId, parsedRef.data);
+                setSaving(false);
+                if (!saved.ok) {
+                  setFieldError(saved.error ?? "Gagal menyimpan referensi file.");
+                } else {
+                  setDraft(uploaded.ref.filename);
+                }
+              }}
+              className="block w-full rounded-xl border border-dashed border-line-strong bg-surface px-3 py-2.5 text-xs text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-accent-hover disabled:opacity-60"
+            />
+            {draft && (
+              <p className="text-xs text-ink-secondary">
+                File terpilih: <span className="font-medium text-ink">{draft}</span>
+              </p>
+            )}
+          </div>
         ) : inputType === "select" ? (
           <select
             id={inputId}
             value={draft}
+            required={data?.required}
             disabled={disabled || saving}
             aria-invalid={Boolean(fieldError)}
             aria-describedby={describedBy}
@@ -194,8 +277,9 @@ export function InputFieldWidget({
           <div className="flex items-center gap-2">
             <input
               id={inputId}
-              type={inputType === "number" ? "number" : "text"}
+              type={inputType === "number" ? "number" : inputType === "date" ? "date" : "text"}
               value={draft}
+              required={data?.required}
               min={inputType === "number" && data?.min !== null && data?.min !== undefined ? data.min : undefined}
               max={inputType === "number" && data?.max !== null && data?.max !== undefined ? data.max : undefined}
               step={inputType === "number" && data?.step !== null && data?.step !== undefined ? data.step : undefined}

@@ -1,0 +1,393 @@
+import { tool } from "@langchain/core/tools";
+import { interrupt } from "@langchain/langgraph";
+import { z } from "zod";
+import type { StructuredToolError } from "@/lib/data/types";
+import { getDb } from "@/lib/db/client";
+import { saveAnswerOnce } from "@/lib/db/repositories/answers";
+import { log } from "@/lib/observability/log";
+import type { RunSnapshot } from "../snapshot";
+import { getRunSnapshot } from "../trace";
+import {
+  analyzeVarianceTool,
+  buildScorecardTool,
+  forecastTrendTool,
+} from "./analysis";
+import {
+  configureRecordFlowTool,
+  createCanvasTool,
+  createWidgetTool,
+  deleteCanvasTool,
+  deleteWidgetTool,
+  inspectCanvasTool,
+  linkCanvasesTool,
+  listCanvasesTool,
+  moveWidgetTool,
+  unlinkCanvasesTool,
+  updateWidgetTool,
+} from "./canvas";
+import {
+  copyDatasetSnapshotTool,
+  createDatasetTool,
+  distinctValuesTool,
+  listDatasetsTool,
+  listRecipesTool,
+  profileDatasetTool,
+  runQueryTool,
+  sampleRowsTool,
+  saveRecipeTool,
+  updateDataDictionaryTool,
+  useRecipeTool,
+} from "./datasets";
+import { importTabularFileTool } from "./imports";
+import { readStringArg, requireContext } from "./shared";
+
+export {
+  analyzeVarianceTool,
+  buildScorecardTool,
+  configureRecordFlowTool,
+  copyDatasetSnapshotTool,
+  createCanvasTool,
+  createDatasetTool,
+  createWidgetTool,
+  deleteCanvasTool,
+  deleteWidgetTool,
+  distinctValuesTool,
+  forecastTrendTool,
+  importTabularFileTool,
+  inspectCanvasTool,
+  linkCanvasesTool,
+  listCanvasesTool,
+  listDatasetsTool,
+  listRecipesTool,
+  moveWidgetTool,
+  profileDatasetTool,
+  runQueryTool,
+  sampleRowsTool,
+  saveRecipeTool,
+  unlinkCanvasesTool,
+  updateDataDictionaryTool,
+  updateWidgetTool,
+  useRecipeTool,
+};
+
+export const updatePlanTool = tool(
+  async ({ steps }) => {
+    return JSON.stringify({
+      ok: true,
+      steps: steps.map((s) => ({
+        id: s.id,
+        judul: s.title,
+        status: s.status,
+      })),
+    });
+  },
+  {
+    name: "update_plan",
+    description:
+      "Update the UI plan tab checklist. Always batch update_plan with other tool calls in the same turn; never call it alone.",
+    schema: z.object({
+      steps: z
+        .array(
+          z.object({
+            id: z.string().min(1),
+            title: z.string().min(1).max(160),
+            status: z.enum(["pending", "in_progress", "done", "blocked"]),
+          }),
+        )
+        .min(1)
+        .max(12),
+    }),
+  },
+);
+
+export const requestDecisionTool = tool(
+  async ({ kind, question, reason, options, impact, target }) => {
+    const { workspaceId, threadId, actorId, snapshot } = requireContext();
+    const decisionId = `dec_${crypto.randomUUID().slice(0, 8)}`;
+
+    log.info("decision.requested", {
+      decision_id: decisionId,
+      kind,
+      options_count: options?.length ?? 0,
+      target: target ?? null,
+    });
+
+    const payload = {
+      decision_id: decisionId,
+      kind,
+      question,
+      reason,
+      ...(options?.length ? { options } : {}),
+      ...(impact ? { impact } : {}),
+      ...(target ? { target } : {}),
+    };
+
+    const rawAnswer = interrupt(payload);
+    const parsedAnswer: { answer: unknown; approved?: boolean; note?: string } =
+      typeof rawAnswer === "object" && rawAnswer !== null && "answer" in rawAnswer
+        ? (rawAnswer as { answer: unknown; approved?: boolean; note?: string })
+        : { answer: rawAnswer };
+
+    const approved =
+      typeof parsedAnswer.approved === "boolean"
+        ? parsedAnswer.approved
+        : parsedAnswer.answer === true ||
+          String(parsedAnswer.answer).toLowerCase() === "approve" ||
+          String(parsedAnswer.answer).toLowerCase() === "setuju";
+
+    if (kind === "approval" && target && approved) {
+      snapshot.approvedTargets.add(target);
+    }
+
+    await saveAnswerOnce(getDb(), {
+      workspaceId,
+      threadId,
+      questionId: decisionId,
+      field: kind,
+      answer: parsedAnswer.answer,
+      answeredBy: actorId || null,
+    }).catch(() => {});
+
+    log.info("decision.answered", {
+      decision_id: decisionId,
+      kind,
+      approved: kind === "approval" ? approved : null,
+    });
+
+    return JSON.stringify({
+      ok: true,
+      decision_id: decisionId,
+      kind,
+      answer: parsedAnswer.answer,
+      ...(kind === "approval" ? { approved } : {}),
+      ...(parsedAnswer.note ? { note: parsedAnswer.note } : {}),
+    });
+  },
+  {
+    name: "request_decision",
+    description:
+      "Pause execution to ask the user a clarifying question, request missing input data, or obtain approval before a destructive change. Provide 2-3 clear options with one marked recommended when applicable.",
+    schema: z.object({
+      kind: z.enum(["question", "input_data", "approval"]),
+      question: z.string().min(1).max(500),
+      reason: z.string().min(1).max(500),
+      options: z
+        .array(
+          z.object({
+            label: z.string().min(1).max(120),
+            value: z.union([z.string(), z.number(), z.boolean()]),
+            recommended: z.boolean().optional(),
+          }),
+        )
+        .max(5)
+        .optional(),
+      impact: z
+        .object({
+          summary: z.string().max(400),
+          diff: z.unknown().optional(),
+        })
+        .optional(),
+      target: z.string().max(200).optional(),
+    }),
+  },
+);
+
+export const AGENT_TOOLS = [
+  listDatasetsTool,
+  profileDatasetTool,
+  sampleRowsTool,
+  distinctValuesTool,
+  createDatasetTool,
+  runQueryTool,
+  listRecipesTool,
+  saveRecipeTool,
+  useRecipeTool,
+  updateDataDictionaryTool,
+  copyDatasetSnapshotTool,
+  listCanvasesTool,
+  createCanvasTool,
+  deleteCanvasTool,
+  createWidgetTool,
+  updateWidgetTool,
+  deleteWidgetTool,
+  moveWidgetTool,
+  linkCanvasesTool,
+  unlinkCanvasesTool,
+  updatePlanTool,
+  requestDecisionTool,
+  buildScorecardTool,
+  analyzeVarianceTool,
+  forecastTrendTool,
+  inspectCanvasTool,
+  configureRecordFlowTool,
+  importTabularFileTool,
+] as const;
+
+export type AgentTool = (typeof AGENT_TOOLS)[number];
+
+export const TOOLS_BY_NAME = new Map<string, AgentTool>(
+  AGENT_TOOLS.map((item) => [item.name, item]),
+);
+
+export const TOOL_ALLOWLIST = new Set<string>(TOOLS_BY_NAME.keys());
+
+export const READ_ONLY_TOOLS = new Set<string>([
+  "list_datasets",
+  "profile_dataset",
+  "sample_rows",
+  "distinct_values",
+  "list_recipes",
+  "list_canvases",
+  "inspect_canvas",
+]);
+
+export const APPROVAL_GATED_TOOLS = new Set<string>(["delete_canvas"]);
+
+// Validates tool allowlist, snapshot reference existence, and approval invariants only (no domain guards).
+export function validateToolCall(
+  toolName: string,
+  args: unknown,
+  snapshot: RunSnapshot | null = getRunSnapshot(),
+): StructuredToolError | null {
+  if (!TOOL_ALLOWLIST.has(toolName)) {
+    return {
+      ok: false,
+      code: "NOT_FOUND",
+      field: toolName,
+      message: `Tool "${toolName}" is not registered.`,
+    };
+  }
+
+  if (!snapshot) return null;
+
+  if (
+    toolName === "profile_dataset" ||
+    toolName === "sample_rows" ||
+    toolName === "distinct_values" ||
+    toolName === "update_data_dictionary"
+  ) {
+    const datasetId = readStringArg(args, "dataset_id");
+    if (datasetId && !snapshot.datasets.has(datasetId)) {
+      return {
+        ok: false,
+        code: "DATASET_NOT_FOUND",
+        field: datasetId,
+        message: `Dataset "${datasetId}" not found in this thread.`,
+      };
+    }
+  }
+
+  if (toolName === "use_recipe") {
+    const recipeId = readStringArg(args, "recipe_id");
+    if (recipeId && !snapshot.recipes.has(recipeId)) {
+      return {
+        ok: false,
+        code: "RECIPE_NOT_FOUND",
+        field: recipeId,
+        message: `Recipe "${recipeId}" not found in this thread.`,
+      };
+    }
+  }
+
+  if (toolName === "create_widget" || toolName === "delete_canvas") {
+    const canvasId = readStringArg(args, "canvas_id");
+    if (canvasId && !snapshot.canvases.has(canvasId)) {
+      return {
+        ok: false,
+        code: "NOT_FOUND",
+        field: canvasId,
+        message: `Canvas "${canvasId}" not found in this workspace.`,
+      };
+    }
+    if (
+      toolName === "delete_canvas" &&
+      canvasId &&
+      !snapshot.approvedTargets.has(`delete_canvas:${canvasId}`)
+    ) {
+      return {
+        ok: false,
+        code: "APPROVAL_REQUIRED",
+        field: canvasId,
+        message: `Deleting canvas "${canvasId}" requires prior approval via request_decision(kind="approval", target="delete_canvas:${canvasId}").`,
+      };
+    }
+  }
+
+  if (
+    toolName === "update_widget" ||
+    toolName === "delete_widget" ||
+    toolName === "move_widget"
+  ) {
+    const widgetId = readStringArg(args, "widget_id");
+    if (widgetId && !snapshot.components.has(widgetId)) {
+      return {
+        ok: false,
+        code: "NOT_FOUND",
+        field: widgetId,
+        message: `Widget "${widgetId}" not found in this workspace.`,
+      };
+    }
+  }
+
+  if (toolName === "link_canvases") {
+    const srcId = readStringArg(args, "source_widget_id");
+    const tgtId = readStringArg(args, "target_widget_id");
+    if (srcId && !snapshot.components.has(srcId)) {
+      return {
+        ok: false,
+        code: "NOT_FOUND",
+        field: srcId,
+        message: `Source widget "${srcId}" not found.`,
+      };
+    }
+    if (tgtId && !snapshot.components.has(tgtId)) {
+      return {
+        ok: false,
+        code: "NOT_FOUND",
+        field: tgtId,
+        message: `Target widget "${tgtId}" not found.`,
+      };
+    }
+  }
+
+  if (toolName === "unlink_canvases") {
+    const linkId = readStringArg(args, "link_id");
+    if (linkId && !snapshot.links.has(linkId)) {
+      return {
+        ok: false,
+        code: "NOT_FOUND",
+        field: linkId,
+        message: `Link "${linkId}" not found.`,
+      };
+    }
+  }
+
+  return null;
+}
+
+export function getPhaseLabelForTool(toolName: string): string {
+  if (READ_ONLY_TOOLS.has(toolName)) return "Membaca data yang tersedia";
+  if (
+    toolName === "run_query" ||
+    toolName === "use_recipe" ||
+    toolName === "build_scorecard" ||
+    toolName === "analyze_variance" ||
+    toolName === "forecast_trend"
+  ) {
+    return "Menghitung hasil analisis";
+  }
+  if (toolName === "create_canvas") return "Menyiapkan kanvas baru";
+  if (toolName === "delete_canvas") return "Menghapus kanvas";
+  if (toolName === "create_widget") return "Menambahkan komponen ke kanvas";
+  if (toolName === "update_widget") return "Memperbarui komponen kanvas";
+  if (toolName === "delete_widget") return "Menghapus komponen kanvas";
+  if (toolName === "move_widget") return "Menata ulang komponen kanvas";
+  if (toolName === "link_canvases") return "Menghubungkan komponen kanvas";
+  if (toolName === "unlink_canvases") return "Melepas hubungan komponen";
+  if (toolName === "save_recipe") return "Menyimpan resep analisis";
+  if (toolName === "create_dataset") return "Menyiapkan data hasil olahan";
+  if (toolName === "configure_record_flow") return "Menyiapkan alur form data";
+  if (toolName === "import_tabular_file") return "Memproses file tabel";
+  if (toolName === "request_decision") return "Menunggu persetujuan Anda";
+  return "Memproses permintaan";
+}

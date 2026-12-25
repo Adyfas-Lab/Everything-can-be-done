@@ -13,8 +13,8 @@ import {
 } from "@/lib/ai-ui/schemas";
 
 describe("component catalog, dynamic binding contract, props validation, and layout", () => {
-  it("keeps 10-way parity between WIDGET_COMPONENT_TYPES, COMPONENT_CATALOG, and WIDGET_REGISTRY", () => {
-    expect(WIDGET_COMPONENT_TYPES).toHaveLength(10);
+  it("keeps parity between WIDGET_COMPONENT_TYPES, COMPONENT_CATALOG, and WIDGET_REGISTRY", () => {
+    expect(WIDGET_COMPONENT_TYPES).toHaveLength(13);
     expect(Object.keys(COMPONENT_CATALOG).sort()).toEqual(
       [...WIDGET_COMPONENT_TYPES].sort(),
     );

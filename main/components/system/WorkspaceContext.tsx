@@ -16,6 +16,7 @@ import {
 import type {
   ActionDecisionHandler,
   CanvasTree,
+  InputFieldValue,
   ResolvedCanvasComponent,
   TemplateKey,
   WorkspaceSnapshotData,
@@ -122,7 +123,7 @@ export type WorkspaceContextValue = {
   redoLayout: () => Promise<void>;
   setInputValue: (
     componentId: string,
-    value: number | string | null,
+    value: InputFieldValue,
   ) => Promise<{ ok: boolean; error?: string }>;
   createThread: () => void;
   selectThread: (threadId: string) => void;
@@ -1048,7 +1049,7 @@ export function WorkspaceProvider({
   }, [persistOrder, redoStack, showToast, snapshot]);
 
   const setInputValue = useCallback(
-    async (componentId: string, value: number | string | null) => {
+    async (componentId: string, value: InputFieldValue) => {
       try {
         await postWorkspaceAction({
           action: "set_input_value",

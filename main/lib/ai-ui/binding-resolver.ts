@@ -4,16 +4,19 @@ import type {
   DataTableColumn,
   FindingItem,
   InputFieldData,
+  KpiScorecardItem,
   LineChartWidgetProps,
   MetricUnit,
+  PivotTableRow,
   SemanticTone,
+  VarianceBridgeStepProp,
   WidgetComponentType,
 } from "./schemas";
 
 export type BoundDataset = {
   id: string;
   name: string;
-  kind: "raw" | "derived";
+  kind: "raw" | "derived" | "records";
   version: number;
   columns: ColumnMeta[];
   rows: DataRow[];
@@ -45,7 +48,7 @@ export type BoundWidgetInput = {
   datasetVersion: number | null;
   mapping: WidgetDataMapping;
   props: Record<string, unknown>;
-  inputValue: number | string | null;
+  inputValue: number | string | boolean | Record<string, unknown> | null;
 };
 
 export type BoundResolutionResult =
@@ -89,9 +92,17 @@ function formatDifference(diff: number, unit: MetricUnit): string {
   return `${sign}${abs}`;
 }
 
-function resolveInputField(props: Record<string, unknown>, inputValue: number | string | null): BoundResolutionResult {
+function resolveInputField(
+  props: Record<string, unknown>,
+  inputValue: number | string | boolean | Record<string, unknown> | null,
+): BoundResolutionResult {
   const inputType =
-    props.input_type === "number" || props.input_type === "text" || props.input_type === "select"
+    props.input_type === "number" ||
+    props.input_type === "text" ||
+    props.input_type === "select" ||
+    props.input_type === "date" ||
+    props.input_type === "checkbox" ||
+    props.input_type === "file"
       ? props.input_type
       : "text";
   const unit: MetricUnit | null =
@@ -101,13 +112,14 @@ function resolveInputField(props: Record<string, unknown>, inputValue: number | 
 
   const data: InputFieldData = {
     inputType,
-    value: inputValue ?? null,
+    value: (inputValue ?? null) as InputFieldData["value"],
     unit,
     placeholder: typeof props.placeholder === "string" ? props.placeholder : null,
     min: typeof props.min === "number" ? props.min : null,
     max: typeof props.max === "number" ? props.max : null,
     step: typeof props.step === "number" ? props.step : null,
     options: Array.isArray(props.options) ? (props.options as string[]) : null,
+    required: props.required === true,
     readOnly: false,
     linkedFrom: null,
   };
@@ -144,6 +156,15 @@ export function resolveBoundWidget(
         },
         error: null,
       };
+    }
+    if (componentType === "kpi_scorecard") {
+      return { status: "empty", data: { items: [], unit: inferMetricUnit(undefined, mapping, props) }, error: null };
+    }
+    if (componentType === "pivot_table") {
+      return { status: "empty", data: { columns: [], rows: [], unit: inferMetricUnit(undefined, mapping, props) }, error: null };
+    }
+    if (componentType === "variance_bridge") {
+      return { status: "empty", data: { steps: [], unit: inferMetricUnit(undefined, mapping, props) }, error: null };
     }
     if (componentType === "action_proposal") {
       return { status: "empty", data: { items: [] }, error: null };
@@ -417,6 +438,103 @@ export function resolveBoundWidget(
           : "Raw ingested dataset",
         selfCheck: null,
       },
+      error: null,
+    };
+  }
+
+  if (componentType === "kpi_scorecard") {
+    const metricCol = mapping.label ?? dataset.columns.find((c) => c.type === "string")?.name ?? dataset.columns[0]?.name;
+    const actualCol = mapping.value ?? dataset.columns.find((c) => c.type === "number")?.name;
+    if (!metricCol || !actualCol || !colMap.has(metricCol) || !colMap.has(actualCol)) {
+      return { status: "error", data: null, error: "Scorecard requires valid metric and actual columns." };
+    }
+    const unit = inferMetricUnit(colMap.get(actualCol), mapping, props);
+    const items: KpiScorecardItem[] = rows.slice(0, 30).map((r) => {
+      const actual = toFiniteNumber(r[actualCol]) ?? 0;
+      const target = toFiniteNumber(r.target);
+      const variance = toFiniteNumber(r.variance);
+      const achievementPct = toFiniteNumber(r.achievement_pct);
+      const rawStatus = String(r.status ?? "");
+      const status: KpiScorecardItem["status"] =
+        rawStatus === "on_track" || rawStatus === "watch" || rawStatus === "off_track"
+          ? rawStatus
+          : target === null
+            ? "no_target"
+            : actual >= target
+              ? "on_track"
+              : "off_track";
+      return {
+        metric: String(r[metricCol] ?? "-"),
+        actual,
+        target,
+        variance: variance ?? (target !== null ? actual - target : null),
+        achievementPct: achievementPct ?? (target && target !== 0 ? (actual / Math.abs(target)) * 100 : null),
+        status,
+        unit,
+      };
+    });
+    return {
+      status: items.length > 0 ? "ready" : "empty",
+      data: { items, unit },
+      error: null,
+    };
+  }
+
+  if (componentType === "pivot_table") {
+    const rowCol = mapping.label ?? dataset.columns.find((c) => c.type === "string")?.name;
+    const numCols =
+      mapping.series?.length
+        ? mapping.series.filter((n) => colMap.has(n))
+        : mapping.columns?.length
+          ? mapping.columns.filter((n) => colMap.has(n) && n !== rowCol)
+          : dataset.columns.filter((c) => c.type === "number").map((c) => c.name);
+    if (!rowCol || numCols.length === 0) {
+      return { status: "error", data: null, error: "Pivot table requires a row dimension and numeric columns." };
+    }
+    const unit = inferMetricUnit(colMap.get(numCols[0]), mapping, props);
+    const pivotRows: PivotTableRow[] = rows.slice(0, 100).map((r) => {
+      const values: Record<string, number | null> = {};
+      for (const col of numCols) {
+        values[col] = toFiniteNumber(r[col]);
+      }
+      return {
+        rowKey: String(r[rowCol] ?? "-"),
+        values,
+      };
+    });
+    return {
+      status: pivotRows.length > 0 ? "ready" : "empty",
+      data: {
+        rowLabel: typeof props.rowLabel === "string" ? props.rowLabel : rowCol,
+        columns: numCols,
+        rows: pivotRows,
+        unit,
+        showTotals: props.showTotals !== false,
+      },
+      error: null,
+    };
+  }
+
+  if (componentType === "variance_bridge") {
+    const labelCol = mapping.label ?? "label";
+    const unit = inferMetricUnit(colMap.get("delta") ?? colMap.get("end"), mapping, props);
+    const steps: VarianceBridgeStepProp[] = rows.slice(0, 30).map((r) => {
+      const rawKind = String(r.kind ?? "positive");
+      const kind: VarianceBridgeStepProp["kind"] =
+        rawKind === "baseline" || rawKind === "positive" || rawKind === "negative" || rawKind === "total"
+          ? rawKind
+          : "positive";
+      return {
+        label: String(r[labelCol] ?? "-"),
+        kind,
+        delta: toFiniteNumber(r.delta) ?? 0,
+        start: toFiniteNumber(r.start) ?? 0,
+        end: toFiniteNumber(r.end) ?? 0,
+      };
+    });
+    return {
+      status: steps.length > 0 ? "ready" : "empty",
+      data: { steps, unit },
       error: null,
     };
   }

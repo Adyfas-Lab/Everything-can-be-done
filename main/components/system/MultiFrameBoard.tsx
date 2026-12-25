@@ -183,6 +183,37 @@ export function MultiFrameBoard() {
                       }
                       onDecide={decideAction}
                       onSaveValue={setInputValue}
+                      onUploadFile={async (file) => {
+                        try {
+                          const fd = new FormData();
+                          fd.append("file", file);
+                          const res = await fetch("/api/files", {
+                            method: "POST",
+                            body: fd,
+                          });
+                          const json = (await res.json()) as {
+                            file?: { id: string; nama: string; mime?: string; ukuran?: number };
+                            error?: string;
+                          };
+                          if (!res.ok || !json.file) {
+                            return { ok: false, error: json.error ?? "Gagal mengunggah file." };
+                          }
+                          return {
+                            ok: true,
+                            ref: {
+                              file_id: json.file.id,
+                              filename: json.file.nama,
+                              mime_type: json.file.mime,
+                              size_bytes: json.file.ukuran,
+                            },
+                          };
+                        } catch (err) {
+                          return {
+                            ok: false,
+                            error: err instanceof Error ? err.message : "Gagal mengunggah file.",
+                          };
+                        }
+                      }}
                     />
                   );
                 })}

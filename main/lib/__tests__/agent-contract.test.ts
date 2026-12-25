@@ -39,6 +39,12 @@ const EXPECTED_TOOLS = [
   "unlink_canvases",
   "update_plan",
   "request_decision",
+  "build_scorecard",
+  "analyze_variance",
+  "forecast_trend",
+  "inspect_canvas",
+  "configure_record_flow",
+  "import_tabular_file",
 ];
 
 function createEmptySnapshot(): RunSnapshot {
@@ -96,8 +102,8 @@ function createEmptySnapshot(): RunSnapshot {
 }
 
 describe("generic agent tools and resume contract", () => {
-  it("registers the exact 22 generic English tools without legacy domain or demo tools", () => {
-    expect(AGENT_TOOLS).toHaveLength(22);
+  it("registers the exact 28 generic English tools without legacy domain or demo tools", () => {
+    expect(AGENT_TOOLS).toHaveLength(28);
     expect([...TOOL_ALLOWLIST].sort()).toEqual([...EXPECTED_TOOLS].sort());
     expect(TOOL_ALLOWLIST.has("muat_data_demo")).toBe(false);
     expect(TOOL_ALLOWLIST.has("simpan_hpp")).toBe(false);

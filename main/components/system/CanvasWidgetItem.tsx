@@ -2,13 +2,17 @@
 
 import type { CSSProperties } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { WidgetCardShell } from "@/components/ai/widgets/WidgetState";
+import {
+  WidgetAppearanceProvider,
+  WidgetCardShell,
+} from "@/components/ai/widgets/WidgetState";
 import { isCatalogComponent } from "@/lib/ai-ui/catalog";
 import { getWidgetGridClasses } from "@/lib/ai-ui/layout";
 import { WIDGET_REGISTRY } from "@/lib/ai-ui/registry";
 import { resolvedComponentToWidgetProps } from "@/lib/ai-ui/resolver";
 import type {
   ActionDecisionHandler,
+  InputFieldValue,
   ResolvedCanvasComponent,
 } from "@/lib/ai-ui/schemas";
 
@@ -26,8 +30,14 @@ type CanvasWidgetItemProps = {
   onDecide: ActionDecisionHandler;
   onSaveValue: (
     componentId: string,
-    value: number | string | null,
+    value: InputFieldValue,
   ) => Promise<{ ok: boolean; error?: string }>;
+  onUploadFile?: (
+    file: File,
+  ) => Promise<
+    | { ok: true; ref: { file_id: string; filename: string; mime_type?: string; size_bytes?: number } }
+    | { ok: false; error: string }
+  >;
 };
 
 export function CanvasWidgetItem({
@@ -43,6 +53,7 @@ export function CanvasWidgetItem({
   onMoveDown,
   onDecide,
   onSaveValue,
+  onUploadFile,
 }: CanvasWidgetItemProps) {
   void index;
   const gridClass = getWidgetGridClasses(comp.layout, comp.component_type);
@@ -113,6 +124,7 @@ export function CanvasWidgetItem({
         {comp.status === "error" ? (
           <WidgetCardShell
             title={comp.title}
+            appearance={comp.appearance}
             error={comp.error ?? "Gagal memuat komponen."}
           >
             {null}
@@ -120,23 +132,28 @@ export function CanvasWidgetItem({
         ) : showEmptyCard ? (
           <WidgetCardShell
             title={comp.title}
+            appearance={comp.appearance}
             empty
             emptyMessage={emptyMessage}
           >
             {null}
           </WidgetCardShell>
         ) : WidgetComponent ? (
-          <WidgetComponent
-            {...resolvedComponentToWidgetProps(comp, {
-              onDecide,
-              busyActionId,
-              onSaveValue,
-              disabled: !accountActive,
-            })}
-          />
+          <WidgetAppearanceProvider appearance={comp.appearance}>
+            <WidgetComponent
+              {...resolvedComponentToWidgetProps(comp, {
+                onDecide,
+                busyActionId,
+                onSaveValue,
+                onUploadFile,
+                disabled: !accountActive,
+              })}
+            />
+          </WidgetAppearanceProvider>
         ) : (
           <WidgetCardShell
             title={comp.title}
+            appearance={comp.appearance}
             error={`Tipe komponen "${comp.component_type}" tidak dikenal.`}
           >
             {null}

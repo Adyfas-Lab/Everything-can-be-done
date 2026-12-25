@@ -378,7 +378,8 @@ export type CanvasComponentRecord = {
   mapping?: Record<string, unknown>;
   provenance?: Record<string, unknown>;
   props: Record<string, unknown>;
-  inputValue: number | string | null;
+  appearance?: Record<string, unknown>;
+  inputValue: number | string | boolean | Record<string, unknown> | null;
   urutan: number;
   ukuran: CanvasSize;
   createdAt: string;
@@ -391,6 +392,8 @@ export type CanvasLinkRecord = {
   sourcePort: string;
   targetComponentId: string;
   targetPort: string;
+  relationKind?: "value" | "record_field" | "dataset_feed";
+  config?: Record<string, unknown>;
   createdAt: string;
 };
 

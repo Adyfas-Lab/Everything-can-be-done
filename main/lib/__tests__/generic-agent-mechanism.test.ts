@@ -72,7 +72,10 @@ describe("generic agent mechanism invariants (V-08, V-10, V-13, V-14, V-17, V-18
     expect((cardRes.data as { nilai: number }).nilai).toBe(100000);
 
     const catalogSrc = readFileSync(path.join(process.cwd(), "lib/ai-ui/catalog.ts"), "utf8");
-    const toolsSrc = readFileSync(path.join(process.cwd(), "lib/agent/tools.ts"), "utf8");
+    const toolsDir = path.join(process.cwd(), "lib/agent/tools");
+    const toolsSrc = collectTsFiles(toolsDir)
+      .map((f) => readFileSync(f, "utf8"))
+      .join("\n");
     expect(catalogSrc).not.toContain("SUMBER_VALID");
     expect(toolsSrc).not.toContain("SUMBER_VALID");
   });

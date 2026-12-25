@@ -40,11 +40,14 @@ export type CanvasDeltaPayload = {
     | "widget_deleted"
     | "widget_moved"
     | "link_created"
-    | "link_deleted";
+    | "link_deleted"
+    | "record_flow_configured";
   canvas_id?: string;
   canvas?: Record<string, unknown>;
   widget?: Record<string, unknown>;
   link?: Record<string, unknown>;
+  form_id?: string;
+  bindings?: unknown[];
   deleted_id?: string;
   removed_link_ids?: string[];
 };

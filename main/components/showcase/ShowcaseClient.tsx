@@ -36,11 +36,15 @@ import { DataTable } from "@/components/ai/widgets/DataTable";
 import { FindingListWidget } from "@/components/ai/widgets/FindingListWidget";
 import { InsightCard } from "@/components/ai/widgets/InsightCard";
 import { InputFieldWidget } from "@/components/ai/widgets/InputFieldWidget";
+import { KpiScorecardWidget } from "@/components/ai/widgets/KpiScorecardWidget";
 import { LineChartWidget } from "@/components/ai/widgets/LineChartWidget";
 import { MetricCard } from "@/components/ai/widgets/MetricCard";
+import { PivotTableWidget } from "@/components/ai/widgets/PivotTableWidget";
 import { SourceDetailWidget } from "@/components/ai/widgets/SourceDetailWidget";
+import { VarianceBridgeWidget } from "@/components/ai/widgets/VarianceBridgeWidget";
 import {
   UnknownWidgetFallback,
+  WidgetAppearanceProvider,
   WidgetCardShell,
 } from "@/components/ai/widgets/WidgetState";
 import { ApprovalCard } from "@/components/system/ApprovalCard";
@@ -79,6 +83,7 @@ import { WelcomeSidebar } from "@/components/Welcome/WelcomeSidebar";
 import { WorkspaceWelcome } from "@/components/Welcome/WorkspaceWelcome";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { RegisterForm } from "@/components/auth/RegisterForm";
+import { InteractionMockDemo } from "./InteractionMockDemo";
 import { ShowcaseWorkspaceProvider } from "./ShowcaseWorkspaceProvider";
 import {
   sampleActionVariants,
@@ -310,7 +315,13 @@ function InputFieldDemo({
         loading={loading}
         error={error}
         onSaveValue={async (_componentId, value) => {
-          setSaved(value === null ? "(kosong)" : String(value));
+          const text =
+            value === null
+              ? "(kosong)"
+              : typeof value === "object"
+                ? value.filename ?? value.file_id
+                : String(value);
+          setSaved(text);
           return { ok: true };
         }}
       />
@@ -645,8 +656,14 @@ export function ShowcaseClient() {
               <Demo label="BarChart · satu seri">
                 <BarChartWidget {...widgetBarSingle} />
               </Demo>
-              <Demo label="BarChart · multi seri">
-                <BarChartWidget {...widgetBarMulti} />
+              <Demo label="BarChart · multi seri (grouped)">
+                <BarChartWidget {...widgetBarMulti} mode="grouped" />
+              </Demo>
+              <Demo label="BarChart · stacked">
+                <BarChartWidget {...widgetBarMulti} mode="stacked" />
+              </Demo>
+              <Demo label="BarChart · horizontal">
+                <BarChartWidget {...widgetBarMulti} mode="horizontal" />
               </Demo>
               <Demo label="BarChart · loading">
                 <BarChartWidget {...widgetBarSingle} loading />
@@ -669,6 +686,21 @@ export function ShowcaseClient() {
               </Demo>
               <Demo label="LineChart · multi seri">
                 <LineChartWidget {...widgetLineMulti} />
+              </Demo>
+              <Demo label="LineChart · area + target/forecast">
+                <LineChartWidget
+                  title="Proyeksi omzet vs target"
+                  subtitle="Area diisi pada seri aktual, garis putus-putus untuk target/forecast"
+                  labels={["Jan", "Feb", "Mar", "Apr", "Mei", "Jun"]}
+                  series={[
+                    { name: "Aktual", values: [12000000, 14500000, 13800000, 16200000, 17400000, 18900000] },
+                    { name: "Target", values: [13000000, 14000000, 15000000, 16000000, 17000000, 18000000] },
+                    { name: "Forecast", values: [12000000, 14200000, 15100000, 16500000, 17900000, 19400000] },
+                  ]}
+                  unit="rupiah"
+                  area
+                  targetSeries="Target"
+                />
               </Demo>
               <Demo label="LineChart · loading">
                 <LineChartWidget {...widgetLine} loading />
@@ -919,6 +951,13 @@ export function ShowcaseClient() {
           </Group>
 
           <Group
+            title="Interaksi form & tabel record (mock lokal)"
+            description="Input bertipe (date, checkbox, file, required) dan form mock lokal yang menambah baris ke tabel record tanpa menulis ke database."
+          >
+            <InteractionMockDemo />
+          </Group>
+
+          <Group
             title="WidgetCardShell & UnknownWidgetFallback"
             description="Shell kartu dasar untuk semua widget dan fallback tipe yang belum terdaftar."
           >
@@ -966,6 +1005,165 @@ export function ShowcaseClient() {
                   componentType="heatmap_produk"
                   title="Heatmap produk"
                 />
+              </Demo>
+            </div>
+          </Group>
+
+          <Group
+            title="Komponen analisis P0"
+            description="KPI Scorecard, Pivot Table, dan Variance Bridge (Chart.js floating bar) dengan state lengkap."
+          >
+            <div className="showcase-grid showcase-grid--wide">
+              <Demo label="KpiScorecardWidget · default">
+                <KpiScorecardWidget
+                  title="Scorecard Q4"
+                  subtitle="Aktual vs target per metrik"
+                  unit="rupiah"
+                  items={[
+                    { metric: "Omzet kotor", actual: 185000000, target: 180000000, variance: 5000000, achievementPct: 102.8, status: "on_track" },
+                    { metric: "Laba bersih", actual: 26500000, target: 30000000, variance: -3500000, achievementPct: 88.3, status: "watch" },
+                    { metric: "Biaya akuisisi", actual: 14000000, target: 20000000, variance: -6000000, achievementPct: 70, status: "off_track" },
+                    { metric: "Pesanan aktif", actual: 342, target: null, variance: null, achievementPct: null, status: "no_target", unit: "angka" },
+                  ]}
+                />
+              </Demo>
+              <Demo label="KpiScorecardWidget · appearance biru">
+                <WidgetAppearanceProvider appearance={{ background: "biru", border: "none" }}>
+                  <KpiScorecardWidget
+                    title="Target utama"
+                    unit="persen"
+                    items={[
+                      { metric: "Retensi 30 hari", actual: 84, target: 85, variance: -1, achievementPct: 98.8, status: "on_track" },
+                    ]}
+                  />
+                </WidgetAppearanceProvider>
+              </Demo>
+              <Demo label="PivotTableWidget · cross-tab">
+                <PivotTableWidget
+                  title="Kontribusi per kanal dan kuartal"
+                  subtitle="Intensitas warna mengikuti besaran sel"
+                  rowLabel="Kanal"
+                  columns={["Q1", "Q2", "Q3", "Q4"]}
+                  unit="rupiah"
+                  rows={[
+                    { rowKey: "Marketplace", values: { Q1: 42000000, Q2: 51000000, Q3: 48500000, Q4: 62000000 } },
+                    { rowKey: "Website", values: { Q1: 15000000, Q2: 19000000, Q3: 24000000, Q4: 29500000 } },
+                    { rowKey: "Retur", values: { Q1: -2100000, Q2: -1800000, Q3: -3400000, Q4: -1950000 } },
+                  ]}
+                />
+              </Demo>
+              <Demo label="PivotTableWidget · kosong">
+                <PivotTableWidget
+                  title="Pivot kosong"
+                  columns={[]}
+                  rows={[]}
+                  unit="angka"
+                />
+              </Demo>
+              <Demo label="VarianceBridgeWidget · waterfall">
+                <VarianceBridgeWidget
+                  title="Jembatan varians laba"
+                  subtitle="Budget ke aktual Q4"
+                  unit="rupiah"
+                  steps={[
+                    { label: "Budget", kind: "baseline", delta: 30000000, start: 0, end: 30000000 },
+                    { label: "Volume", kind: "positive", delta: 8500000, start: 30000000, end: 38500000 },
+                    { label: "Diskon", kind: "negative", delta: -6200000, start: 38500000, end: 32300000 },
+                    { label: "Ongkir", kind: "negative", delta: -5800000, start: 32300000, end: 26500000 },
+                    { label: "Aktual", kind: "total", delta: 26500000, start: 0, end: 26500000 },
+                  ]}
+                />
+              </Demo>
+              <Demo label="VarianceBridgeWidget · selisih nol">
+                <VarianceBridgeWidget
+                  title="Tanpa selisih"
+                  unit="rupiah"
+                  steps={[
+                    { label: "Budget", kind: "baseline", delta: 20000000, start: 0, end: 20000000 },
+                    { label: "Aktual", kind: "total", delta: 20000000, start: 0, end: 20000000 },
+                  ]}
+                />
+              </Demo>
+            </div>
+          </Group>
+
+          <Group
+            title="Appearance & LEGO Chrome"
+            description="Default transparan tanpa border/background; preset hitam/putih/biru, hex #RRGGBB, border tipis/tebal, serta ring fokus/terpilih di luar chrome AI."
+          >
+            <div className="showcase-grid">
+              <Demo label="Default transparan" hint="background: none, border: none">
+                <WidgetCardShell
+                  title="Laba bersih"
+                  subtitle="Menyatu dengan permukaan frame"
+                >
+                  <p className="text-2xl font-semibold tabular-nums text-ink">
+                    Rp12.400.000
+                  </p>
+                </WidgetCardShell>
+              </Demo>
+              <Demo label="Token: biru" hint="background: biru">
+                <WidgetCardShell
+                  title="Sorotan target"
+                  subtitle="Kontras teks dihitung otomatis"
+                  appearance={{ background: "biru", border: "none" }}
+                >
+                  <p className="text-2xl font-semibold tabular-nums text-ink">
+                    94,2%
+                  </p>
+                </WidgetCardShell>
+              </Demo>
+              <Demo label="Token: hitam + border tipis">
+                <WidgetCardShell
+                  title="Ringkasan gelap"
+                  subtitle="Foreground otomatis terang"
+                  appearance={{
+                    background: "hitam",
+                    border: { color: "biru", width: "tipis" },
+                  }}
+                >
+                  <p className="text-2xl font-semibold tabular-nums text-ink">
+                    Rp8.250.000
+                  </p>
+                </WidgetCardShell>
+              </Demo>
+              <Demo label="Custom #RRGGBB + border tebal" hint="#0F766E">
+                <WidgetCardShell
+                  title="Margin aktual"
+                  subtitle="Hex 6 digit tervalidasi"
+                  appearance={{
+                    background: "#0F766E",
+                    border: { color: "#115E59", width: "tebal" },
+                  }}
+                >
+                  <p className="text-2xl font-semibold tabular-nums text-ink">
+                    21,4%
+                  </p>
+                </WidgetCardShell>
+              </Demo>
+              <Demo label="State terpilih" hint="Outline di luar appearance">
+                <WidgetCardShell
+                  title="Widget aktif"
+                  subtitle="Ring fokus tetap terlihat"
+                  selected
+                  appearance={{
+                    background: "putih",
+                    border: { color: "hitam", width: "tipis" },
+                  }}
+                >
+                  <p className="text-xs leading-relaxed text-ink-secondary">
+                    Ring seleksi dan fokus dirender di luar warna background/border.
+                  </p>
+                </WidgetCardShell>
+              </Demo>
+              <Demo label="State error" hint="Pesan error di atas chrome AI">
+                <WidgetCardShell
+                  title="Validasi gagal"
+                  appearance={{ background: "#1E293B", border: "none" }}
+                  error="Kolom wajib belum ditemukan di dataset."
+                >
+                  {null}
+                </WidgetCardShell>
               </Demo>
             </div>
           </Group>

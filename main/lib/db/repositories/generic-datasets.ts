@@ -18,7 +18,7 @@ export function mapDatasetRowToMeta(row: DatasetRow): GenericDatasetMeta {
     workspaceId: row.workspaceId,
     threadId: row.threadId ?? "",
     name: row.name,
-    kind: row.kind === "derived" ? "derived" : "raw",
+    kind: row.kind === "derived" ? "derived" : row.kind === "records" ? "records" : "raw",
     version: row.version,
     columns: (row.columns as ColumnMeta[]) ?? [],
     rowCount: row.rowCount,
@@ -35,7 +35,7 @@ export async function createGenericDataset(
     workspaceId: string;
     threadId: string;
     name: string;
-    kind: "raw" | "derived";
+    kind: "raw" | "derived" | "records";
     columns: ColumnMeta[];
     rows: DataRow[];
     provenance: DatasetProvenance;

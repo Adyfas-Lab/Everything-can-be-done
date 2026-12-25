@@ -1,4 +1,10 @@
 import { z } from "zod";
+import type { ComponentAppearance } from "./appearance";
+import {
+  BarChartConfigSchema,
+  LineChartConfigSchema,
+  type BarChartMode,
+} from "./chart-spec";
 import type {
   AnalysisTemplateId,
   AuditLogEntry,
@@ -20,6 +26,9 @@ export const WIDGET_COMPONENT_TYPES = [
   "action_proposal",
   "source_detail",
   "input_field",
+  "kpi_scorecard",
+  "pivot_table",
+  "variance_bridge",
 ] as const;
 
 export type WidgetComponentType = (typeof WIDGET_COMPONENT_TYPES)[number];
@@ -27,7 +36,29 @@ export type WidgetComponentType = (typeof WIDGET_COMPONENT_TYPES)[number];
 export const CANVAS_SIZES = ["penuh", "setengah", "sepertiga"] as const;
 export type { CanvasSize };
 
-export type PortShape = "number" | "text";
+export type PortShape =
+  | "number"
+  | "text"
+  | "string"
+  | "boolean"
+  | "date"
+  | "series"
+  | "records"
+  | "file";
+
+export type RelationKind = "value" | "record_field" | "dataset_feed";
+
+export const FileInputRefSchema = z
+  .object({
+    file_id: z.string().uuid(),
+    filename: z.string().max(180).optional(),
+    mime_type: z.string().max(120).optional(),
+    size_bytes: z.number().int().min(0).optional(),
+  })
+  .strict();
+
+export type FileInputRef = z.infer<typeof FileInputRefSchema>;
+export type InputFieldValue = number | string | boolean | FileInputRef | null;
 
 export type PortManifest = {
   name: string;
@@ -161,6 +192,8 @@ export type BarChartWidgetProps = {
   categories: string[];
   series: ChartSeries[];
   unit: MetricUnit;
+  mode?: BarChartMode;
+  showLegend?: boolean;
   loading?: boolean;
   error?: string | null;
 };
@@ -171,6 +204,10 @@ export type LineChartWidgetProps = {
   labels: string[];
   series: ChartSeries[];
   unit: MetricUnit;
+  area?: boolean;
+  targetSeries?: string;
+  forecastStartIndex?: number;
+  showLegend?: boolean;
   loading?: boolean;
   error?: string | null;
 };
@@ -254,16 +291,70 @@ export type SourceDetailWidgetProps = {
 };
 
 export type InputFieldData = {
-  inputType: "number" | "text" | "select";
-  value: number | string | null;
+  inputType: "number" | "text" | "select" | "date" | "checkbox" | "file";
+  value: InputFieldValue;
   unit: MetricUnit | null;
   placeholder: string | null;
   min: number | null;
   max: number | null;
   step: number | null;
   options: string[] | null;
+  required?: boolean;
   readOnly: boolean;
   linkedFrom: { linkId: string; componentId: string; port: string } | null;
+};
+
+export type KpiScorecardItem = {
+  metric: string;
+  actual: number;
+  target: number | null;
+  variance: number | null;
+  achievementPct: number | null;
+  status: "on_track" | "watch" | "off_track" | "no_target";
+  unit?: MetricUnit;
+};
+
+export type KpiScorecardWidgetProps = {
+  title: string;
+  subtitle?: string;
+  items: KpiScorecardItem[];
+  unit?: MetricUnit;
+  loading?: boolean;
+  error?: string | null;
+};
+
+export type PivotTableRow = {
+  rowKey: string;
+  values: Record<string, number | null>;
+};
+
+export type PivotTableWidgetProps = {
+  title: string;
+  subtitle?: string;
+  rowLabel?: string;
+  columns: string[];
+  rows: PivotTableRow[];
+  unit?: MetricUnit;
+  showTotals?: boolean;
+  loading?: boolean;
+  error?: string | null;
+};
+
+export type VarianceBridgeStepProp = {
+  label: string;
+  kind: "baseline" | "positive" | "negative" | "total";
+  delta: number;
+  start: number;
+  end: number;
+};
+
+export type VarianceBridgeWidgetProps = {
+  title: string;
+  subtitle?: string;
+  steps: VarianceBridgeStepProp[];
+  unit?: MetricUnit;
+  loading?: boolean;
+  error?: string | null;
 };
 
 export type InputFieldWidgetProps = {
@@ -282,6 +373,22 @@ const TableConfigSchema = z
   .object({ maxRows: z.number().int().min(1).max(200).optional() })
   .strict();
 
+const KpiScorecardConfigSchema = z
+  .object({ unit: UnitEnumSchema.optional() })
+  .strict();
+
+const PivotTableConfigSchema = z
+  .object({
+    unit: UnitEnumSchema.optional(),
+    showTotals: z.boolean().optional(),
+    rowLabel: z.string().max(60).optional(),
+  })
+  .strict();
+
+const VarianceBridgeConfigSchema = z
+  .object({ unit: UnitEnumSchema.optional() })
+  .strict();
+
 const InputFieldNumberConfigSchema = z
   .object({
     input_type: z.literal("number"),
@@ -290,6 +397,7 @@ const InputFieldNumberConfigSchema = z
     min: z.number().finite().optional(),
     max: z.number().finite().optional(),
     step: z.number().finite().positive().optional(),
+    required: z.boolean().optional(),
   })
   .strict()
   .refine(
@@ -301,6 +409,8 @@ const InputFieldTextConfigSchema = z
   .object({
     input_type: z.literal("text"),
     placeholder: z.string().max(120).optional(),
+    max_length: z.number().int().min(1).max(2000).optional(),
+    required: z.boolean().optional(),
   })
   .strict();
 
@@ -315,6 +425,34 @@ const InputFieldSelectConfigSchema = z
         message: "Daftar options harus unik.",
       }),
     placeholder: z.string().max(120).optional(),
+    required: z.boolean().optional(),
+  })
+  .strict();
+
+const InputFieldDateConfigSchema = z
+  .object({
+    input_type: z.literal("date"),
+    placeholder: z.string().max(120).optional(),
+    min_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    max_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    required: z.boolean().optional(),
+  })
+  .strict();
+
+const InputFieldCheckboxConfigSchema = z
+  .object({
+    input_type: z.literal("checkbox"),
+    label: z.string().max(120).optional(),
+    required: z.boolean().optional(),
+  })
+  .strict();
+
+const InputFieldFileConfigSchema = z
+  .object({
+    input_type: z.literal("file"),
+    accept: z.array(z.enum(["csv", "xlsx"])).min(1).max(2).optional(),
+    max_size: z.number().int().positive().max(5 * 1024 * 1024).optional(),
+    required: z.boolean().optional(),
   })
   .strict();
 
@@ -322,6 +460,9 @@ export const InputFieldConfigPropsSchema = z.discriminatedUnion("input_type", [
   InputFieldNumberConfigSchema,
   InputFieldTextConfigSchema,
   InputFieldSelectConfigSchema,
+  InputFieldDateConfigSchema,
+  InputFieldCheckboxConfigSchema,
+  InputFieldFileConfigSchema,
 ]);
 
 export type InputFieldConfigProps = z.infer<typeof InputFieldConfigPropsSchema>;
@@ -329,14 +470,17 @@ export type InputFieldConfigProps = z.infer<typeof InputFieldConfigPropsSchema>;
 export const CONFIG_PROPS_SCHEMAS: Record<WidgetComponentType, z.ZodTypeAny> = {
   metric_card: MetricCardConfigSchema,
   table: TableConfigSchema,
-  bar_chart: EmptyConfigSchema,
-  line_chart: EmptyConfigSchema,
+  bar_chart: BarChartConfigSchema,
+  line_chart: LineChartConfigSchema,
   comparison: ComparisonConfigSchema,
   finding_list: EmptyConfigSchema,
   insight: EmptyConfigSchema,
   action_proposal: EmptyConfigSchema,
   source_detail: EmptyConfigSchema,
   input_field: InputFieldConfigPropsSchema,
+  kpi_scorecard: KpiScorecardConfigSchema,
+  pivot_table: PivotTableConfigSchema,
+  variance_bridge: VarianceBridgeConfigSchema,
 };
 
 export function validateComponentConfigProps(
@@ -379,6 +523,8 @@ export type CanvasLinkDto = {
   source_port: string;
   target_component_id: string;
   target_port: string;
+  relation_kind?: RelationKind;
+  config?: Record<string, unknown>;
   source_canvas_id: string;
   target_canvas_id: string;
   created_at: string;
@@ -395,7 +541,8 @@ export type ResolvedCanvasComponent = {
   mapping?: Record<string, unknown>;
   provenance?: Record<string, unknown>;
   props: Record<string, unknown>;
-  input_value: number | string | null;
+  appearance?: ComponentAppearance;
+  input_value: InputFieldValue;
   urutan: number;
   ukuran: CanvasSize;
   layout: ResponsiveLayout;

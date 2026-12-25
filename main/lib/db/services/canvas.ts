@@ -1,13 +1,21 @@
 import { AppApiError } from "@/lib/api-error";
 import {
+  compactAppearanceForStorage,
+  DEFAULT_COMPONENT_APPEARANCE,
+  normalizeAppearance,
+  validateAppearance,
+} from "@/lib/ai-ui/appearance";
+import {
   getComponentManifest,
   getPortShape,
   isCatalogComponent,
 } from "@/lib/ai-ui/catalog";
 import { detectCyclePath } from "@/lib/ai-ui/resolver";
 import {
+  FileInputRefSchema,
   validateComponentConfigProps,
   type CanvasSize,
+  type InputFieldValue,
   type WidgetComponentType,
 } from "@/lib/ai-ui/schemas";
 import { getDb } from "@/lib/db/client";
@@ -38,14 +46,23 @@ export const MAX_FRAMES_PER_WORKSPACE = 12;
 export const MAX_COMPONENTS_PER_FRAME = 50;
 export const MAX_LINKS_PER_WORKSPACE = 100;
 
-function readInputValue(raw: unknown): number | string | null {
-  return typeof raw === "number" || typeof raw === "string" ? raw : null;
+function readInputValue(raw: unknown): InputFieldValue {
+  if (typeof raw === "number" || typeof raw === "string" || typeof raw === "boolean") {
+    return raw;
+  }
+  if (typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
+    const parsed = FileInputRefSchema.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+  }
+  return null;
 }
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function isValueCompatibleWithInputProps(
   props: Record<string, unknown>,
-  value: number | string | null,
-): { ok: true; normalized: number | string | null } | { ok: false; error: string } {
+  value: InputFieldValue,
+): { ok: true; normalized: InputFieldValue } | { ok: false; error: string } {
   if (value === null) {
     return { ok: true, normalized: null };
   }
@@ -68,11 +85,43 @@ function isValueCompatibleWithInputProps(
     if (typeof value !== "string") {
       return { ok: false, error: "Nilai input harus berupa teks." };
     }
+    const maxLen = typeof props.max_length === "number" ? props.max_length : 500;
     const trimmed = value.trim();
-    if (trimmed.length > 500) {
-      return { ok: false, error: "Nilai teks maksimal 500 karakter." };
+    if (trimmed.length > maxLen) {
+      return { ok: false, error: `Nilai teks maksimal ${maxLen} karakter.` };
     }
     return { ok: true, normalized: trimmed };
+  }
+
+  if (inputType === "date") {
+    if (typeof value !== "string" || !ISO_DATE_RE.test(value)) {
+      return { ok: false, error: "Nilai tanggal harus berformat YYYY-MM-DD." };
+    }
+    if (typeof props.min_date === "string" && value < props.min_date) {
+      return { ok: false, error: `Tanggal tidak boleh sebelum ${props.min_date}.` };
+    }
+    if (typeof props.max_date === "string" && value > props.max_date) {
+      return { ok: false, error: `Tanggal tidak boleh setelah ${props.max_date}.` };
+    }
+    return { ok: true, normalized: value };
+  }
+
+  if (inputType === "checkbox") {
+    if (typeof value !== "boolean") {
+      return { ok: false, error: "Nilai checkbox harus boolean (true/false)." };
+    }
+    return { ok: true, normalized: value };
+  }
+
+  if (inputType === "file") {
+    if (typeof value !== "object" || Array.isArray(value)) {
+      return { ok: false, error: "Nilai file harus berupa referensi file tervalidasi." };
+    }
+    const parsed = FileInputRefSchema.safeParse(value);
+    if (!parsed.success) {
+      return { ok: false, error: "Referensi file tidak valid." };
+    }
+    return { ok: true, normalized: parsed.data };
   }
 
   if (inputType === "select") {
@@ -185,6 +234,7 @@ export async function listCanvasesService(params: { workspaceId: string }) {
         judul: c.title,
         sumber: c.sourceKey ?? null,
         props: (c.props as Record<string, unknown>) ?? {},
+        appearance: normalizeAppearance(c.appearance),
         input_value: readInputValue(c.inputValue),
         ukuran: c.size as CanvasSize,
         urutan: c.position,
@@ -276,6 +326,7 @@ export async function addComponentService(params: {
   mapping?: Record<string, unknown>;
   provenance?: Record<string, unknown>;
   props?: unknown;
+  appearance?: unknown;
   ukuran?: CanvasSize;
   setelahId?: string | null;
   runId?: string | null;
@@ -309,6 +360,12 @@ export async function addComponentService(params: {
   if (!propsCheck.ok) {
     throw new AppApiError("VALIDATION_ERROR", propsCheck.error, 400);
   }
+
+  const appearanceCheck = validateAppearance(params.appearance);
+  if (!appearanceCheck.ok) {
+    throw new AppApiError("VALIDATION_ERROR", appearanceCheck.error, 400);
+  }
+  const normalizedAppearance = appearanceCheck.data;
 
   const ukuran: CanvasSize = params.ukuran ?? manifest.defaultSize;
 
@@ -362,6 +419,7 @@ export async function addComponentService(params: {
       mapping: params.mapping ?? {},
       provenance: params.provenance ?? {},
       props: propsCheck.data,
+      appearance: compactAppearanceForStorage(normalizedAppearance),
       position: maxPos + 1,
       size: ukuran,
       createdBy: params.actorId,
@@ -416,6 +474,8 @@ export async function addComponentService(params: {
       dataset_version: inserted.datasetVersion ?? null,
       mapping: (inserted.mapping as Record<string, unknown>) ?? {},
       props: (inserted.props as Record<string, unknown>) ?? {},
+      appearance: normalizeAppearance(inserted.appearance),
+      ...(appearanceCheck.warnings.length > 0 ? { warnings: appearanceCheck.warnings } : {}),
       input_value: null,
       ukuran: inserted.size as CanvasSize,
       urutan: insertIndex,
@@ -436,6 +496,7 @@ export async function updateComponentService(params: {
     mapping?: Record<string, unknown>;
     provenance?: Record<string, unknown>;
     props?: unknown;
+    appearance?: unknown;
     ukuran?: CanvasSize;
     tipe?: string;
   };
@@ -581,6 +642,18 @@ export async function updateComponentService(params: {
       }
     }
 
+    const existingAppearance = normalizeAppearance(existing.appearance);
+    let nextAppearance = existingAppearance;
+    let appearanceWarnings: string[] = [];
+    if (params.patch.appearance !== undefined) {
+      const checked = validateAppearance(params.patch.appearance);
+      if (!checked.ok) {
+        throw new AppApiError("VALIDATION_ERROR", checked.error, 400);
+      }
+      nextAppearance = checked.data;
+      appearanceWarnings = checked.warnings;
+    }
+
     const updated = await updateComponentRow(tx, params.workspaceId, existing.id, {
       componentType: nextType,
       title: nextTitle,
@@ -590,6 +663,7 @@ export async function updateComponentService(params: {
       mapping: nextMapping,
       provenance: nextProvenance,
       props: nextProps,
+      appearance: compactAppearanceForStorage(nextAppearance ?? DEFAULT_COMPONENT_APPEARANCE),
       size: params.patch.ukuran ?? existing.size,
     });
     await touchFrame(tx, params.workspaceId, existing.canvasId);
@@ -627,6 +701,8 @@ export async function updateComponentService(params: {
       dataset_version: updated.datasetVersion ?? null,
       mapping: (updated.mapping as Record<string, unknown>) ?? {},
       props: (updated.props as Record<string, unknown>) ?? {},
+      appearance: normalizeAppearance(updated.appearance),
+      ...(appearanceWarnings.length > 0 ? { warnings: appearanceWarnings } : {}),
       input_value: readInputValue(updated.inputValue),
       ukuran: updated.size as CanvasSize,
       urutan: updated.position,
@@ -1013,7 +1089,7 @@ export async function setInputValueService(params: {
   workspaceId: string;
   actorId: string;
   componentId: string;
-  value: number | string | null;
+  value: InputFieldValue;
 }) {
   const db = getDb();
   return db.transaction(async (tx) => {
@@ -1064,7 +1140,7 @@ export async function setInputValueService(params: {
     }
 
     await updateComponentRow(tx, params.workspaceId, comp.id, {
-      inputValue: check.normalized,
+      inputValue: check.normalized as number | string | boolean | Record<string, unknown> | null,
     });
     await touchFrame(tx, params.workspaceId, comp.canvasId);
 

@@ -63,7 +63,7 @@ export const datasets = pgTable(
       table.kind,
       desc(table.version),
     ),
-    check("datasets_kind_check", sql`${table.kind} in ('raw', 'derived')`),
+    check("datasets_kind_check", sql`${table.kind} in ('raw', 'derived', 'records')`),
     check("datasets_version_check", sql`${table.version} >= 1`),
     check("datasets_row_count_check", sql`${table.rowCount} >= 0`),
     check(
@@ -193,6 +193,7 @@ export const canvasComponents = pgTable(
     mapping: jsonb("mapping").notNull().default(sql`'{}'::jsonb`),
     provenance: jsonb("provenance").notNull().default(sql`'{}'::jsonb`),
     props: jsonb("props").notNull().default(sql`'{}'::jsonb`),
+    appearance: jsonb("appearance").notNull().default(sql`'{}'::jsonb`),
     inputValue: jsonb("input_value"),
     position: integer("position").notNull().default(0),
     size: text("size").notNull().default("setengah"),
@@ -219,7 +220,7 @@ export const canvasComponents = pgTable(
     ),
     check(
       "canvas_components_type_check",
-      sql`${table.componentType} in ('metric_card','table','bar_chart','line_chart','comparison','finding_list','insight','action_proposal','source_detail','input_field')`,
+      sql`${table.componentType} in ('metric_card','table','bar_chart','line_chart','comparison','finding_list','insight','action_proposal','source_detail','input_field','kpi_scorecard','pivot_table','variance_bridge')`,
     ),
     check(
       "canvas_components_title_check",
@@ -235,7 +236,7 @@ export const canvasComponents = pgTable(
     ),
     check(
       "canvas_components_input_value_type",
-      sql`${table.inputValue} is null or jsonb_typeof(${table.inputValue}) in ('number','string')`,
+      sql`${table.inputValue} is null or jsonb_typeof(${table.inputValue}) in ('number','string','boolean','object')`,
     ),
     check("canvas_components_position_check", sql`${table.position} >= 0`),
     check(
@@ -260,6 +261,8 @@ export const canvasLinks = pgTable(
       .notNull()
       .references(() => canvasComponents.id, { onDelete: "cascade" }),
     targetPort: text("target_port").notNull(),
+    relationKind: text("relation_kind").notNull().default("value"),
+    config: jsonb("config").notNull().default(sql`'{}'::jsonb`),
     createdBy: uuid("created_by").references(() => profiles.id, {
       onDelete: "set null",
     }),
@@ -271,6 +274,10 @@ export const canvasLinks = pgTable(
     check(
       "canvas_links_ports_check",
       sql`length(trim(${table.sourcePort})) > 0 and length(trim(${table.targetPort})) > 0`,
+    ),
+    check(
+      "canvas_links_relation_kind_check",
+      sql`${table.relationKind} in ('value','record_field','dataset_feed')`,
     ),
     check(
       "canvas_links_no_self",
@@ -327,6 +334,95 @@ export const canvasRevisions = pgTable(
   ],
 );
 
+export const canvasForms = pgTable(
+  "canvas_forms",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    canvasId: uuid("canvas_id")
+      .notNull()
+      .references(() => canvases.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    description: text("description"),
+    submitLabel: text("submit_label").notNull().default("Simpan"),
+    createdBy: uuid("created_by").references(() => profiles.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("canvas_forms_workspace_canvas_idx").on(
+      table.workspaceId,
+      table.canvasId,
+    ),
+    check("canvas_forms_title_check", sql`length(trim(${table.title})) > 0`),
+  ],
+);
+
+export const canvasFormInputs = pgTable(
+  "canvas_form_inputs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    formId: uuid("form_id")
+      .notNull()
+      .references(() => canvasForms.id, { onDelete: "cascade" }),
+    inputComponentId: uuid("input_component_id")
+      .notNull()
+      .references(() => canvasComponents.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique("canvas_form_inputs_form_input_key").on(
+      table.formId,
+      table.inputComponentId,
+    ),
+    unique("canvas_form_inputs_single_form_key").on(table.inputComponentId),
+    index("canvas_form_inputs_workspace_idx").on(table.workspaceId),
+  ],
+);
+
+export const canvasFormSubmissions = pgTable(
+  "canvas_form_submissions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    formId: uuid("form_id")
+      .notNull()
+      .references(() => canvasForms.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    result: jsonb("result").notNull().default(sql`'{}'::jsonb`),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique("canvas_form_submissions_idempotency_key").on(
+      table.formId,
+      table.idempotencyKey,
+    ),
+    index("canvas_form_submissions_workspace_idx").on(table.workspaceId),
+  ],
+);
+
 export type DatasetRow = typeof datasets.$inferSelect;
 export type DatasetDataRow = typeof datasetRows.$inferSelect;
 export type RecipeRow = typeof recipes.$inferSelect;
@@ -334,3 +430,6 @@ export type CanvasRow = typeof canvases.$inferSelect;
 export type CanvasComponentRow = typeof canvasComponents.$inferSelect;
 export type CanvasLinkRow = typeof canvasLinks.$inferSelect;
 export type CanvasRevisionRow = typeof canvasRevisions.$inferSelect;
+export type CanvasFormRow = typeof canvasForms.$inferSelect;
+export type CanvasFormInputRow = typeof canvasFormInputs.$inferSelect;
+export type CanvasFormSubmissionRow = typeof canvasFormSubmissions.$inferSelect;

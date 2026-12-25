@@ -293,9 +293,13 @@ async function hydrateWorkspace(
     mapping: (c.mapping as Record<string, unknown>) ?? {},
     provenance: (c.provenance as Record<string, unknown>) ?? {},
     props: (c.props as Record<string, unknown>) ?? {},
+    appearance: (c.appearance as Record<string, unknown>) ?? {},
     inputValue:
-      typeof c.inputValue === "number" || typeof c.inputValue === "string"
-        ? c.inputValue
+      typeof c.inputValue === "number" ||
+      typeof c.inputValue === "string" ||
+      typeof c.inputValue === "boolean" ||
+      (typeof c.inputValue === "object" && c.inputValue !== null && !Array.isArray(c.inputValue))
+        ? (c.inputValue as number | string | boolean | Record<string, unknown>)
         : null,
     urutan: c.position,
     ukuran: c.size as CanvasSize,
@@ -309,6 +313,11 @@ async function hydrateWorkspace(
     sourcePort: l.sourcePort,
     targetComponentId: l.targetComponentId,
     targetPort: l.targetPort,
+    relationKind:
+      l.relationKind === "record_field" || l.relationKind === "dataset_feed"
+        ? l.relationKind
+        : "value",
+    config: (l.config as Record<string, unknown>) ?? {},
     createdAt: toIso(l.createdAt),
   }));
 

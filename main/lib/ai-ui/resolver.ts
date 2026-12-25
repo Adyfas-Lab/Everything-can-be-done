@@ -6,6 +6,7 @@ import type {
   TabelData,
   WorkspaceData,
 } from "@/lib/analysis/types";
+import { normalizeAppearance } from "./appearance";
 import {
   resolveBoundWidget,
   type BoundDataset,
@@ -28,15 +29,19 @@ import type {
   FindingItem,
   FindingListWidgetProps,
   InputFieldData,
+  InputFieldValue,
   InsightCardProps,
+  KpiScorecardWidgetProps,
   LineChartWidgetProps,
   MetricCardProps,
   MetricUnit,
+  PivotTableWidgetProps,
   ResolvedCanvasComponent,
   SemanticTone,
   SourceDetailWidgetProps,
   TemplateKey,
   TemplateMeta,
+  VarianceBridgeWidgetProps,
   WidgetComponentType,
   WorkspaceCanvasSnapshot,
   WorkspaceSnapshotData,
@@ -700,12 +705,15 @@ function resolveProvenanceSource(
 
 function resolveInputFieldBase(
   props: Record<string, unknown>,
-  inputValue: number | string | null,
+  inputValue: InputFieldValue | Record<string, unknown> | null,
 ): SourceResolution {
   const inputType =
     props.input_type === "number" ||
     props.input_type === "text" ||
-    props.input_type === "select"
+    props.input_type === "select" ||
+    props.input_type === "date" ||
+    props.input_type === "checkbox" ||
+    props.input_type === "file"
       ? props.input_type
       : "text";
 
@@ -717,13 +725,14 @@ function resolveInputFieldBase(
 
   const data: InputFieldData = {
     inputType,
-    value: inputValue ?? null,
+    value: (inputValue ?? null) as InputFieldValue,
     unit,
     placeholder: typeof props.placeholder === "string" ? props.placeholder : null,
     min: typeof props.min === "number" ? props.min : null,
     max: typeof props.max === "number" ? props.max : null,
     step: typeof props.step === "number" ? props.step : null,
     options: Array.isArray(props.options) ? (props.options as string[]) : null,
+    required: props.required === true,
     readOnly: false,
     linkedFrom: null,
   };
@@ -790,6 +799,12 @@ function resolveBaseComponent(
     }
     case "source_detail":
       return resolveProvenanceSource(ws, component.sourceKey, selfCheck);
+    case "kpi_scorecard":
+      return { status: "empty", data: { items: [], unit: "angka" }, error: null };
+    case "pivot_table":
+      return { status: "empty", data: { columns: [], rows: [], unit: "angka" }, error: null };
+    case "variance_bridge":
+      return { status: "empty", data: { steps: [], unit: "rupiah" }, error: null };
   }
 }
 
@@ -874,7 +889,8 @@ export function resolveWorkspaceCanvas(
       mapping: comp.mapping ?? {},
       provenance: comp.provenance ?? {},
       props: comp.props,
-      input_value: comp.inputValue,
+      appearance: normalizeAppearance(comp.appearance),
+      input_value: (comp.inputValue ?? null) as InputFieldValue,
       urutan: comp.urutan,
       ukuran: comp.ukuran,
       layout: layoutForSize(comp.ukuran),
@@ -891,16 +907,18 @@ export function resolveWorkspaceCanvas(
   const validLinks = ws.canvasLinks.filter(
     (l) => resolvedMap.has(l.sourceComponentId) && resolvedMap.has(l.targetComponentId),
   );
+  // Only value links participate in reactive DAG propagation; record_field/dataset_feed are structural.
+  const reactiveLinks = validLinks.filter((l) => (l.relationKind ?? "value") === "value");
 
   // Kahn topological sort ensures chained mirror input_field links propagate in one pass.
   const inDegree = new Map<string, number>();
-  const outgoing = new Map<string, typeof validLinks>();
-  const incomingByTarget = new Map<string, typeof validLinks>();
+  const outgoing = new Map<string, typeof reactiveLinks>();
+  const incomingByTarget = new Map<string, typeof reactiveLinks>();
 
   for (const id of resolvedMap.keys()) {
     inDegree.set(id, 0);
   }
-  for (const link of validLinks) {
+  for (const link of reactiveLinks) {
     inDegree.set(link.targetComponentId, (inDegree.get(link.targetComponentId) ?? 0) + 1);
     const out = outgoing.get(link.sourceComponentId) ?? [];
     out.push(link);
@@ -916,9 +934,9 @@ export function resolveWorkspaceCanvas(
   }
 
   const processed = new Set<string>();
-  const outputValueMap = new Map<string, number | string | null>();
+  const outputValueMap = new Map<string, InputFieldValue>();
 
-  const readOutputValue = (comp: ResolvedCanvasComponent): number | string | null => {
+  const readOutputValue = (comp: ResolvedCanvasComponent): InputFieldValue => {
     if (comp.component_type === "input_field") {
       const data = comp.data as InputFieldData | null;
       return data ? data.value : comp.input_value;
@@ -961,6 +979,8 @@ export function resolveWorkspaceCanvas(
     source_port: l.sourcePort,
     target_component_id: l.targetComponentId,
     target_port: l.targetPort,
+    relation_kind: l.relationKind ?? "value",
+    config: l.config ?? {},
     source_canvas_id: canvasByComponentId.get(l.sourceComponentId) ?? "",
     target_canvas_id: canvasByComponentId.get(l.targetComponentId) ?? "",
     created_at: l.createdAt,
@@ -976,7 +996,7 @@ export function resolveWorkspaceCanvas(
 function applyIncomingLinks(
   target: ResolvedCanvasComponent,
   incoming: WorkspaceData["canvasLinks"],
-  outputValueMap: Map<string, number | string | null>,
+  outputValueMap: Map<string, InputFieldValue>,
 ): void {
   const firstLink = incoming[0];
   target.linked_from = {
@@ -1204,11 +1224,21 @@ function componentToLegacyWidgetNode(
 
   if (comp.component_type === "bar_chart") {
     const d = (comp.data ?? { kategori: [], seri: [], satuan: "rupiah" }) as GrafikBatangData;
+    const mode =
+      comp.props.mode === "grouped" ||
+      comp.props.mode === "stacked" ||
+      comp.props.mode === "horizontal"
+        ? comp.props.mode
+        : undefined;
     const props: BarChartWidgetProps = {
       title: comp.title,
       categories: d.kategori,
       series: d.seri.map((s) => ({ name: s.nama, values: s.nilai })),
       unit: d.satuan,
+      ...(mode ? { mode } : {}),
+      ...(typeof comp.props.showLegend === "boolean"
+        ? { showLegend: comp.props.showLegend }
+        : {}),
     };
     return { ...base, props };
   }
@@ -1220,6 +1250,16 @@ function componentToLegacyWidgetNode(
       labels: d.labels,
       series: d.series,
       unit: d.unit,
+      ...(typeof comp.props.area === "boolean" ? { area: comp.props.area } : {}),
+      ...(typeof comp.props.targetSeries === "string"
+        ? { targetSeries: comp.props.targetSeries }
+        : {}),
+      ...(typeof comp.props.forecastStartIndex === "number"
+        ? { forecastStartIndex: comp.props.forecastStartIndex }
+        : {}),
+      ...(typeof comp.props.showLegend === "boolean"
+        ? { showLegend: comp.props.showLegend }
+        : {}),
     };
     return { ...base, props };
   }
@@ -1297,6 +1337,49 @@ function componentToLegacyWidgetNode(
     return { ...base, props };
   }
 
+  if (comp.component_type === "kpi_scorecard") {
+    const d = (comp.data ?? { items: [], unit: "angka" }) as {
+      items: KpiScorecardWidgetProps["items"];
+      unit?: MetricUnit;
+    };
+    const props: KpiScorecardWidgetProps = {
+      title: comp.title,
+      items: d.items,
+      unit: d.unit ?? "angka",
+    };
+    return { ...base, props };
+  }
+
+  if (comp.component_type === "pivot_table") {
+    const d = (comp.data ?? {
+      columns: [],
+      rows: [],
+      unit: "angka",
+    }) as Omit<PivotTableWidgetProps, "title">;
+    const props: PivotTableWidgetProps = {
+      title: comp.title,
+      rowLabel: d.rowLabel,
+      columns: d.columns,
+      rows: d.rows,
+      unit: d.unit ?? "angka",
+      showTotals: d.showTotals,
+    };
+    return { ...base, props };
+  }
+
+  if (comp.component_type === "variance_bridge") {
+    const d = (comp.data ?? { steps: [], unit: "rupiah" }) as {
+      steps: VarianceBridgeWidgetProps["steps"];
+      unit?: MetricUnit;
+    };
+    const props: VarianceBridgeWidgetProps = {
+      title: comp.title,
+      steps: d.steps,
+      unit: d.unit ?? "rupiah",
+    };
+    return { ...base, props };
+  }
+
   return {
     ...base,
     props: {
@@ -1311,8 +1394,14 @@ export type ResolvedWidgetRenderOptions = {
   busyActionId?: string | null;
   onSaveValue?: (
     componentId: string,
-    value: number | string | null,
+    value: InputFieldValue,
   ) => Promise<{ ok: boolean; error?: string }>;
+  onUploadFile?: (
+    file: File,
+  ) => Promise<
+    | { ok: true; ref: { file_id: string; filename: string; mime_type?: string; size_bytes?: number } }
+    | { ok: false; error: string }
+  >;
   disabled?: boolean;
 };
 
@@ -1326,6 +1415,7 @@ export function resolvedComponentToWidgetProps(
       title: comp.title,
       data: comp.data as InputFieldData | undefined,
       onSaveValue: options?.onSaveValue,
+      onUploadFile: options?.onUploadFile,
       disabled: options?.disabled ?? false,
     };
   }

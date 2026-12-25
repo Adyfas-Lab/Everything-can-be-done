@@ -1,0 +1,911 @@
+{
+  "model": "deepseek-chat",
+  "mode": "llm",
+  "workspaceId": "61becca7-034c-4561-96e5-61477cef6ad7",
+  "timestamp": "2026-12-22T11:34:43.786Z",
+  "s01": {
+    "threadId": "d3c86f06-5155-478a-b1c1-1fac2a1b3b26",
+    "datasetId": "0ba8ed5a-befb-47f2-a75c-286ebf6edfe1",
+    "rawRowCount": 12,
+    "step1": {
+      "runId": "a01d29d9-1e61-4916-8a53-2525fef80ab5",
+      "threadId": "d3c86f06-5155-478a-b1c1-1fac2a1b3b26",
+      "status": "completed",
+      "reply": "Tabel pencairan dan total sudah ditampilkan di kanvas.\n\n1. Tabel berisi 12 pesanan dengan kolom order_id, tanggal_cair, produk, qty, status_bayar, dan jumlah_bersih.\n2. Total jumlah bersih untuk semua status adalah Rp1.280.000 dari 12 order.\n3. Status bayar yang tercatat mencakup lunas dan cair.\n\nLangkah berikutnya: saya bisa buat rincian total per status bayar atau per produk bila diperlukan.",
+      "interrupted": false,
+      "interrupts": [],
+      "metrics": {
+        "wall_ms": 19872,
+        "llm_calls": 3,
+        "llm_ms": 4825,
+        "llm_ttft_ms": 676,
+        "tool_ms": 11363,
+        "db_ms": 2049,
+        "hydrate_count": 1,
+        "prompt_tokens": 28099,
+        "completion_tokens": 815,
+        "tool_calls": 4,
+        "max_event_gap_ms": 1916
+      },
+      "usage": {
+        "input_tokens": 28099,
+        "output_tokens": 815,
+        "total_tokens": 28914
+      },
+      "eventNames": [
+        "phase",
+        "message_delta",
+        "usage_updated",
+        "canvas_updated"
+      ],
+      "messageDeltas": 127,
+      "forbiddenSseCount": 0,
+      "canvasCount": 1,
+      "widgetCount": 9,
+      "derivedDatasets": [
+        {
+          "id": "98dcb379-3899-4451-bc82-6c736998b41e",
+          "name": "tabel_pencairan",
+          "kind": "derived",
+          "rowCount": 12,
+          "rows": [
+            {
+              "qty": 2,
+              "produk": "A",
+              "order_id": "O-001",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-03",
+              "jumlah_bersih": 150000
+            },
+            {
+              "qty": 1,
+              "produk": "B",
+              "order_id": "O-002",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-03",
+              "jumlah_bersih": 80000
+            },
+            {
+              "qty": 1,
+              "produk": "A",
+              "order_id": "O-003",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-04",
+              "jumlah_bersih": 75000
+            },
+            {
+              "qty": 3,
+              "produk": "C",
+              "order_id": "O-004",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-04",
+              "jumlah_bersih": 120000
+            },
+            {
+              "qty": 2,
+              "produk": "B",
+              "order_id": "O-005",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-05",
+              "jumlah_bersih": 160000
+            },
+            {
+              "qty": 1,
+              "produk": "A",
+              "order_id": "O-006",
+              "status_bayar": "cair",
+              "tanggal_cair": "2026-10-05",
+              "jumlah_bersih": 75000
+            },
+            {
+              "qty": 1,
+              "produk": "C",
+              "order_id": "O-007",
+              "status_bayar": "cair",
+              "tanggal_cair": "2026-10-06",
+              "jumlah_bersih": 40000
+            },
+            {
+              "qty": 1,
+              "produk": "B",
+              "order_id": "O-008",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-06",
+              "jumlah_bersih": 80000
+            },
+            {
+              "qty": 4,
+              "produk": "A",
+              "order_id": "O-009",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-07",
+              "jumlah_bersih": 300000
+            },
+            {
+              "qty": 2,
+              "produk": "C",
+              "order_id": "O-010",
+              "status_bayar": "batal",
+              "tanggal_cair": "2026-10-07",
+              "jumlah_bersih": 80000
+            },
+            {
+              "qty": 1,
+              "produk": "B",
+              "order_id": "O-011",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-08",
+              "jumlah_bersih": 80000
+            },
+            {
+              "qty": 1,
+              "produk": "C",
+              "order_id": "O-012",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-08",
+              "jumlah_bersih": 40000
+            }
+          ]
+        },
+        {
+          "id": "b5df5bc9-a0b9-4de7-8f27-0540f38eda7f",
+          "name": "total_semua_status",
+          "kind": "derived",
+          "rowCount": 1,
+          "rows": [
+            {
+              "jumlah_order": 12,
+              "total_jumlah_bersih": 1280000
+            }
+          ]
+        }
+      ],
+      "planSteps": 0
+    },
+    "step2": {
+      "runId": "aa8ab43e-26d0-4734-978a-df35c83325c9",
+      "threadId": "d3c86f06-5155-478a-b1c1-1fac2a1b3b26",
+      "status": "interrupted",
+      "reply": "Untuk laba bersih saya butuh komponen biaya, dan itu belum ada di data.",
+      "interrupted": true,
+      "interrupts": [
+        {
+          "decision_id": "dec_1591bad4",
+          "kind": "input_data",
+          "question": "Data yang ada hanya jumlah_bersih (pendapatan) per produk, belum ada komponen biaya. Bagaimana Anda ingin laba bersih dihitung?",
+          "reason": "Laba bersih = pendapatan dikurangi biaya. Kolom biaya (HPP/biaya per produk) tidak tersedia di dataset retail_income, sehingga perhitungan tidak bisa diselesaikan.",
+          "options": [
+            {
+              "label": "Saya kirim biaya/HPP per produk sekarang (misal A=50000, B=30000, C=20000)",
+              "value": "kirim_biaya_per_produk",
+              "recommended": true
+            },
+            {
+              "label": "Pakai margin persen per produk yang saya tentukan",
+              "value": "margin_persen"
+            },
+            {
+              "label": "Tampilkan dulu pendapatan lunas per produk tanpa dikurangi biaya",
+              "value": "pendapatan_saja"
+            }
+          ],
+          "target": "laba_bersih_per_produk"
+        }
+      ],
+      "metrics": {
+        "wall_ms": 8777,
+        "llm_calls": 1,
+        "llm_ms": 2310,
+        "llm_ttft_ms": 803,
+        "tool_ms": 4,
+        "db_ms": 1012,
+        "hydrate_count": 1,
+        "prompt_tokens": 10480,
+        "completion_tokens": 315,
+        "tool_calls": 1,
+        "max_event_gap_ms": 1457
+      },
+      "usage": {
+        "input_tokens": 10480,
+        "output_tokens": 315,
+        "total_tokens": 10795
+      },
+      "eventNames": [
+        "phase",
+        "message_delta",
+        "usage_updated"
+      ],
+      "messageDeltas": 20,
+      "forbiddenSseCount": 0,
+      "canvasCount": 1,
+      "widgetCount": 9,
+      "derivedDatasets": [
+        {
+          "id": "b5df5bc9-a0b9-4de7-8f27-0540f38eda7f",
+          "name": "total_semua_status",
+          "kind": "derived",
+          "rowCount": 1,
+          "rows": [
+            {
+              "jumlah_order": 12,
+              "total_jumlah_bersih": 1280000
+            }
+          ]
+        },
+        {
+          "id": "98dcb379-3899-4451-bc82-6c736998b41e",
+          "name": "tabel_pencairan",
+          "kind": "derived",
+          "rowCount": 12,
+          "rows": [
+            {
+              "qty": 2,
+              "produk": "A",
+              "order_id": "O-001",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-03",
+              "jumlah_bersih": 150000
+            },
+            {
+              "qty": 1,
+              "produk": "B",
+              "order_id": "O-002",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-03",
+              "jumlah_bersih": 80000
+            },
+            {
+              "qty": 1,
+              "produk": "A",
+              "order_id": "O-003",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-04",
+              "jumlah_bersih": 75000
+            },
+            {
+              "qty": 3,
+              "produk": "C",
+              "order_id": "O-004",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-04",
+              "jumlah_bersih": 120000
+            },
+            {
+              "qty": 2,
+              "produk": "B",
+              "order_id": "O-005",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-05",
+              "jumlah_bersih": 160000
+            },
+            {
+              "qty": 1,
+              "produk": "A",
+              "order_id": "O-006",
+              "status_bayar": "cair",
+              "tanggal_cair": "2026-10-05",
+              "jumlah_bersih": 75000
+            },
+            {
+              "qty": 1,
+              "produk": "C",
+              "order_id": "O-007",
+              "status_bayar": "cair",
+              "tanggal_cair": "2026-10-06",
+              "jumlah_bersih": 40000
+            },
+            {
+              "qty": 1,
+              "produk": "B",
+              "order_id": "O-008",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-06",
+              "jumlah_bersih": 80000
+            },
+            {
+              "qty": 4,
+              "produk": "A",
+              "order_id": "O-009",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-07",
+              "jumlah_bersih": 300000
+            },
+            {
+              "qty": 2,
+              "produk": "C",
+              "order_id": "O-010",
+              "status_bayar": "batal",
+              "tanggal_cair": "2026-10-07",
+              "jumlah_bersih": 80000
+            },
+            {
+              "qty": 1,
+              "produk": "B",
+              "order_id": "O-011",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-08",
+              "jumlah_bersih": 80000
+            },
+            {
+              "qty": 1,
+              "produk": "C",
+              "order_id": "O-012",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-08",
+              "jumlah_bersih": 40000
+            }
+          ]
+        }
+      ],
+      "planSteps": 0
+    },
+    "step3": {
+      "runId": "ba454de4-ff79-4c3d-af66-1ae2c8c5fd55",
+      "threadId": "d3c86f06-5155-478a-b1c1-1fac2a1b3b26",
+      "status": "completed",
+      "reply": "Laba bersih hanya dari baris berstatus lunas sudah dihitung dan ditampilkan di kanvas.\n\n1. Produk B: qty 5, pendapatan Rp400.000, HPP Rp150.000, laba Rp250.000.\n2. Produk A: qty 7, pendapatan Rp525.000, HPP Rp350.000, laba Rp175.000.\n3. Produk C: qty 4, pendapatan Rp160.000, HPP Rp80.000, laba Rp80.000.\n\nLangkah berikutnya: saya bisa tambahkan grafik batang laba per produk atau hitung margin persennya.",
+      "interrupted": false,
+      "interrupts": [],
+      "metrics": {
+        "wall_ms": 14689,
+        "llm_calls": 4,
+        "llm_ms": 4948,
+        "llm_ttft_ms": 689,
+        "tool_ms": 7491,
+        "db_ms": 2127,
+        "hydrate_count": 1,
+        "prompt_tokens": 41831,
+        "completion_tokens": 860,
+        "tool_calls": 4,
+        "max_event_gap_ms": 1398
+      },
+      "usage": {
+        "input_tokens": 41831,
+        "output_tokens": 860,
+        "total_tokens": 42691
+      },
+      "eventNames": [
+        "phase",
+        "message_delta",
+        "usage_updated",
+        "canvas_updated"
+      ],
+      "messageDeltas": 167,
+      "forbiddenSseCount": 0,
+      "canvasCount": 1,
+      "widgetCount": 10,
+      "derivedDatasets": [
+        {
+          "id": "b5df5bc9-a0b9-4de7-8f27-0540f38eda7f",
+          "name": "total_semua_status",
+          "kind": "derived",
+          "rowCount": 1,
+          "rows": [
+            {
+              "jumlah_order": 12,
+              "total_jumlah_bersih": 1280000
+            }
+          ]
+        },
+        {
+          "id": "98dcb379-3899-4451-bc82-6c736998b41e",
+          "name": "tabel_pencairan",
+          "kind": "derived",
+          "rowCount": 12,
+          "rows": [
+            {
+              "qty": 2,
+              "produk": "A",
+              "order_id": "O-001",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-03",
+              "jumlah_bersih": 150000
+            },
+            {
+              "qty": 1,
+              "produk": "B",
+              "order_id": "O-002",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-03",
+              "jumlah_bersih": 80000
+            },
+            {
+              "qty": 1,
+              "produk": "A",
+              "order_id": "O-003",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-04",
+              "jumlah_bersih": 75000
+            },
+            {
+              "qty": 3,
+              "produk": "C",
+              "order_id": "O-004",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-04",
+              "jumlah_bersih": 120000
+            },
+            {
+              "qty": 2,
+              "produk": "B",
+              "order_id": "O-005",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-05",
+              "jumlah_bersih": 160000
+            },
+            {
+              "qty": 1,
+              "produk": "A",
+              "order_id": "O-006",
+              "status_bayar": "cair",
+              "tanggal_cair": "2026-10-05",
+              "jumlah_bersih": 75000
+            },
+            {
+              "qty": 1,
+              "produk": "C",
+              "order_id": "O-007",
+              "status_bayar": "cair",
+              "tanggal_cair": "2026-10-06",
+              "jumlah_bersih": 40000
+            },
+            {
+              "qty": 1,
+              "produk": "B",
+              "order_id": "O-008",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-06",
+              "jumlah_bersih": 80000
+            },
+            {
+              "qty": 4,
+              "produk": "A",
+              "order_id": "O-009",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-07",
+              "jumlah_bersih": 300000
+            },
+            {
+              "qty": 2,
+              "produk": "C",
+              "order_id": "O-010",
+              "status_bayar": "batal",
+              "tanggal_cair": "2026-10-07",
+              "jumlah_bersih": 80000
+            },
+            {
+              "qty": 1,
+              "produk": "B",
+              "order_id": "O-011",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-08",
+              "jumlah_bersih": 80000
+            },
+            {
+              "qty": 1,
+              "produk": "C",
+              "order_id": "O-012",
+              "status_bayar": "lunas",
+              "tanggal_cair": "2026-10-08",
+              "jumlah_bersih": 40000
+            }
+          ]
+        },
+        {
+          "id": "79373c97-14e4-425f-bc6e-a3d4689062cf",
+          "name": "laba_bersih_per_produk_lunas",
+          "kind": "derived",
+          "rowCount": 3,
+          "rows": [
+            {
+              "produk": "B",
+              "total_hpp": 150000,
+              "pendapatan": 400000,
+              "laba_bersih": 250000,
+              "qty_terjual": 5
+            },
+            {
+              "produk": "A",
+              "total_hpp": 350000,
+              "pendapatan": 525000,
+              "laba_bersih": 175000,
+              "qty_terjual": 7
+            },
+            {
+              "produk": "C",
+              "total_hpp": 80000,
+              "pendapatan": 160000,
+              "laba_bersih": 80000,
+              "qty_terjual": 4
+            }
+          ]
+        }
+      ],
+      "planSteps": 0
+    }
+  },
+  "s02": {
+    "runId": "a2f83dcc-bb8f-4313-b391-e87bd638186f",
+    "threadId": "28e2adbe-60a7-42d2-87b5-11ed473cf7c7",
+    "status": "completed",
+    "reply": "Pendapatan dari 5 invoice berstatus selesai sudah dihitung per klien (1 invoice batal dikecualikan).\n\n1. Klien A: Rp2.000.000 dari 10 jam, 3 invoice.\n2. Klien B: Rp1.500.000 dari 10 jam, 2 invoice.\n3. Total pendapatan selesai Rp3.500.000.\n\nLangkah berikutnya: saya bisa tampilkan tabel ini di canvas atau tambahkan perbandingan dengan status batal.",
+    "interrupted": false,
+    "interrupts": [],
+    "metrics": {
+      "wall_ms": 5602,
+      "llm_calls": 2,
+      "llm_ms": 2381,
+      "llm_ttft_ms": 538,
+      "tool_ms": 1627,
+      "db_ms": 1027,
+      "hydrate_count": 1,
+      "prompt_tokens": 17675,
+      "completion_tokens": 431,
+      "tool_calls": 2,
+      "max_event_gap_ms": 1320
+    },
+    "usage": {
+      "input_tokens": 17675,
+      "output_tokens": 431,
+      "total_tokens": 18106
+    },
+    "eventNames": [
+      "phase",
+      "message_delta",
+      "usage_updated"
+    ],
+    "messageDeltas": 126,
+    "forbiddenSseCount": 0,
+    "canvasCount": 1,
+    "widgetCount": 10,
+    "derivedDatasets": [
+      {
+        "id": "e5e087e5-fc2b-4a94-bff7-19644cd06a20",
+        "name": "pendapatan_per_klien_selesai",
+        "kind": "derived",
+        "rowCount": 2,
+        "rows": [
+          {
+            "klien": "Klien A",
+            "total_jam": 10,
+            "jumlah_invoice": 3,
+            "total_pendapatan": 2000000
+          },
+          {
+            "klien": "Klien B",
+            "total_jam": 10,
+            "jumlah_invoice": 2,
+            "total_pendapatan": 1500000
+          }
+        ]
+      }
+    ],
+    "planSteps": 0
+  },
+  "s03": {
+    "runId": "7b4c5dbc-d0f8-4827-8b35-3d45453cc437",
+    "threadId": "65fa2c23-6533-428b-b759-577ee42e26f1",
+    "status": "completed",
+    "reply": "Pendapatan bersih untuk pembayaran Lunas sudah dihitung per tindakan dari 6 kunjungan lunas.\n\n1. Scaling: Rp750.000 dari 2 kunjungan.\n2. Konsultasi: Rp420.000 dari 3 kunjungan.\n3. Tambal: Rp250.000 dari 1 kunjungan.\n\nTotal pendapatan bersih lunas Rp1.420.000. Berikutnya saya bisa tampilkan tabel ini di canvas atau tambahkan perbandingan dengan status belum bayar.",
+    "interrupted": false,
+    "interrupts": [],
+    "metrics": {
+      "wall_ms": 5288,
+      "llm_calls": 2,
+      "llm_ms": 2393,
+      "llm_ttft_ms": 603,
+      "tool_ms": 1488,
+      "db_ms": 986,
+      "hydrate_count": 1,
+      "prompt_tokens": 17537,
+      "completion_tokens": 350,
+      "tool_calls": 1,
+      "max_event_gap_ms": 1473
+    },
+    "usage": {
+      "input_tokens": 17537,
+      "output_tokens": 350,
+      "total_tokens": 17887
+    },
+    "eventNames": [
+      "phase",
+      "message_delta",
+      "usage_updated"
+    ],
+    "messageDeltas": 127,
+    "forbiddenSseCount": 0,
+    "canvasCount": 1,
+    "widgetCount": 10,
+    "derivedDatasets": [
+      {
+        "id": "d80e99f0-d52f-407b-8e67-16e25a25dea9",
+        "name": "pendapatan_bersih_per_tindakan_lunas",
+        "kind": "derived",
+        "rowCount": 3,
+        "rows": [
+          {
+            "tindakan": "Scaling",
+            "jumlah_visit": 2,
+            "total_pendapatan_bersih": 750000
+          },
+          {
+            "tindakan": "Konsultasi",
+            "jumlah_visit": 3,
+            "total_pendapatan_bersih": 420000
+          },
+          {
+            "tindakan": "Tambal",
+            "jumlah_visit": 1,
+            "total_pendapatan_bersih": 250000
+          }
+        ]
+      }
+    ],
+    "planSteps": 0
+  },
+  "isolation": {
+    "v11_datasetsInB_beforeCopy": 0,
+    "v09_recipesInA": 1,
+    "v09_recipesInB": 0,
+    "v09_recipeA_id": "dc8ef420-50f2-40bb-8009-08567fbeb4aa",
+    "v12_copiedDatasetId": "e358fef7-9cc6-40f1-a77d-6db1537bb639",
+    "v12_provenanceParents": [
+      {
+        "version": 1,
+        "threadId": "d3c86f06-5155-478a-b1c1-1fac2a1b3b26",
+        "datasetId": "0ba8ed5a-befb-47f2-a75c-286ebf6edfe1"
+      }
+    ],
+    "v12_copiedRows": 12
+  },
+  "v16_replay": {
+    "llmCalls": 0,
+    "messagesCount": 6,
+    "datasetsCount": 5,
+    "recipesCount": 1,
+    "revisionsCount": 8,
+    "hasFinalCanvas": true
+  },
+  "benchmark": {
+    "measuredRuns": 10,
+    "p50": {
+      "wall_ms": 15249,
+      "llm_calls": 3,
+      "llm_ms": 4083,
+      "llm_ttft_ms": 616,
+      "tool_ms": 9455,
+      "db_ms": 1040,
+      "hydrate_count": 1,
+      "tool_calls": 4,
+      "max_event_gap_ms": 1639
+    },
+    "p95": {
+      "wall_ms": 16026,
+      "llm_calls": 3,
+      "llm_ms": 4408,
+      "llm_ttft_ms": 733,
+      "tool_ms": 10043,
+      "db_ms": 3034,
+      "hydrate_count": 1,
+      "tool_calls": 4,
+      "max_event_gap_ms": 1808
+    },
+    "samples": [
+      {
+        "runId": "8490005c-3d7b-4ec6-b08c-469e29820a3e",
+        "wall_ms": 15215,
+        "llm_calls": 3,
+        "llm_ms": 3979,
+        "llm_ttft_ms": 562,
+        "tool_ms": 9565,
+        "db_ms": 1032,
+        "hydrate_count": 1,
+        "prompt_tokens": 29341,
+        "completion_tokens": 768,
+        "tool_calls": 4,
+        "max_event_gap_ms": 1639,
+        "status": "completed"
+      },
+      {
+        "runId": "7e8f7753-70a9-4ad8-a076-0bd1712940b8",
+        "wall_ms": 15063,
+        "llm_calls": 3,
+        "llm_ms": 4226,
+        "llm_ttft_ms": 610,
+        "tool_ms": 9170,
+        "db_ms": 1040,
+        "hydrate_count": 1,
+        "prompt_tokens": 29828,
+        "completion_tokens": 820,
+        "tool_calls": 4,
+        "max_event_gap_ms": 1530,
+        "status": "completed"
+      },
+      {
+        "runId": "f7dd37e6-b4d4-42ba-8a15-b1a964d30ece",
+        "wall_ms": 15142,
+        "llm_calls": 3,
+        "llm_ms": 4106,
+        "llm_ttft_ms": 663,
+        "tool_ms": 9368,
+        "db_ms": 1016,
+        "hydrate_count": 1,
+        "prompt_tokens": 30124,
+        "completion_tokens": 774,
+        "tool_calls": 4,
+        "max_event_gap_ms": 1521,
+        "status": "completed"
+      },
+      {
+        "runId": "a4b2e7a7-7994-4a39-ab77-62dc05598025",
+        "wall_ms": 15190,
+        "llm_calls": 3,
+        "llm_ms": 4073,
+        "llm_ttft_ms": 689,
+        "tool_ms": 9557,
+        "db_ms": 1000,
+        "hydrate_count": 1,
+        "prompt_tokens": 30578,
+        "completion_tokens": 821,
+        "tool_calls": 4,
+        "max_event_gap_ms": 1762,
+        "status": "completed"
+      },
+      {
+        "runId": "11d1b4ee-99a5-4c69-9f3e-8a3ea6165a1a",
+        "wall_ms": 15537,
+        "llm_calls": 3,
+        "llm_ms": 4408,
+        "llm_ttft_ms": 675,
+        "tool_ms": 9424,
+        "db_ms": 1123,
+        "hydrate_count": 1,
+        "prompt_tokens": 30937,
+        "completion_tokens": 832,
+        "tool_calls": 4,
+        "max_event_gap_ms": 1775,
+        "status": "completed"
+      },
+      {
+        "runId": "07a9d74e-f4a7-4a80-80e8-3a97dfc5489e",
+        "wall_ms": 15249,
+        "llm_calls": 3,
+        "llm_ms": 4094,
+        "llm_ttft_ms": 616,
+        "tool_ms": 9390,
+        "db_ms": 1041,
+        "hydrate_count": 1,
+        "prompt_tokens": 31199,
+        "completion_tokens": 756,
+        "tool_calls": 4,
+        "max_event_gap_ms": 1783,
+        "status": "completed"
+      },
+      {
+        "runId": "e778eb88-eb02-40fc-bc9d-152f773c7b52",
+        "wall_ms": 15306,
+        "llm_calls": 3,
+        "llm_ms": 4083,
+        "llm_ttft_ms": 733,
+        "tool_ms": 9455,
+        "db_ms": 1034,
+        "hydrate_count": 1,
+        "prompt_tokens": 31681,
+        "completion_tokens": 830,
+        "tool_calls": 4,
+        "max_event_gap_ms": 1808,
+        "status": "completed"
+      },
+      {
+        "runId": "a6d4cb61-ef90-4c3d-90a8-3d3868e62378",
+        "wall_ms": 15307,
+        "llm_calls": 3,
+        "llm_ms": 3979,
+        "llm_ttft_ms": 535,
+        "tool_ms": 9641,
+        "db_ms": 1256,
+        "hydrate_count": 1,
+        "prompt_tokens": 32037,
+        "completion_tokens": 822,
+        "tool_calls": 4,
+        "max_event_gap_ms": 1641,
+        "status": "completed"
+      },
+      {
+        "runId": "a3f53c08-effd-4aee-9d28-38a392e0191d",
+        "wall_ms": 16026,
+        "llm_calls": 3,
+        "llm_ms": 4272,
+        "llm_ttft_ms": 655,
+        "tool_ms": 10043,
+        "db_ms": 3034,
+        "hydrate_count": 1,
+        "prompt_tokens": 32450,
+        "completion_tokens": 829,
+        "tool_calls": 4,
+        "max_event_gap_ms": 1296,
+        "status": "completed"
+      },
+      {
+        "runId": "b5845275-d072-494b-9f33-785b6d494194",
+        "wall_ms": 15594,
+        "llm_calls": 3,
+        "llm_ms": 3885,
+        "llm_ttft_ms": 556,
+        "tool_ms": 10013,
+        "db_ms": 1270,
+        "hydrate_count": 1,
+        "prompt_tokens": 32818,
+        "completion_tokens": 816,
+        "tool_calls": 4,
+        "max_event_gap_ms": 1520,
+        "status": "completed"
+      }
+    ],
+    "cacheRepeats": [
+      {
+        "runId": "754aec12-ae19-4439-b8b7-dc24ac45eb10",
+        "metrics": {
+          "wall_ms": 16901,
+          "llm_calls": 3,
+          "llm_ms": 4739,
+          "llm_ttft_ms": 554,
+          "tool_ms": 10505,
+          "db_ms": 1268,
+          "hydrate_count": 1,
+          "prompt_tokens": 33215,
+          "completion_tokens": 845,
+          "tool_calls": 4,
+          "max_event_gap_ms": 1821
+        }
+      },
+      {
+        "runId": "d4f33c9a-a670-4cc5-bd1e-a96e4eafb124",
+        "metrics": {
+          "wall_ms": 7408,
+          "llm_calls": 2,
+          "llm_ms": 2920,
+          "llm_ttft_ms": 754,
+          "tool_ms": 2660,
+          "db_ms": 1304,
+          "hydrate_count": 1,
+          "prompt_tokens": 24585,
+          "completion_tokens": 450,
+          "tool_calls": 2,
+          "max_event_gap_ms": 1926
+        }
+      }
+    ]
+  },
+  "logEventsSeen": [
+    "dataset.created",
+    "decision.answered",
+    "decision.requested",
+    "ingest.end",
+    "ingest.start",
+    "llm.call.end",
+    "llm.call.start",
+    "query.end",
+    "query.start",
+    "run.end",
+    "run.start",
+    "tool.call.end",
+    "tool.call.start",
+    "widget.created",
+    "workspace.hydrated"
+  ],
+  "sampleLogs": [
+    "{\"ts\":\"2026-12-22T11:34:44.306Z\",\"level\":\"info\",\"event\":\"ingest.start\",\"workspace_id\":\"61becca7-034c-4561-96e5-61477cef6ad7\",\"thread_id\":\"d3c86f06-5155-478a-b1c1-1fac2a1b3b26\",\"size_bytes\":458,\"ext\":\"csv\"}",
+    "{\"ts\":\"2026-12-22T11:34:46.774Z\",\"level\":\"info\",\"event\":\"dataset.created\",\"dataset_id\":\"0ba8ed5a-befb-47f2-a75c-286ebf6edfe1\",\"kind\":\"raw\",\"version\":1,\"row_count\":12,\"created_by\":\"user\",\"origin\":\"upload\"}",
+    "{\"ts\":\"2026-12-22T11:34:46.774Z\",\"level\":\"info\",\"event\":\"ingest.end\",\"workspace_id\":\"61becca7-034c-4561-96e5-61477cef6ad7\",\"thread_id\":\"d3c86f06-5155-478a-b1c1-1fac2a1b3b26\",\"file_id\":\"69bce235-04f1-48ef-bf62-623a282e4719\",\"dataset_id\":\"0ba8ed5a-befb-47f2-a75c-286ebf6edfe1\",\"row_count\":12,\"deduped_file\":true,\"duration_ms\":2469}",
+    "{\"ts\":\"2026-12-22T11:34:49.357Z\",\"level\":\"debug\",\"event\":\"workspace.hydrated\",\"workspace_id\":\"61becca7-034c-4561-96e5-61477cef6ad7\",\"thread_id\":\"d3c86f06-5155-478a-b1c1-1fac2a1b3b26\",\"duration_ms\":2049,\"row_count\":8,\"query_count\":6}",
+    "{\"ts\":\"2026-12-22T11:34:49.359Z\",\"level\":\"info\",\"event\":\"run.start\",\"workspace_id\":\"61becca7-034c-4561-96e5-61477cef6ad7\",\"thread_id\":\"d3c86f06-5155-478a-b1c1-1fac2a1b3b26\",\"run_id\":\"a01d29d9-1e61-4916-8a53-2525fef80ab5\",\"step\":0,\"mode\":\"message\",\"prompt_len\":78}",
+    "{\"ts\":\"2026-12-22T11:34:51.094Z\",\"level\":\"info\",\"event\":\"llm.call.start\",\"workspace_id\":\"61becca7-034c-4561-96e5-61477cef6ad7\",\"thread_id\":\"d3c86f06-5155-478a-b1c1-1fac2a1b3b26\",\"run_id\":\"a01d29d9-1e61-4916-8a53-2525fef80ab5\",\"step\":1,\"model\":\"deepseek-chat\",\"max_output_tokens\":600,\"prompt_chars\":4377}",
+    "{\"ts\":\"2026-12-22T11:34:52.473Z\",\"level\":\"info\",\"event\":\"llm.call.end\",\"workspace_id\":\"61becca7-034c-4561-96e5-61477cef6ad7\",\"thread_id\":\"d3c86f06-5155-478a-b1c1-1fac2a1b3b26\",\"run_id\":\"a01d29d9-1e61-4916-8a53-2525fef80ab5\",\"step\":1,\"model\":\"deepseek-chat\",\"latency_ms\":1376,\"ttft_ms\":676,\"tokens_in\":8276,\"tokens_out\":306,\"tools_selected\":[\"run_query\",\"run_query\"]}",
+    "{\"ts\":\"2026-12-22T11:34:52.488Z\",\"level\":\"info\",\"event\":\"tool.call.start\",\"workspace_id\":\"61becca7-034c-4561-96e5-61477cef6ad7\",\"thread_id\":\"d3c86f06-5155-478a-b1c1-1fac2a1b3b26\",\"run_id\":\"a01d29d9-1e61-4916-8a53-2525fef80ab5\",\"step\":1,\"trace_id\":\"tr_1cf5dc83\",\"tool\":\"run_query\",\"args_hash\":\"22227206adbd\",\"args_keys\":\"spec, output_name\"}",
+    "{\"ts\":\"2026-12-22T11:34:53.006Z\",\"level\":\"debug\",\"event\":\"query.start\",\"workspace_id\":\"61becca7-034c-4561-96e5-61477cef6ad7\",\"thread_id\":\"d3c86f06-5155-478a-b1c1-1fac2a1b3b26\",\"run_id\":\"a01d29d9-1e61-4916-8a53-2525fef80ab5\",\"step\":1,\"dataset_id\":\"0ba8ed5a-befb-47f2-a75c-286ebf6edfe1\",\"has_joins\":false,\"has_group_by\":true,\"input_rows\":12}",
+    "{\"ts\":\"2026-12-22T11:34:53.010Z\",\"level\":\"debug\",\"event\":\"query.end\",\"workspace_id\":\"61becca7-034c-4561-96e5-61477cef6ad7\",\"thread_id\":\"d3c86f06-5155-478a-b1c1-1fac2a1b3b26\",\"run_id\":\"a01d29d9-1e61-4916-8a53-2525fef80ab5\",\"step\":1,\"dataset_id\":\"0ba8ed5a-befb-47f2-a75c-286ebf6edfe1\",\"input_rows\":12,\"output_rows\":12,\"duration_ms\":6,\"warnings\":0}",
+    "{\"ts\":\"2026-12-22T11:34:54.048Z\",\"level\":\"info\",\"event\":\"dataset.created\",\"workspace_id\":\"61becca7-034c-4561-96e5-61477cef6ad7\",\"thread_id\":\"d3c86f06-5155-478a-b1c1-1fac2a1b3b26\",\"run_id\":\"a01d29d9-1e61-4916-8a53-2525fef80ab5\",\"step\":1,\"dataset_id\":\"98dcb379-3899-4451-bc82-6c736998b41e\",\"kind\":\"derived\",\"version\":1,\"row_count\":12,\"created_by\":\"agent\",\"origin\":\"query\"}",
+    "{\"ts\":\"2026-12-22T11:34:54.048Z\",\"level\":\"info\",\"event\":\"tool.call.end\",\"workspace_id\":\"61becca7-034c-4561-96e5-61477cef6ad7\",\"thread_id\":\"d3c86f06-5155-478a-b1c1-1fac2a1b3b26\",\"run_id\":\"a01d29d9-1e61-4916-8a53-2525fef80ab5\",\"step\":1,\"trace_id\":\"tr_1cf5dc83\",\"tool\":\"run_query\",\"args_hash\":\"22227206adbd\",\"status\":\"ok\",\"duration_ms\":1560,\"error_code\":null}"
+  ]
+}

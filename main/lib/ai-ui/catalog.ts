@@ -89,7 +89,20 @@ export const COMPONENT_CATALOG: Record<WidgetComponentType, ComponentManifest> =
       tablet: { columnSpan: 4, rowSpan: 1 },
       mobile: { columnSpan: 1, rowSpan: 1 },
     },
-    configProps: {},
+    configProps: {
+      mode: {
+        type: "enum",
+        required: false,
+        description: "Bar layout mode.",
+        allowedValues: ["grouped", "stacked", "horizontal"],
+      },
+      unit: {
+        type: "enum",
+        required: false,
+        description: "Value formatting unit.",
+        allowedValues: ["rupiah", "persen", "angka"],
+      },
+    },
     resolvedDataShape: "{ kategori: string[], seri: { nama, nilai[] }[], satuan }",
     inputs: [],
     outputs: [],
@@ -112,7 +125,20 @@ export const COMPONENT_CATALOG: Record<WidgetComponentType, ComponentManifest> =
       tablet: { columnSpan: 4, rowSpan: 1 },
       mobile: { columnSpan: 1, rowSpan: 1 },
     },
-    configProps: {},
+    configProps: {
+      area: {
+        type: "enum",
+        required: false,
+        description: "Render primary series as subtle area fill.",
+        allowedValues: ["true", "false"],
+      },
+      unit: {
+        type: "enum",
+        required: false,
+        description: "Value formatting unit.",
+        allowedValues: ["rupiah", "persen", "angka"],
+      },
+    },
     resolvedDataShape: "{ labels: string[], series: { name, values[] }[], unit }",
     inputs: [],
     outputs: [],
@@ -275,7 +301,7 @@ export const COMPONENT_CATALOG: Record<WidgetComponentType, ComponentManifest> =
         type: "enum",
         required: true,
         description: "User input control type.",
-        allowedValues: ["number", "text", "select"],
+        allowedValues: ["number", "text", "select", "date", "checkbox", "file"],
       },
       unit: {
         type: "enum",
@@ -327,6 +353,96 @@ export const COMPONENT_CATALOG: Record<WidgetComponentType, ComponentManifest> =
     ],
     renderer: "components/ai/widgets/InputFieldWidget.tsx",
   },
+  kpi_scorecard: {
+    type: "kpi_scorecard",
+    label: "KPI Scorecard",
+    description: "Displays multiple KPIs with target, variance, achievement %, and status.",
+    expectedShape: "array",
+    goodFor: ["target tracking", "multi-KPI executive scorecards"],
+    avoidWhen: ["single scalar KPI", "raw transaction dump"],
+    acceptedSources: [],
+    sourceRequired: false,
+    requiresApproval: false,
+    priority: "P0",
+    defaultSize: "penuh",
+    defaultLayout: {
+      desktop: { columnSpan: 12, rowSpan: 1 },
+      tablet: { columnSpan: 8, rowSpan: 1 },
+      mobile: { columnSpan: 1, rowSpan: 1 },
+    },
+    configProps: {
+      unit: {
+        type: "enum",
+        required: false,
+        description: "Default display unit.",
+        allowedValues: ["rupiah", "persen", "angka"],
+      },
+    },
+    resolvedDataShape: "{ items: KpiScorecardItem[], unit }",
+    inputs: [],
+    outputs: [],
+    renderer: "components/ai/widgets/KpiScorecardWidget.tsx",
+  },
+  pivot_table: {
+    type: "pivot_table",
+    label: "Pivot Table",
+    description: "Cross-tab matrix across row/column dimensions with intensity shading and subtotals.",
+    expectedShape: "array",
+    goodFor: ["multi-dimension breakdowns", "channel x period matrices"],
+    avoidWhen: ["single metric", "unbounded raw rows"],
+    acceptedSources: [],
+    sourceRequired: false,
+    requiresApproval: false,
+    priority: "P0",
+    defaultSize: "penuh",
+    defaultLayout: {
+      desktop: { columnSpan: 12, rowSpan: 1 },
+      tablet: { columnSpan: 8, rowSpan: 1 },
+      mobile: { columnSpan: 1, rowSpan: 1 },
+    },
+    configProps: {
+      unit: {
+        type: "enum",
+        required: false,
+        description: "Default cell unit.",
+        allowedValues: ["rupiah", "persen", "angka"],
+      },
+    },
+    resolvedDataShape: "{ rowLabel?, columns: string[], rows: PivotTableRow[], unit }",
+    inputs: [],
+    outputs: [],
+    renderer: "components/ai/widgets/PivotTableWidget.tsx",
+  },
+  variance_bridge: {
+    type: "variance_bridge",
+    label: "Variance Bridge",
+    description: "Waterfall bridge showing baseline, positive/negative drivers, and actual total.",
+    expectedShape: "series",
+    goodFor: ["budget vs actual", "driver attribution"],
+    avoidWhen: ["unordered nominal lists"],
+    acceptedSources: [],
+    sourceRequired: false,
+    requiresApproval: false,
+    priority: "P0",
+    defaultSize: "setengah",
+    defaultLayout: {
+      desktop: { columnSpan: 6, rowSpan: 1 },
+      tablet: { columnSpan: 4, rowSpan: 1 },
+      mobile: { columnSpan: 1, rowSpan: 1 },
+    },
+    configProps: {
+      unit: {
+        type: "enum",
+        required: false,
+        description: "Default display unit.",
+        allowedValues: ["rupiah", "persen", "angka"],
+      },
+    },
+    resolvedDataShape: "{ steps: VarianceBridgeStepProp[], unit }",
+    inputs: [],
+    outputs: [],
+    renderer: "components/ai/widgets/VarianceBridgeWidget.tsx",
+  },
 };
 
 export function isCatalogComponent(
@@ -341,18 +457,37 @@ export function getComponentManifest(
   return COMPONENT_CATALOG[componentType];
 }
 
+export function normalizePortShape(shape: PortShape): PortShape {
+  return shape === "text" ? "string" : shape;
+}
+
+export function arePortShapesCompatible(
+  source: PortShape,
+  target: PortShape,
+): boolean {
+  return normalizePortShape(source) === normalizePortShape(target);
+}
+
 export function getPortShape(
   componentType: WidgetComponentType,
   props: Record<string, unknown>,
   direction: "input" | "output",
   portName: string,
 ): PortShape | null {
+  if (componentType === "table" && direction === "input") {
+    if (portName === "import") return "file";
+    if (portName.startsWith("column:") && portName.length > 7) return "string";
+  }
   const manifest = COMPONENT_CATALOG[componentType];
   const ports = direction === "input" ? manifest.inputs : manifest.outputs;
   const port = ports.find((p) => p.name === portName);
   if (!port) return null;
   if (port.shape === "from_input_type") {
-    return props.input_type === "number" ? "number" : "text";
+    if (props.input_type === "number") return "number";
+    if (props.input_type === "date") return "date";
+    if (props.input_type === "checkbox") return "boolean";
+    if (props.input_type === "file") return "file";
+    return "text";
   }
   return port.shape;
 }

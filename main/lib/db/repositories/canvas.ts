@@ -148,6 +148,7 @@ export async function insertComponent(
     mapping?: Record<string, unknown>;
     provenance?: Record<string, unknown>;
     props: Record<string, unknown>;
+    appearance?: Record<string, unknown>;
     position: number;
     size: string;
     createdBy: string | null;
@@ -166,6 +167,7 @@ export async function insertComponent(
       mapping: params.mapping ?? {},
       provenance: params.provenance ?? {},
       props: params.props,
+      appearance: params.appearance ?? {},
       inputValue: null,
       position: params.position,
       size: params.size,
@@ -188,7 +190,8 @@ export async function updateComponentRow(
     mapping: Record<string, unknown>;
     provenance: Record<string, unknown>;
     props: Record<string, unknown>;
-    inputValue: number | string | null;
+    appearance: Record<string, unknown>;
+    inputValue: number | string | boolean | Record<string, unknown> | null;
     size: string;
   }>,
 ): Promise<CanvasComponentRow> {
@@ -313,6 +316,8 @@ export async function insertLink(
     sourcePort: string;
     targetComponentId: string;
     targetPort: string;
+    relationKind?: "value" | "record_field" | "dataset_feed";
+    config?: Record<string, unknown>;
     createdBy: string | null;
   },
 ): Promise<CanvasLinkRow> {
@@ -324,6 +329,8 @@ export async function insertLink(
       sourcePort: params.sourcePort,
       targetComponentId: params.targetComponentId,
       targetPort: params.targetPort,
+      relationKind: params.relationKind ?? "value",
+      config: params.config ?? {},
       createdBy: params.createdBy,
     })
     .returning();
