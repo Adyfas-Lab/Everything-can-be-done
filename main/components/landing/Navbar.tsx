@@ -13,14 +13,16 @@ export function Navbar() {
           href="/"
           className="flex items-center gap-2 text-sm font-semibold tracking-tight text-white transition-opacity hover:opacity-90"
         >
-          <Image
-            src="/Logo/Logo-White-WithoutText.png"
-            alt={APP_NAME}
-            width={22}
-            height={22}
-            className="h-5 w-5 object-contain"
-            priority
-          />
+          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden">
+            <Image
+              src="/Logo/Logo-White-WithoutText.png"
+              alt={APP_NAME}
+              width={48}
+              height={48}
+              className="h-full w-full scale-[1.9] object-contain"
+              priority
+            />
+          </span>
           <span>{APP_NAME}</span>
         </Link>
 
