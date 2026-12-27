@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { memo, useMemo, type CSSProperties } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import {
   WidgetAppearanceProvider,
@@ -16,8 +16,24 @@ import type {
   ResolvedCanvasComponent,
 } from "@/lib/ai-ui/schemas";
 
+export type CanvasFileUploadHandler = (
+  file: File,
+) => Promise<
+  | {
+      ok: true;
+      ref: {
+        file_id: string;
+        filename: string;
+        mime_type?: string;
+        size_bytes?: number;
+      };
+    }
+  | { ok: false; error: string }
+>;
+
 type CanvasWidgetItemProps = {
   comp: ResolvedCanvasComponent;
+  frameId: string;
   index: number;
   canMoveUp: boolean;
   canMoveDown: boolean;
@@ -25,23 +41,22 @@ type CanvasWidgetItemProps = {
   busyActionId: string | null;
   entering: boolean;
   enterDelay: number;
-  onMoveUp: () => void;
-  onMoveDown: () => void;
+  onReorderComponent: (
+    canvasId: string,
+    componentId: string,
+    delta: -1 | 1,
+  ) => Promise<void>;
   onDecide: ActionDecisionHandler;
   onSaveValue: (
     componentId: string,
     value: InputFieldValue,
   ) => Promise<{ ok: boolean; error?: string }>;
-  onUploadFile?: (
-    file: File,
-  ) => Promise<
-    | { ok: true; ref: { file_id: string; filename: string; mime_type?: string; size_bytes?: number } }
-    | { ok: false; error: string }
-  >;
+  onUploadFile?: CanvasFileUploadHandler;
 };
 
-export function CanvasWidgetItem({
+export const CanvasWidgetItem = memo(function CanvasWidgetItem({
   comp,
+  frameId,
   index,
   canMoveUp,
   canMoveDown,
@@ -49,8 +64,7 @@ export function CanvasWidgetItem({
   busyActionId,
   entering,
   enterDelay,
-  onMoveUp,
-  onMoveDown,
+  onReorderComponent,
   onDecide,
   onSaveValue,
   onUploadFile,
@@ -69,6 +83,27 @@ export function CanvasWidgetItem({
   const WidgetComponent = isCatalogComponent(comp.component_type)
     ? WIDGET_REGISTRY[comp.component_type]
     : null;
+  const widgetProps = useMemo(
+    () =>
+      WidgetComponent
+        ? resolvedComponentToWidgetProps(comp, {
+            onDecide,
+            busyActionId,
+            onSaveValue,
+            onUploadFile,
+            disabled: !accountActive,
+          })
+        : null,
+    [
+      WidgetComponent,
+      comp,
+      onDecide,
+      busyActionId,
+      onSaveValue,
+      onUploadFile,
+      accountActive,
+    ],
+  );
 
   return (
     <div
@@ -102,7 +137,7 @@ export function CanvasWidgetItem({
             disabled={!canMoveUp}
             aria-label={`Pindah ${comp.title} ke atas`}
             title="Pindah ke atas"
-            onClick={onMoveUp}
+            onClick={() => void onReorderComponent(frameId, comp.id, -1)}
             className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-surface text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-35"
           >
             <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
@@ -112,7 +147,7 @@ export function CanvasWidgetItem({
             disabled={!canMoveDown}
             aria-label={`Pindah ${comp.title} ke bawah`}
             title="Pindah ke bawah"
-            onClick={onMoveDown}
+            onClick={() => void onReorderComponent(frameId, comp.id, 1)}
             className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-surface text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-35"
           >
             <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -138,17 +173,9 @@ export function CanvasWidgetItem({
           >
             {null}
           </WidgetCardShell>
-        ) : WidgetComponent ? (
+        ) : WidgetComponent && widgetProps ? (
           <WidgetAppearanceProvider appearance={comp.appearance}>
-            <WidgetComponent
-              {...resolvedComponentToWidgetProps(comp, {
-                onDecide,
-                busyActionId,
-                onSaveValue,
-                onUploadFile,
-                disabled: !accountActive,
-              })}
-            />
+            <WidgetComponent {...widgetProps} />
           </WidgetAppearanceProvider>
         ) : (
           <WidgetCardShell
@@ -162,4 +189,4 @@ export function CanvasWidgetItem({
       </div>
     </div>
   );
-}
+});

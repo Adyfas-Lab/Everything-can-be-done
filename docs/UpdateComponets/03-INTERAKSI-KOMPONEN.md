@@ -395,3 +395,16 @@ Ketentuan migrasi:
 - `[ ]` Keputusan koreksi/hapus/undo dan perluasan multi-input disepakati sebelum implementasinya dimulai.
 - `[ ]` Test baru mencakup schema/validasi, resolver DAG, submit/idempotensi/rollback, RLS, import, dan guard tool.
 - `[ ]` Verifikasi penuh lulus: `npx tsc --noEmit`, `npm run lint`, `npm run test`, `npm run build`, serta migrasi/`db:check` sesuai lingkungan; `/showcase`/`/workspace` diperiksa manual.
+
+## 10. Addendum implementasi — 27 Des 2026 (branch `useTool`)
+
+- **Snapshot & DTO form:** `WorkspaceData.canvasForms` dihidrasi dari `canvas_forms`/`canvas_form_inputs` di `lib/db/repositories/workspaces.ts` (ikut scope thread/canvas); `buildWorkspaceSnapshot` memetakan `forms` ke `WorkspaceSnapshotData.forms` (`CanvasFormDto` dengan input terurut) sehingga tabel/chart record ikut ter-resolve dari snapshot yang sama.
+- **UI form produksi:** `components/ai/widgets/RecordFormWidget.tsx` merender form record dari komponen `input_field` (text/number/date/checkbox/select/file), field read-only linked, validasi wajib/rentang di klien, error per field dari server (`details.fieldErrors`), state pending/sukses/gagal/loading/read-only, serta upload CSV/XLSX lewat handler yang sudah ada.
+- **Aksi user:** `WorkspaceContext.submitForm` mengirim `POST /api/workspace` `action: "submit_form"` dengan UUID idempotency key, mempertahankan `code`/`details` error terstruktur, dan mengganti snapshot dari response `{...snapshot, submission}`. `MultiFrameBoard` merender form di dalam frame, menyembunyikan `input_field` anggota form dari grid standalone, dan tabel/chart di frame otomatis memakai snapshot baru.
+- **Showcase:** demo `RecordFormWidget` memakai renderer produksi + fixture deterministik + callback mock lokal untuk default, error per field, pending, sukses, gagal, loading, read-only, dan error muat.
+
+Checklist addendum:
+
+- `[x]` Form produksi + `submitForm` + hidrasi snapshot forms tersedia dan lolos `npx tsc --noEmit`, `npm run lint`, `npm test`, `npm run build`.
+- `[x]` Test DTO form workspace dan snapshot/prompt form lulus (`lib/__tests__/interaction-hardening.test.ts`).
+- `[ ]` QA manual browser `/showcase` + `/workspace` dan submit ke database nyata (menunggu sesi DB/lingkungan uji; belum diklaim lulus).

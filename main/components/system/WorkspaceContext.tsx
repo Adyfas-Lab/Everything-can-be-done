@@ -86,12 +86,6 @@ export type WorkspaceContextValue = {
   activeTemplateKey: TemplateKey;
   viewMode: CanvasViewMode;
   setViewMode: (mode: CanvasViewMode) => void;
-  scale: number;
-  tx: number;
-  ty: number;
-  setCamera: (next: { scale?: number; tx?: number; ty?: number }) => void;
-  zoomBy: (delta: number) => void;
-  fitCanvas: () => void;
   activeTool: CanvasTool;
   setActiveTool: (tool: CanvasTool) => void;
   selectedCardId: string | null;
@@ -125,6 +119,20 @@ export type WorkspaceContextValue = {
     componentId: string,
     value: InputFieldValue,
   ) => Promise<{ ok: boolean; error?: string }>;
+  submitForm: (params: {
+    canvasId: string;
+    formId: string;
+    values: Record<string, InputFieldValue>;
+  }) => Promise<{
+    ok: boolean;
+    error?: string;
+    successMessage?: string;
+    fieldErrors?: Array<{
+      input_component_id: string;
+      code?: string;
+      message: string;
+    }>;
+  }>;
   createThread: () => void;
   selectThread: (threadId: string) => void;
   deleteThread: (threadId: string) => void;
@@ -271,9 +279,6 @@ export function WorkspaceProvider({
   const [usageSummary, setUsageSummary] = useState<UsageSummaryState | null>(null);
   const [resolvedActive, setResolvedActive] = useState<boolean>(accountActive);
 
-  const [scale, setScale] = useState<number>(1);
-  const [tx, setTx] = useState<number>(0);
-  const [ty, setTy] = useState<number>(0);
   const [activeTool, setActiveTool] = useState<CanvasTool>("select");
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [cardPositions, setCardPositions] = useState<Record<string, Point>>({});
@@ -501,25 +506,6 @@ export function WorkspaceProvider({
     }, 0);
     return () => window.clearTimeout(timer);
   }, [fetchSnapshot, fetchThreads, fetchUsage, loadThreadHistory]);
-
-  const setCamera = useCallback(
-    (next: { scale?: number; tx?: number; ty?: number }) => {
-      if (next.scale !== undefined) setScale(next.scale);
-      if (next.tx !== undefined) setTx(next.tx);
-      if (next.ty !== undefined) setTy(next.ty);
-    },
-    [],
-  );
-
-  const zoomBy = useCallback((delta: number) => {
-    setScale((prev) => Math.max(0.5, Math.min(1.6, Number((prev + delta).toFixed(2)))));
-  }, []);
-
-  const fitCanvas = useCallback(() => {
-    setScale(1);
-    setTx(0);
-    setTy(0);
-  }, []);
 
   const moveCard = useCallback((id: string, pos: Point) => {
     setCardPositions((prev) => ({ ...prev, [id]: pos }));
@@ -940,9 +926,17 @@ export function WorkspaceProvider({
       });
       const body = (await res.json()) as WorkspaceSnapshotData & {
         error?: string;
+        code?: string;
+        details?: unknown;
+        submission?: { replayed?: boolean; result?: unknown };
       };
       if (!res.ok) {
-        throw new Error(body.error ?? "Gagal memperbarui workspace.");
+        const err = new Error(
+          body.error ?? "Gagal memperbarui workspace.",
+        ) as Error & { code?: string; details?: unknown };
+        err.code = body.code;
+        err.details = body.details;
+        throw err;
       }
       snapshotCacheRef.current.set(threadKey, body);
       setSnapshot(body);
@@ -1063,6 +1057,53 @@ export function WorkspaceProvider({
           ok: false,
           error:
             err instanceof Error ? err.message : "Gagal menyimpan nilai input.",
+        };
+      }
+    },
+    [postWorkspaceAction, showToast],
+  );
+
+  const submitForm = useCallback(
+    async (params: {
+      canvasId: string;
+      formId: string;
+      values: Record<string, InputFieldValue>;
+    }) => {
+      try {
+        const body = await postWorkspaceAction({
+          action: "submit_form",
+          canvasId: params.canvasId,
+          formId: params.formId,
+          idempotencyKey: crypto.randomUUID(),
+          values: params.values,
+        });
+        showToast("Data form tersimpan");
+        return {
+          ok: true,
+          successMessage: body.submission?.replayed
+            ? "Data ini sudah tersimpan sebelumnya."
+            : "Data berhasil disimpan.",
+        };
+      } catch (err) {
+        const error = err as Error & { details?: unknown };
+        const details = error.details as
+          | {
+              fieldErrors?: Array<{
+                input_component_id: string;
+                code?: string;
+                message: string;
+              }>;
+            }
+          | undefined;
+        return {
+          ok: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : "Gagal menyimpan data form.",
+          fieldErrors: Array.isArray(details?.fieldErrors)
+            ? details.fieldErrors
+            : undefined,
         };
       }
     },
@@ -1233,12 +1274,6 @@ export function WorkspaceProvider({
         activeTemplateKey,
         viewMode,
         setViewMode,
-        scale,
-        tx,
-        ty,
-        setCamera,
-        zoomBy,
-        fitCanvas,
         activeTool,
         setActiveTool,
         selectedCardId,
@@ -1265,6 +1300,7 @@ export function WorkspaceProvider({
         undoLayout,
         redoLayout,
         setInputValue,
+        submitForm,
         createThread,
         selectThread,
         deleteThread,

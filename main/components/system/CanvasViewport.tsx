@@ -7,15 +7,18 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import {
+  cameraWorldTransform,
+  clampCameraScale,
+  fitCanvas as resetCanvasCamera,
+  getCamera,
+  setCamera,
+  subscribeCamera,
+} from "@/lib/ai-ui/camera-store";
 import { useWorkspace } from "./WorkspaceContext";
 
-const MIN_SCALE = 0.5;
-const MAX_SCALE = 1.6;
 const SIDEBAR_SHIFT_PX = 180;
-
-function clampScale(value: number): number {
-  return Math.max(MIN_SCALE, Math.min(MAX_SCALE, Number(value.toFixed(2))));
-}
+const DOT_GRID_SPACING = 24;
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -28,8 +31,10 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 export function CanvasViewport({ children }: { children: ReactNode }) {
-  const { sidebarOpen, scale, tx, ty, setCamera, activeTool } = useWorkspace();
+  const { sidebarOpen, activeTool } = useWorkspace();
   const viewportRef = useRef<HTMLElement | null>(null);
+  const worldRef = useRef<HTMLDivElement | null>(null);
+  const gridRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -37,14 +42,39 @@ export function CanvasViewport({ children }: { children: ReactNode }) {
     startTx: number;
     startTy: number;
   } | null>(null);
-  const cameraRef = useRef({ scale, tx, ty, sidebarOpen });
-
-  useEffect(() => {
-    cameraRef.current = { scale, tx, ty, sidebarOpen };
-  }, [scale, tx, ty, sidebarOpen]);
 
   const [panning, setPanning] = useState(false);
   const [spaceHeld, setSpaceHeld] = useState(false);
+
+  useEffect(() => {
+    resetCanvasCamera();
+  }, []);
+
+  useEffect(() => {
+    let rafId: number | null = null;
+    const apply = () => {
+      rafId = null;
+      const current = getCamera();
+      if (worldRef.current) {
+        worldRef.current.style.transform = cameraWorldTransform(current);
+      }
+      if (gridRef.current) {
+        const size = `${DOT_GRID_SPACING * current.scale}px ${DOT_GRID_SPACING * current.scale}px`;
+        gridRef.current.style.backgroundSize = size;
+        gridRef.current.style.backgroundPosition = `${current.tx}px ${current.ty}px`;
+      }
+    };
+    const schedule = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(apply);
+    };
+    apply();
+    const unsubscribe = subscribeCamera(schedule);
+    return () => {
+      unsubscribe();
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -77,15 +107,15 @@ export function CanvasViewport({ children }: { children: ReactNode }) {
 
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault();
-      const current = cameraRef.current;
+      const current = getCamera();
       if (event.ctrlKey || event.metaKey) {
-        const nextScale = clampScale(
+        const nextScale = clampCameraScale(
           current.scale * (event.deltaY < 0 ? 1.08 : 1 / 1.08),
         );
         if (nextScale === current.scale) return;
         const rect = viewport.getBoundingClientRect();
         const shift =
-          current.sidebarOpen && rect.width >= 768 ? SIDEBAR_SHIFT_PX : 0;
+          sidebarOpen && rect.width >= 768 ? SIDEBAR_SHIFT_PX : 0;
         const centerX = rect.left + rect.width / 2 + shift;
         const centerY = rect.top + rect.height / 2;
         const ratio = nextScale / current.scale;
@@ -108,7 +138,7 @@ export function CanvasViewport({ children }: { children: ReactNode }) {
 
     viewport.addEventListener("wheel", handleWheel, { passive: false });
     return () => viewport.removeEventListener("wheel", handleWheel);
-  }, [setCamera]);
+  }, [sidebarOpen]);
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     const target = event.target as HTMLElement | null;
@@ -127,12 +157,13 @@ export function CanvasViewport({ children }: { children: ReactNode }) {
 
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
+    const current = getCamera();
     dragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
-      startTx: cameraRef.current.tx,
-      startTy: cameraRef.current.ty,
+      startTx: current.tx,
+      startTy: current.ty,
     };
     setPanning(true);
   };
@@ -170,20 +201,8 @@ export function CanvasViewport({ children }: { children: ReactNode }) {
       onPointerUp={stopPanning}
       onPointerCancel={stopPanning}
     >
-      <div
-        aria-hidden="true"
-        className="athena-dot-grid"
-        style={{
-          backgroundSize: `${24 * scale}px ${24 * scale}px`,
-          backgroundPosition: `${tx}px ${ty}px`,
-        }}
-      />
-      <div
-        className="athena-canvas-world"
-        style={{
-          transform: `translate(-50%, -50%) translate(${tx}px, ${ty}px) scale(${scale})`,
-        }}
-      >
+      <div aria-hidden="true" ref={gridRef} className="athena-dot-grid" />
+      <div ref={worldRef} className="athena-canvas-world">
         {children}
       </div>
     </main>

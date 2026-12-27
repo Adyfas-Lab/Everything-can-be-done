@@ -10,7 +10,9 @@ import {
   RefreshCw,
   Undo2,
 } from "lucide-react";
+import { fitCanvas, zoomBy } from "@/lib/ai-ui/camera-store";
 import { useWorkspace } from "./WorkspaceContext";
+import { useCanvasCamera } from "./useCanvasCamera";
 
 const iconProps = {
   className: "h-4 w-4",
@@ -19,6 +21,7 @@ const iconProps = {
 } as const;
 
 export function CanvasToolbar() {
+  const { scale } = useCanvasCamera();
   const {
     canUndoLayout,
     canRedoLayout,
@@ -27,9 +30,6 @@ export function CanvasToolbar() {
     refreshWorkspace,
     activeTool,
     setActiveTool,
-    scale,
-    zoomBy,
-    fitCanvas,
     toastMessage,
     showToast,
   } = useWorkspace();

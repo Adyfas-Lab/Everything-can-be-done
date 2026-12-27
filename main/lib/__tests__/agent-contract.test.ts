@@ -93,6 +93,7 @@ function createEmptySnapshot(): RunSnapshot {
       ],
     ]),
     links: new Map(),
+    forms: new Map(),
     recentMessages: [],
     approvedTargets: new Set(),
     queryCache: new Map(),

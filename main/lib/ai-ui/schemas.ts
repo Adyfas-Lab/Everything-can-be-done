@@ -483,21 +483,109 @@ export const CONFIG_PROPS_SCHEMAS: Record<WidgetComponentType, z.ZodTypeAny> = {
   variance_bridge: VarianceBridgeConfigSchema,
 };
 
+export type ComponentConfigPropsIssue = {
+  field?: string;
+  path: string;
+  message: string;
+  suggestions?: string[];
+};
+
+export type ComponentConfigPropsValidation =
+  | { ok: true; data: Record<string, unknown> }
+  | {
+      ok: false;
+      error: string;
+      field?: string;
+      suggestions?: string[];
+      issues: ComponentConfigPropsIssue[];
+    };
+
+function suggestionsForZodIssue(issue: z.core.$ZodIssue): string[] {
+  const rec = issue as unknown as {
+    code?: string;
+    keys?: unknown;
+    values?: unknown;
+    options?: unknown;
+  };
+  const out: string[] = [];
+  if (rec.code === "unrecognized_keys" && Array.isArray(rec.keys)) {
+    const keys = rec.keys.filter((k): k is string => typeof k === "string");
+    if (keys.length > 0) {
+      out.push(`hapus field tidak dikenal: ${keys.join(", ")}`);
+    }
+  }
+  const allowed = Array.isArray(rec.values)
+    ? rec.values
+    : Array.isArray(rec.options)
+      ? rec.options
+      : [];
+  if (
+    allowed.length > 0 &&
+    allowed.every(
+      (v) =>
+        typeof v === "string" || typeof v === "number" || typeof v === "boolean",
+    )
+  ) {
+    out.push(`gunakan salah satu: ${allowed.join(", ")}`);
+  }
+  return out;
+}
+
 export function validateComponentConfigProps(
   componentType: WidgetComponentType,
   props: unknown,
-):
-  | { ok: true; data: Record<string, unknown> }
-  | { ok: false; error: string } {
+): ComponentConfigPropsValidation {
   const schema = CONFIG_PROPS_SCHEMAS[componentType];
+  if (!schema) {
+    return {
+      ok: false,
+      error: `Tipe komponen "${componentType}" tidak terdaftar.`,
+      field: "type",
+      suggestions: [`gunakan salah satu: ${Object.keys(CONFIG_PROPS_SCHEMAS).join(", ")}`],
+      issues: [],
+    };
+  }
   const candidate = props ?? {};
   const parsed = schema.safeParse(candidate);
   if (!parsed.success) {
-    const first = parsed.error.issues[0];
+    const issues: ComponentConfigPropsIssue[] = parsed.error.issues.map(
+      (issue) => {
+        const path = issue.path.map(String).join(".");
+        const raw = issue as unknown as { keys?: unknown };
+        const unknownKey =
+          issue.code === "unrecognized_keys" &&
+          Array.isArray(raw.keys) &&
+          typeof raw.keys[0] === "string"
+            ? raw.keys[0]
+            : undefined;
+        const field = path || unknownKey;
+        const suggestions = suggestionsForZodIssue(issue);
+        return {
+          ...(field ? { field } : {}),
+          path,
+          message: issue.message,
+          ...(suggestions.length > 0 ? { suggestions } : {}),
+        };
+      },
+    );
+    const first = issues[0];
+    const collectSuggestions = (items: ComponentConfigPropsIssue[]) =>
+      Array.from(
+        new Set(items.flatMap((item) => item.suggestions ?? [])),
+      );
+    const firstSuggestions = collectSuggestions(
+      first?.field ? issues.filter((i) => i.field === first.field) : issues,
+    );
     const msg = first
       ? `Props tidak valid untuk ${componentType}: ${first.message}`
       : `Props tidak valid untuk ${componentType}.`;
-    return { ok: false, error: msg };
+    return {
+      ok: false,
+      error: msg,
+      ...(first?.field ? { field: first.field } : {}),
+      ...(firstSuggestions.length > 0 ? { suggestions: firstSuggestions } : {}),
+      issues,
+    };
   }
   return { ok: true, data: parsed.data as Record<string, unknown> };
 }
@@ -664,11 +752,28 @@ export type TemplateMeta = {
   priority: "P0" | "P1";
 };
 
+export type CanvasFormInputDto = {
+  input_component_id: string;
+  position: number;
+};
+
+export type CanvasFormDto = {
+  id: string;
+  canvas_id: string;
+  title: string;
+  description: string | null;
+  submit_label: string;
+  inputs: CanvasFormInputDto[];
+  created_at: string;
+  updated_at: string;
+};
+
 export type WorkspaceSnapshotData = {
   workspaceId: string;
   canvases: CanvasFrameDto[];
   components: ResolvedCanvasComponent[];
   links: CanvasLinkDto[];
+  forms: CanvasFormDto[];
   feeRule: {
     kanal: string;
     persenPotongan: number;

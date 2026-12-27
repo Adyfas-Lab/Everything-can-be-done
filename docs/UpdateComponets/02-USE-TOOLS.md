@@ -273,11 +273,27 @@ Katalog `main/lib/ai-ui/catalog.ts` wajib mendeskripsikan tiap tipe baru: keguna
 - `[ ]` Registry tunggal (`AGENT_TOOLS`/`TOOLS_BY_NAME`), semua tool baru terdaftar dan di-bind ke model.
 - `[ ]` `validateToolCall`/guard domain menolak ID lintas workspace, referensi hilang, input tidak valid, dan aksi yang belum di-approve.
 - `[ ]` Tidak ada tool AI untuk submit form/mengisi nilai/record user.
-- `[ ]` `create_widget`/`update_widget` menerima appearance & chart spec tervalidasi; raw options/fungsi ditolak schema.
+- `[x]` `create_widget`/`update_widget` menerima appearance & chart spec tervalidasi; raw options/fungsi ditolak schema.
 - `[ ]` `import_tabular_file` hanya CSV/XLSX, punya preview tanpa efek samping, commit atomik/beraudit hanya ke dataset/versi baru `raw`/`derived`, dan tidak dapat menulis dataset `records`.
 - `[ ]` `configure_record_flow` atomik, tervalidasi tipe/kolom/duplikasi mapping, tanpa menulis record.
 - `[ ]` Setiap tool analisis mengembalikan dataset/resep + provenance dan tidak mengarang angka.
-- `[ ]` `inspect_canvas` read-only memberi peringatan struktur yang dibutuhkan AI.
+- `[x]` `inspect_canvas` read-only memberi peringatan struktur yang dibutuhkan AI.
 - `[ ]` `SYSTEM_PROMPT`, katalog, snapshot, README/01/03 sinkron dengan kontrak aktual.
 - `[ ]` Setiap komponen visual baru/varian yang lahir dari kontrak tool tampil di `/showcase` dengan fixture/state sesuai 05.
 - `[ ]` Test guard/kontrak/domain, `tsc --noEmit`, `lint`, `test`, `build` lulus; jumlah tool dijaga ≤ target yang disepakati atau dievaluasi ulang.
+
+## 12. Addendum implementasi — 27 Des 2026 (branch `useTool`)
+
+Perubahan kontrak tool yang sudah diverifikasi:
+
+- Validasi props per tipe kini ketat dan terstruktur: `validateComponentConfigProps` mengembalikan `field`, `suggestions`, dan `issues`; `validateWidgetProps` di `tools/shared.ts` memetakan kegagalan ke `StructuredToolError` (`INVALID_TYPE` untuk tipe tak terdaftar, `VALIDATION_ERROR` untuk props salah).
+- `create_widget` memvalidasi props sebelum service; `update_widget` memvalidasi tipe efektif, dataset, mapping, dan props efektif (bukan hanya argumen yang dikirim). Service canvas mengirim `field`/`suggestions`/`issues` lewat `AppApiError.details`; catch di `graph.ts` dan `configure_record_flow` mempertahankan kode, field, saran, dan details asli.
+- `StructuredErrorCode` diperluas mencakup kode form/record/canvas/link/field (`FORM_NOT_FOUND`, `RECORD_TARGET_INVALID`, `COLUMN_SCHEMA_MISMATCH`, `RECORD_LIMIT_EXCEEDED`, `FIELD_*`, dll.).
+- Budget default `maxLlmCalls` = 8 dan dapat diatur lewat env `AGENT_MAX_LLM_CALLS` dengan clamp 6–8; config eksplisit `RunBudget` tetap menang. `budgetCode`/`errorCode` asli (`STEP_LIMIT`, `BUDGET_EXHAUSTED`, `DUPLICATE_TOOL_CALL`) mengalir ke state, `AgentRunResult`, SSE `run_completed.error_code`, response sinkron, serta persistensi run partial.
+- `RunSnapshot.forms` berisi form + input terurut; `loadRunSnapshot` menghidrasi `canvas_forms`/`canvas_form_inputs` per canvas thread; prompt menyertakan id form, judul, id input, dan target binding tanpa nilai input. `inspect_canvas` membaca snapshot dan mengembalikan forms + inputs + bindings + props widget; `configure_record_flow` memperbarui snapshot links/forms termasuk `remove_binding_ids` dan binding yang diganti.
+- `SYSTEM_PROMPT` dipersingkat dengan contoh batching tool call dan tanpa istilah domain lama.
+
+Checklist addendum:
+
+- `[x]` Test validasi props terstruktur, mapping error tool, budget env/override, snapshot forms/prompt, `inspect_canvas`, dan DTO form workspace lulus (`lib/__tests__/interaction-hardening.test.ts`).
+- `[x]` `npx tsc --noEmit`, `npm run lint` (0 error), `npm test` (21 file / 100 test), `npm run build` sukses.

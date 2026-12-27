@@ -95,3 +95,16 @@ Jangan menjejalkan semua demo baru ke `ShowcaseClient.tsx` tanpa organisasi. Usu
 - `[ ]` Navigasi showcase/ID anchor diperbarui bila menambah kategori; label/hint menjelaskan varian.
 - `[ ]` Tampilan responsif dan aksesibel (keyboard, label, kontras) lulus pemeriksaan manual.
 - `[ ]` `npm run build` dan `npx tsc --noEmit` lulus; `/showcase` dibuka dan diperiksa setelah perubahan.
+
+## 7. Addendum implementasi — 27 Des 2026 (branch `useTool`)
+
+- Komponen produksi baru `RecordFormWidget` (`main/components/ai/widgets/RecordFormWidget.tsx`) tampil di `/showcase` pada grup **RecordFormWidget (produksi)** di dalam bagian **Widget AI**.
+- Fixture deterministik `sampleFormFields` / `sampleFormFieldsReadOnly` + `sampleForms` di `main/components/showcase/fixtures.ts`; submit dan upload memakai callback mock lokal (tidak memanggil API/tidak menulis record).
+- State yang didemokan: default (submit sukses mock), error per field + error form, pending/menyimpan, sukses, gagal submit, loading, read-only, dan error muat form.
+- Snapshot showcase (`sampleSnapshot`) menyertakan `forms` sehingga `MultiFrameBoard` di komposisi workspace mendemokan form record dengan `submitForm` mock provider.
+
+Checklist addendum:
+
+- `[x]` `RecordFormWidget` memakai renderer produksi di `/showcase` dengan fixture deterministik dan mock lokal.
+- `[x]` State default, validasi/error per field, pending, sukses, gagal, loading, read-only, dan error muat tersedia.
+- `[ ]` Pemeriksaan visual browser `/showcase` pasca-perubahan (belum dijalankan; build/tsc/lint/test lulus).

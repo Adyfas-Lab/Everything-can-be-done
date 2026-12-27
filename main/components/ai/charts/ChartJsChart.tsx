@@ -55,6 +55,7 @@ export function ChartJsChart({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const chartRef = useRef<ChartInstance | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const generationRef = useRef(0);
   const [ready, setReady] = useState(false);
   const [tableOpen, setTableOpen] = useState(false);
   const tableId = useId();
@@ -66,11 +67,12 @@ export function ChartJsChart({
   );
 
   useEffect(() => {
-    let cancelled = false;
     const canvas = canvasRef.current;
     const container = containerRef.current;
     if (!canvas || !container) return;
 
+    const generation = ++generationRef.current;
+    let cancelled = false;
     const reducedMotion =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -81,29 +83,37 @@ export function ChartJsChart({
       showLegend,
     });
 
-    async function mountOrUpdate() {
+    async function applyChart() {
       const chartMod = await import("chart.js/auto");
-      if (cancelled || !canvasRef.current) return;
+      if (
+        cancelled ||
+        generation !== generationRef.current ||
+        !canvasRef.current
+      ) {
+        return;
+      }
       const ChartCtor = chartMod.Chart;
+      const existing = chartRef.current;
 
-      if (chartRef.current) {
-        const existing = chartRef.current;
-        if ((existing.config as { type?: string }).type === config.type) {
+      if (existing) {
+        const existingType = (existing.config as { type?: string }).type;
+        if (existingType === config.type) {
           existing.data = config.data;
           existing.options = config.options ?? {};
           existing.update(reducedMotion ? "none" : undefined);
           setReady(true);
           return;
         }
-        existing.destroy();
         chartRef.current = null;
+        existing.destroy();
       }
 
+      if (generation !== generationRef.current || cancelled) return;
       chartRef.current = new ChartCtor(canvasRef.current, config);
       setReady(true);
     }
 
-    void mountOrUpdate();
+    void applyChart().catch(() => {});
 
     return () => {
       cancelled = true;
@@ -112,6 +122,7 @@ export function ChartJsChart({
 
   useEffect(() => {
     return () => {
+      generationRef.current += 1;
       if (chartRef.current) {
         chartRef.current.destroy();
         chartRef.current = null;

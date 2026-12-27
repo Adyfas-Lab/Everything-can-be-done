@@ -56,6 +56,7 @@ export function getOrCreateWorkspace(workspaceId = "default"): WorkspaceData {
     canvases: [],
     canvasComponents: [],
     canvasLinks: [],
+    canvasForms: [],
     pendingActions: [],
     approvalDecisions: new Map(),
     auditLogs: [],

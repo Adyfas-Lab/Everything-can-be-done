@@ -40,6 +40,7 @@ import { KpiScorecardWidget } from "@/components/ai/widgets/KpiScorecardWidget";
 import { LineChartWidget } from "@/components/ai/widgets/LineChartWidget";
 import { MetricCard } from "@/components/ai/widgets/MetricCard";
 import { PivotTableWidget } from "@/components/ai/widgets/PivotTableWidget";
+import { RecordFormWidget } from "@/components/ai/widgets/RecordFormWidget";
 import { SourceDetailWidget } from "@/components/ai/widgets/SourceDetailWidget";
 import { VarianceBridgeWidget } from "@/components/ai/widgets/VarianceBridgeWidget";
 import {
@@ -90,6 +91,8 @@ import {
   sampleApproval,
   sampleCanvasTreeWidgetNodes,
   sampleFiles,
+  sampleFormFields,
+  sampleFormFieldsReadOnly,
   sampleInputLinked,
   sampleInputNumber,
   sampleInputSelect,
@@ -124,6 +127,32 @@ const NAV_ITEMS = [
 ];
 
 const noop = () => undefined;
+
+async function mockFormSubmit() {
+  return {
+    ok: true,
+    successMessage: "Data berhasil disimpan (mock lokal, tanpa menulis record).",
+  };
+}
+
+async function mockFormFail() {
+  return {
+    ok: false,
+    error: "Server sedang sibuk. Data belum tersimpan, silakan coba lagi.",
+  };
+}
+
+async function mockFormUpload(file: File) {
+  return {
+    ok: true as const,
+    ref: {
+      file_id: "11111111-1111-4111-8111-111111111111",
+      filename: file.name,
+      mime_type: file.type,
+      size_bytes: file.size,
+    },
+  };
+}
 
 async function mockUpload(file: File, jenis: FileJenis) {
   void file;
@@ -945,6 +974,122 @@ export function ShowcaseClient() {
                   title="Input Gagal"
                   data={sampleInputNumber}
                   error="Nilai input gagal dimuat."
+                />
+              </Demo>
+            </div>
+          </Group>
+
+          <Group
+            title="RecordFormWidget (produksi)"
+            description="Form record produksi dengan field bertipe, validasi wajib/rentang, error per field, pending, sukses, gagal, loading, dan read-only. Submit memakai callback mock lokal."
+          >
+            <div className="showcase-grid showcase-grid--wide">
+              <Demo
+                label="Default · submit mock sukses"
+                hint="Klik Simpan; field wajib kosong ditolak sebelum submit."
+              >
+                <RecordFormWidget
+                  formId="form-showcase-default"
+                  canvasId="frame-showcase"
+                  title="Catat Item Baru"
+                  description="Isian dikirim sebagai baris baru (append-only)."
+                  submitLabel="Simpan record"
+                  fields={sampleFormFields}
+                  onSubmit={mockFormSubmit}
+                  onUploadFile={mockFormUpload}
+                />
+              </Demo>
+              <Demo
+                label="Error per field + error form"
+                hint="Field wajib kosong dan nominal di bawah minimum."
+              >
+                <RecordFormWidget
+                  formId="form-showcase-field-errors"
+                  canvasId="frame-showcase"
+                  title="Catat Item Baru (validasi gagal)"
+                  description="Pesan error tampil di field terkait dan ringkasan di atas form."
+                  initialValues={{
+                    "field-tanggal": "2026-12-24",
+                    "field-item": null,
+                    "field-nominal": -1000,
+                    "field-verifikasi": false,
+                  }}
+                  initialFieldErrors={{
+                    "field-item": "Field ini wajib diisi.",
+                    "field-nominal": "Nilai tidak boleh kurang dari 0.",
+                  }}
+                  initialFormError="Periksa kembali isian yang ditandai."
+                  fields={sampleFormFields}
+                  onSubmit={mockFormSubmit}
+                  onUploadFile={mockFormUpload}
+                />
+              </Demo>
+              <Demo label="Pending / menyimpan" hint="Tombol dan input dinonaktifkan.">
+                <RecordFormWidget
+                  formId="form-showcase-pending"
+                  canvasId="frame-showcase"
+                  title="Catat Item Baru (pending)"
+                  submitLabel="Simpan record"
+                  fields={sampleFormFields}
+                  onSubmit={mockFormSubmit}
+                  onUploadFile={mockFormUpload}
+                  pending
+                />
+              </Demo>
+              <Demo label="Sukses" hint="Konfirmasi setelah submit berhasil.">
+                <RecordFormWidget
+                  formId="form-showcase-success"
+                  canvasId="frame-showcase"
+                  title="Catat Item Baru (sukses)"
+                  fields={sampleFormFields}
+                  initialValues={{
+                    "field-tanggal": "2026-12-24",
+                    "field-item": "Jaket Denim",
+                    "field-nominal": 125000,
+                    "field-verifikasi": true,
+                  }}
+                  initialSuccessMessage="Data berhasil disimpan sebagai baris baru."
+                  onSubmit={mockFormSubmit}
+                  onUploadFile={mockFormUpload}
+                />
+              </Demo>
+              <Demo label="Gagal submit" hint="Error form-level saat server menolak.">
+                <RecordFormWidget
+                  formId="form-showcase-failed"
+                  canvasId="frame-showcase"
+                  title="Catat Item Baru (gagal)"
+                  fields={sampleFormFields}
+                  initialFormError="Server sedang sibuk. Data belum tersimpan, silakan coba lagi."
+                  onSubmit={mockFormFail}
+                  onUploadFile={mockFormUpload}
+                />
+              </Demo>
+              <Demo label="Loading" hint="Skeleton saat data form dimuat.">
+                <RecordFormWidget
+                  formId="form-showcase-loading"
+                  canvasId="frame-showcase"
+                  title="Catat Item Baru (loading)"
+                  fields={sampleFormFields}
+                  onSubmit={mockFormSubmit}
+                  loading
+                />
+              </Demo>
+              <Demo label="Read-only" hint="Form tidak dapat diubah pengguna.">
+                <RecordFormWidget
+                  formId="form-showcase-readonly"
+                  canvasId="frame-showcase"
+                  title="Catat Item Baru (read-only)"
+                  fields={sampleFormFieldsReadOnly}
+                  readOnly
+                />
+              </Demo>
+              <Demo label="Error muat form">
+                <RecordFormWidget
+                  formId="form-showcase-error"
+                  canvasId="frame-showcase"
+                  title="Catat Item Baru (error)"
+                  fields={sampleFormFields}
+                  error="Form gagal dimuat dari server."
                 />
               </Demo>
             </div>

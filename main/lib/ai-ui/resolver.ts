@@ -1567,6 +1567,7 @@ export function createFallbackDemoSnapshot(
       },
     ],
     links: [],
+    forms: [],
     feeRule: {
       kanal: "Marketplace demo",
       persenPotongan: 10,

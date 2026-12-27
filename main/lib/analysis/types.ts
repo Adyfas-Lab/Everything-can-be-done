@@ -397,6 +397,22 @@ export type CanvasLinkRecord = {
   createdAt: string;
 };
 
+export type CanvasFormInputRecord = {
+  inputComponentId: string;
+  position: number;
+};
+
+export type CanvasFormRecord = {
+  id: string;
+  canvasId: string;
+  title: string;
+  description: string | null;
+  submitLabel: string;
+  inputs: CanvasFormInputRecord[];
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type WorkspaceData = {
   workspaceId: string;
   feeRule: FeeRule;
@@ -413,6 +429,7 @@ export type WorkspaceData = {
   canvases: CanvasFrameRecord[];
   canvasComponents: CanvasComponentRecord[];
   canvasLinks: CanvasLinkRecord[];
+  canvasForms: CanvasFormRecord[];
   pendingActions: PendingAction[];
   approvalDecisions: Map<string, ApprovalDecision>;
   auditLogs: AuditLogEntry[];

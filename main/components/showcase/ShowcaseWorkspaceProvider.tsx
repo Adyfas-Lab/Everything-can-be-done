@@ -226,6 +226,10 @@ function cloneSnapshot(
     canvases: snapshot.canvases.map((canvas) => ({ ...canvas })),
     components: snapshot.components.map((component) => ({ ...component })),
     links: snapshot.links.map((link) => ({ ...link })),
+    forms: snapshot.forms.map((form) => ({
+      ...form,
+      inputs: form.inputs.map((input) => ({ ...input })),
+    })),
     files: snapshot.files.map((file) => ({ ...file })),
     pendingActions: snapshot.pendingActions.map((action) => ({
       ...action,
@@ -325,9 +329,6 @@ export function ShowcaseWorkspaceProvider({
   const [activeTemplateKey, setActiveTemplateKey] =
     useState<TemplateKey>(initialTemplateKey);
   const [viewMode, setViewMode] = useState<CanvasViewMode>("tree");
-  const [scale, setScale] = useState(1);
-  const [tx, setTx] = useState(0);
-  const [ty, setTy] = useState(0);
   const [activeTool, setActiveTool] = useState<CanvasTool>("select");
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [cardPositions, setCardPositions] = useState<
@@ -433,27 +434,6 @@ export function ShowcaseWorkspaceProvider({
       dateLabel: "Hari ini · 09:00",
       messages: [],
     };
-
-  const setCamera = useCallback(
-    (next: { scale?: number; tx?: number; ty?: number }) => {
-      if (next.scale !== undefined) setScale(next.scale);
-      if (next.tx !== undefined) setTx(next.tx);
-      if (next.ty !== undefined) setTy(next.ty);
-    },
-    [],
-  );
-
-  const zoomBy = useCallback((delta: number) => {
-    setScale((prev) =>
-      Math.max(0.5, Math.min(1.6, Number((prev + delta).toFixed(2)))),
-    );
-  }, []);
-
-  const fitCanvas = useCallback(() => {
-    setScale(1);
-    setTx(0);
-    setTy(0);
-  }, []);
 
   const moveCard = useCallback((id: string, pos: { x: number; y: number }) => {
     setCardPositions((prev) => ({ ...prev, [id]: pos }));
@@ -571,6 +551,22 @@ export function ShowcaseWorkspaceProvider({
       return { ok: true };
     },
     [showToast, snapshot],
+  );
+
+  const submitForm = useCallback(
+    async (params: {
+      canvasId: string;
+      formId: string;
+      values: Record<string, InputFieldValue>;
+    }) => {
+      void params;
+      showToast("Data form tersimpan (demo)");
+      return {
+        ok: true,
+        successMessage: "Data berhasil disimpan (mode demo, tidak menulis record).",
+      };
+    },
+    [showToast],
   );
 
   const createThread = useCallback(() => {
@@ -803,12 +799,6 @@ export function ShowcaseWorkspaceProvider({
     activeTemplateKey,
     viewMode,
     setViewMode,
-    scale,
-    tx,
-    ty,
-    setCamera,
-    zoomBy,
-    fitCanvas,
     activeTool,
     setActiveTool,
     selectedCardId,
@@ -835,6 +825,7 @@ export function ShowcaseWorkspaceProvider({
     undoLayout,
     redoLayout,
     setInputValue,
+    submitForm,
     createThread,
     selectThread,
     deleteThread,

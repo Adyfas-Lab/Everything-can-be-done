@@ -1,5 +1,13 @@
 import { z } from "zod";
-import type { ColumnMeta, DataRow, StructuredToolError } from "@/lib/data/types";
+import { AppApiError } from "@/lib/api-error";
+import { CONFIG_PROPS_SCHEMAS, validateComponentConfigProps } from "@/lib/ai-ui/schemas";
+import {
+  STRUCTURED_ERROR_CODES,
+  type ColumnMeta,
+  type DataRow,
+  type StructuredErrorCode,
+  type StructuredToolError,
+} from "@/lib/data/types";
 import { getDb } from "@/lib/db/client";
 import { loadDatasetRows } from "@/lib/db/repositories/generic-datasets";
 import type { RunSnapshot } from "../snapshot";
@@ -91,6 +99,74 @@ export function buildCompactColumnList(columns: ColumnMeta[]) {
     confidence: c.confidence,
     ...(c.description ? { description: c.description } : {}),
   }));
+}
+
+const STRUCTURED_ERROR_CODE_SET = new Set<string>(STRUCTURED_ERROR_CODES);
+
+export function isStructuredErrorCode(code: string): code is StructuredErrorCode {
+  return STRUCTURED_ERROR_CODE_SET.has(code);
+}
+
+export function validateWidgetProps(
+  componentType: string,
+  props: unknown,
+): StructuredToolError | null {
+  if (!(componentType in CONFIG_PROPS_SCHEMAS)) {
+    return {
+      ok: false,
+      code: "INVALID_TYPE",
+      field: "type",
+      message: `Component type "${componentType}" is not registered.`,
+      suggestions: [`gunakan salah satu: ${Object.keys(CONFIG_PROPS_SCHEMAS).join(", ")}`],
+    };
+  }
+  const check = validateComponentConfigProps(
+    componentType as keyof typeof CONFIG_PROPS_SCHEMAS,
+    props,
+  );
+  if (check.ok) return null;
+  return {
+    ok: false,
+    code: "VALIDATION_ERROR",
+    ...(check.field ? { field: check.field } : {}),
+    message: check.error,
+    ...(check.suggestions?.length ? { suggestions: check.suggestions } : {}),
+    ...(check.issues.length > 0 ? { details: { issues: check.issues } } : {}),
+  };
+}
+
+export function toStructuredToolError(
+  err: unknown,
+  fallbackMessage = "Tool execution failed.",
+): StructuredToolError {
+  if (err instanceof AppApiError) {
+    const details =
+      typeof err.details === "object" && err.details !== null
+        ? (err.details as Record<string, unknown>)
+        : null;
+    const field = typeof details?.field === "string" ? details.field : undefined;
+    const suggestions = Array.isArray(details?.suggestions)
+      ? details.suggestions.filter((s): s is string => typeof s === "string")
+      : undefined;
+    const code: StructuredErrorCode = isStructuredErrorCode(err.code)
+      ? err.code
+      : err.status < 500
+        ? "VALIDATION_ERROR"
+        : "INTERNAL_ERROR";
+    return {
+      ok: false,
+      code,
+      ...(field ? { field } : {}),
+      message: err.message,
+      ...(suggestions && suggestions.length > 0 ? { suggestions } : {}),
+      ...(err.details !== undefined ? { details: err.details } : {}),
+    };
+  }
+  return {
+    ok: false,
+    code: "INTERNAL_ERROR",
+    message: err instanceof Error ? err.message : fallbackMessage,
+  };
 }
 
 export function validateWidgetMapping(

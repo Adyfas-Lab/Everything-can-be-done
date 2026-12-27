@@ -14,6 +14,7 @@ import { detectCyclePath } from "@/lib/ai-ui/resolver";
 import {
   FileInputRefSchema,
   validateComponentConfigProps,
+  type ComponentConfigPropsValidation,
   type CanvasSize,
   type InputFieldValue,
   type WidgetComponentType,
@@ -44,6 +45,16 @@ import { log } from "@/lib/observability/log";
 
 export const MAX_FRAMES_PER_WORKSPACE = 12;
 export const MAX_COMPONENTS_PER_FRAME = 50;
+
+function propsValidationError(
+  check: Extract<ComponentConfigPropsValidation, { ok: false }>,
+): AppApiError {
+  return new AppApiError("VALIDATION_ERROR", check.error, 400, {
+    ...(check.field ? { field: check.field } : {}),
+    ...(check.suggestions?.length ? { suggestions: check.suggestions } : {}),
+    issues: check.issues,
+  });
+}
 export const MAX_LINKS_PER_WORKSPACE = 100;
 
 function readInputValue(raw: unknown): InputFieldValue {
@@ -358,7 +369,7 @@ export async function addComponentService(params: {
 
   const propsCheck = validateComponentConfigProps(type, params.props);
   if (!propsCheck.ok) {
-    throw new AppApiError("VALIDATION_ERROR", propsCheck.error, 400);
+    throw propsValidationError(propsCheck);
   }
 
   const appearanceCheck = validateAppearance(params.appearance);
@@ -566,13 +577,13 @@ export async function updateComponentService(params: {
     if (params.patch.props !== undefined) {
       const checked = validateComponentConfigProps(nextType, params.patch.props);
       if (!checked.ok) {
-        throw new AppApiError("VALIDATION_ERROR", checked.error, 400);
+        throw propsValidationError(checked);
       }
       nextProps = checked.data;
     } else if (typeChanged) {
       const checked = validateComponentConfigProps(nextType, {});
       if (!checked.ok) {
-        throw new AppApiError("VALIDATION_ERROR", checked.error, 400);
+        throw propsValidationError(checked);
       }
       nextProps = checked.data;
     }

@@ -99,6 +99,10 @@ export const AgentState = Annotation.Root({
     reducer: (_, next) => next,
     default: () => null,
   }),
+  budgetCode: Annotation<string | null>({
+    reducer: (_, next) => next,
+    default: () => null,
+  }),
 });
 
 export type AgentStateType = typeof AgentState.State;

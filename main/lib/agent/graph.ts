@@ -47,6 +47,7 @@ import {
   getPhaseLabelForTool,
   validateToolCall,
 } from "./tools";
+import { toStructuredToolError } from "./tools/shared";
 import {
   addRunUsage,
   emitAgentEvent,
@@ -379,6 +380,7 @@ async function agentNode(state: AgentStateType): Promise<Partial<AgentStateType>
         messages: [new AIMessage(partialReply)],
         budgetExhausted: true,
         budgetReason: `${check.code}: ${check.reason}`,
+        budgetCode: check.code,
         stepCount: (state.stepCount ?? 0) + 1,
       };
     }
@@ -713,14 +715,15 @@ async function executeSingleToolCall(
       throw err;
     }
 
-    const message = err instanceof Error ? err.message : "Tool execution failed.";
+    const structured = toStructuredToolError(err, "Tool execution failed.");
+    const message = structured.message;
     log.error("tool.call.end", {
       trace_id: traceId,
       tool: toolCall.name,
       args_hash: argsHash,
       status: "error",
       duration_ms: durationMs,
-      error_code: "INTERNAL_ERROR",
+      error_code: structured.code,
       error: truncateSummary(message, 300),
     });
     emitToolTracePayload({
@@ -737,7 +740,7 @@ async function executeSingleToolCall(
           status: "error",
           durationMs,
           resultSummary: truncateSummary(message, 250),
-          errorMessage: truncateSummary(message, 300),
+          errorMessage: structured.code,
         }),
       );
     }
@@ -746,11 +749,7 @@ async function executeSingleToolCall(
       message: new ToolMessage({
         tool_call_id: toolCallId,
         name: toolCall.name,
-        content: JSON.stringify({
-          ok: false,
-          code: "INTERNAL_ERROR",
-          message,
-        }),
+        content: JSON.stringify(structured),
       }),
     };
   }
@@ -825,6 +824,7 @@ async function toolsNode(state: AgentStateType): Promise<Partial<AgentStateType>
       ? {
           budgetExhausted: true,
           budgetReason: `${budgetStopped.code}: ${budgetStopped.reason}`,
+          budgetCode: budgetStopped.code,
         }
       : {}),
   };
@@ -914,7 +914,9 @@ export type AgentRunResult = {
   metrics: RunMetrics;
   interrupted: boolean;
   interrupts: unknown[];
+  budgetCode: string | null;
   budgetReason?: string | null;
+  errorCode: string | null;
   snapshot: RunSnapshot;
 };
 
@@ -953,6 +955,9 @@ async function buildRunResult(
   await flushBackgroundWrites();
 
   const metrics = getRunMetrics();
+  const budgetCode = state.budgetExhausted
+    ? (state.budgetCode ?? "STEP_LIMIT")
+    : null;
   return {
     threadId,
     workspaceId,
@@ -965,7 +970,9 @@ async function buildRunResult(
     metrics,
     interrupted: interrupts.length > 0,
     interrupts,
+    budgetCode,
     budgetReason: state.budgetReason ?? null,
+    errorCode: status === "partial" ? budgetCode : null,
     snapshot,
   };
 }
@@ -1033,6 +1040,7 @@ export async function invokeAgent(params: {
             toolCalls: 0,
             budgetExhausted: false,
             budgetReason: null,
+            budgetCode: null,
             messages: [new HumanMessage(params.message)],
           },
           {

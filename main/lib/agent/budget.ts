@@ -1,10 +1,15 @@
 import { computeArgsHash } from "@/lib/observability/log";
 
+export type BudgetStopCode =
+  | "STEP_LIMIT"
+  | "BUDGET_EXHAUSTED"
+  | "DUPLICATE_TOOL_CALL";
+
 export type BudgetCheckResult =
   | { allowed: true }
   | {
       allowed: false;
-      code: "STEP_LIMIT" | "BUDGET_EXHAUSTED" | "DUPLICATE_TOOL_CALL";
+      code: BudgetStopCode;
       reason: string;
     };
 
@@ -16,8 +21,23 @@ export type BudgetConfig = {
   maxSameErrorRetries: number;
 };
 
+export const MIN_DEFAULT_LLM_CALLS = 6;
+export const MAX_DEFAULT_LLM_CALLS = 8;
+export const DEFAULT_MAX_LLM_CALLS = 8;
+
+// Env override is clamped to a safe 6-8 band; explicit constructor config always wins.
+export function getEnvMaxLlmCalls(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  const raw = env.AGENT_MAX_LLM_CALLS?.trim();
+  if (!raw) return DEFAULT_MAX_LLM_CALLS;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed)) return DEFAULT_MAX_LLM_CALLS;
+  return Math.min(MAX_DEFAULT_LLM_CALLS, Math.max(MIN_DEFAULT_LLM_CALLS, parsed));
+}
+
 export const DEFAULT_RUN_BUDGET: BudgetConfig = {
-  maxLlmCalls: 4,
+  maxLlmCalls: DEFAULT_MAX_LLM_CALLS,
   maxToolCalls: 12,
   maxWallMs: 30_000,
   maxDuplicateToolCalls: 1,
@@ -33,7 +53,12 @@ export class RunBudget {
   private readonly errorCounts = new Map<string, number>();
 
   constructor(config?: Partial<BudgetConfig>, startedAtMs = performance.now()) {
-    this.config = { ...DEFAULT_RUN_BUDGET, ...config };
+    const { maxLlmCalls: explicitMaxLlmCalls, ...rest } = config ?? {};
+    this.config = {
+      ...DEFAULT_RUN_BUDGET,
+      ...rest,
+      maxLlmCalls: explicitMaxLlmCalls ?? getEnvMaxLlmCalls(),
+    };
     this.startedAtMs = startedAtMs;
   }
 

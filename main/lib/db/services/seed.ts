@@ -339,6 +339,7 @@ export async function seedDemoWorkspaceDb(
     canvases: [],
     canvasComponents: [],
     canvasLinks: [],
+    canvasForms: [],
     pendingActions: [],
     approvalDecisions: new Map(),
     auditLogs: [],

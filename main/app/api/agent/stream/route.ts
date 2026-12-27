@@ -381,6 +381,11 @@ export async function POST(request: Request) {
         runTotal = result.usage;
         finalMetrics = result.metrics as unknown as Record<string, unknown>;
         finalStatus = result.status;
+        const runErrorCode = result.errorCode ?? result.budgetCode;
+        if (result.status === "partial" && runErrorCode) {
+          finalErrorCode = runErrorCode;
+          finalErrorMessage = result.budgetReason ?? undefined;
+        }
 
         if (result.interrupted) {
           for (const rawItem of result.interrupts) {
@@ -420,7 +425,7 @@ export async function POST(request: Request) {
             thread_id: result.threadId,
             usage: result.usage,
             metrics: result.metrics,
-            ...(result.budgetReason ? { error_code: "STEP_LIMIT" } : {}),
+            ...(runErrorCode ? { error_code: runErrorCode } : {}),
           },
         });
       } catch (err) {

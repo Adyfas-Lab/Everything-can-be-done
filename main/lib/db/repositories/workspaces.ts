@@ -7,6 +7,8 @@ import {
   approvalDecisions,
   auditLogs,
   canvasComponents,
+  canvasFormInputs,
+  canvasForms,
   canvases,
   canvasLinks,
   datasets,
@@ -26,6 +28,7 @@ import type {
   ApprovalDecision,
   AuditLogEntry,
   CanvasComponentRecord,
+  CanvasFormRecord,
   CanvasFrameRecord,
   CanvasLinkRecord,
   CanvasSize,
@@ -109,6 +112,8 @@ async function hydrateWorkspace(
     decisionRows,
     draftRows,
     auditRows,
+    formRows,
+    formInputRows,
   ] = await Promise.all([
     dbOrTx
       .select()
@@ -184,6 +189,16 @@ async function hydrateWorkspace(
       .from(auditLogs)
       .where(eq(auditLogs.workspaceId, workspaceId))
       .orderBy(desc(auditLogs.createdAt)),
+    dbOrTx
+      .select()
+      .from(canvasForms)
+      .where(eq(canvasForms.workspaceId, workspaceId))
+      .orderBy(asc(canvasForms.createdAt)),
+    dbOrTx
+      .select()
+      .from(canvasFormInputs)
+      .where(eq(canvasFormInputs.workspaceId, workspaceId))
+      .orderBy(asc(canvasFormInputs.position)),
   ]);
 
   if (!wsRow) {
@@ -252,13 +267,11 @@ async function hydrateWorkspace(
     }
   }
 
+  const visibleCanvasIds = new Set(canvasRows.map((c) => c.id));
   const visibleComponentRows =
     options.threadId === undefined
       ? componentRows
-      : (() => {
-          const visibleCanvasIds = new Set(canvasRows.map((c) => c.id));
-          return componentRows.filter((c) => visibleCanvasIds.has(c.canvasId));
-        })();
+      : componentRows.filter((c) => visibleCanvasIds.has(c.canvasId));
   const visibleLinkRows =
     options.threadId === undefined
       ? linkRows
@@ -272,6 +285,30 @@ async function hydrateWorkspace(
               visibleComponentIds.has(l.targetComponentId),
           );
         })();
+  const visibleFormRows = formRows.filter((f) =>
+    visibleCanvasIds.has(f.canvasId),
+  );
+  const visibleFormIds = new Set(visibleFormRows.map((f) => f.id));
+  const visibleFormInputRows = formInputRows.filter((i) =>
+    visibleFormIds.has(i.formId),
+  );
+
+  const mappedForms: CanvasFormRecord[] = visibleFormRows.map((f) => ({
+    id: f.id,
+    canvasId: f.canvasId,
+    title: f.title,
+    description: f.description ?? null,
+    submitLabel: f.submitLabel,
+    inputs: visibleFormInputRows
+      .filter((i) => i.formId === f.id)
+      .sort((a, b) => a.position - b.position)
+      .map((i) => ({
+        inputComponentId: i.inputComponentId,
+        position: i.position,
+      })),
+    createdAt: toIso(f.createdAt),
+    updatedAt: toIso(f.updatedAt),
+  }));
 
   const mappedCanvases: CanvasFrameRecord[] = canvasRows.map((c) => ({
     id: c.id,
@@ -386,7 +423,7 @@ async function hydrateWorkspace(
     workspace_id: workspaceId,
     duration_ms: hydrateDurationMs,
     row_count: salesDbRows.length + incomeDbRows.length,
-    query_count: 14,
+    query_count: 16,
   });
 
   return {
@@ -432,6 +469,7 @@ async function hydrateWorkspace(
     canvases: mappedCanvases,
     canvasComponents: mappedComponents,
     canvasLinks: mappedLinks,
+    canvasForms: mappedForms,
     pendingActions: mappedActions,
     approvalDecisions: decisionMap,
     auditLogs: mappedAuditLogs,

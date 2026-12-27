@@ -1,5 +1,6 @@
 import type {
   BarChartWidgetProps,
+  CanvasFormDto,
   CanvasFrameDto,
   CanvasLinkDto,
   CanvasWidgetNode,
@@ -742,6 +743,100 @@ export const sampleInputLinked: InputFieldData = {
   },
 };
 
+export type RecordFormFieldFixture = {
+  id: string;
+  title: string;
+  data: InputFieldData;
+};
+
+export const sampleFormFields: RecordFormFieldFixture[] = [
+  {
+    id: "field-tanggal",
+    title: "Tanggal transaksi",
+    data: {
+      inputType: "date",
+      value: "2026-12-24",
+      unit: null,
+      placeholder: "YYYY-MM-DD",
+      min: null,
+      max: null,
+      step: null,
+      options: null,
+      required: true,
+      readOnly: false,
+      linkedFrom: null,
+    },
+  },
+  {
+    id: "field-item",
+    title: "Nama item",
+    data: {
+      inputType: "text",
+      value: null,
+      unit: null,
+      placeholder: "Mis. Jaket Denim",
+      min: null,
+      max: null,
+      step: null,
+      options: null,
+      required: true,
+      readOnly: false,
+      linkedFrom: null,
+    },
+  },
+  {
+    id: "field-nominal",
+    title: "Nominal",
+    data: {
+      inputType: "number",
+      value: 125000,
+      unit: "rupiah",
+      placeholder: "125000",
+      min: 0,
+      max: 100000000,
+      step: 1000,
+      options: null,
+      required: true,
+      readOnly: false,
+      linkedFrom: null,
+    },
+  },
+  {
+    id: "field-verifikasi",
+    title: "Sudah diverifikasi",
+    data: {
+      inputType: "checkbox",
+      value: true,
+      unit: null,
+      placeholder: "Ya, data sesuai bukti",
+      min: null,
+      max: null,
+      step: null,
+      options: null,
+      required: false,
+      readOnly: false,
+      linkedFrom: null,
+    },
+  },
+  {
+    id: "field-biaya-tetap",
+    title: "Biaya Tetap (read-only link)",
+    data: sampleInputLinked,
+  },
+];
+
+export const sampleFormFieldsReadOnly: RecordFormFieldFixture[] = [
+  {
+    ...sampleFormFields[0],
+    id: "field-tanggal-ro",
+    data: { ...sampleFormFields[0].data, readOnly: true },
+  },
+  {
+    ...sampleFormFields[1],
+    id: "field-item-ro",
+  },
+];
+
 export const sampleCanvases: CanvasFrameDto[] = [
   {
     id: "frame-ringkasan",
@@ -1065,6 +1160,22 @@ export const sampleComponents: ResolvedCanvasComponent[] = [
   }),
 ];
 
+export const sampleForms: CanvasFormDto[] = [
+  {
+    id: "form-demo-1",
+    canvas_id: "frame-rekonsiliasi",
+    title: "Catat Koreksi Biaya Tetap",
+    description: "Isi nominal biaya tetap aktual untuk dicatat sebagai baris record baru.",
+    submit_label: "Simpan record",
+    inputs: [
+      { input_component_id: "comp-input-tarif", position: 0 },
+      { input_component_id: "comp-input-link", position: 1 },
+    ],
+    created_at: FIXED_TIMESTAMP,
+    updated_at: FIXED_TIMESTAMP,
+  },
+];
+
 export const sampleLinks: CanvasLinkDto[] = [
   {
     id: "link-demo-1",
@@ -1083,6 +1194,7 @@ export const sampleSnapshot: WorkspaceSnapshotData = {
   canvases: sampleCanvases,
   components: sampleComponents,
   links: sampleLinks,
+  forms: sampleForms,
   feeRule: {
     kanal: "Marketplace Shopee",
     persenPotongan: 10,
@@ -1100,6 +1212,7 @@ export const sampleEmptySnapshot: WorkspaceSnapshotData = {
   canvases: [],
   components: [],
   links: [],
+  forms: [],
   auditLogs: [],
   pendingActions: [],
   files: [],

@@ -15,8 +15,10 @@ import { type ThreadRecipeDto } from "@/lib/db/repositories/recipes";
 import type { DbOrTx } from "@/lib/db/repositories/workspaces";
 import {
   canvasComponents,
-  canvases,
+  canvasFormInputs,
+  canvasForms,
   canvasLinks,
+  canvases,
   datasets,
   messages,
   recipes,
@@ -62,6 +64,20 @@ export type SnapshotMessage = {
   createdAt: string;
 };
 
+export type SnapshotFormInput = {
+  componentId: string;
+  position: number;
+};
+
+export type SnapshotForm = {
+  id: string;
+  canvasId: string;
+  title: string;
+  description: string | null;
+  submitLabel: string;
+  inputs: SnapshotFormInput[];
+};
+
 export type RunSnapshot = {
   workspaceId: string;
   threadId: string;
@@ -71,6 +87,7 @@ export type RunSnapshot = {
   canvases: Map<string, SnapshotCanvasFrame>;
   components: Map<string, SnapshotComponent>;
   links: Map<string, SnapshotLink>;
+  forms: Map<string, SnapshotForm>;
   recentMessages: SnapshotMessage[];
   approvedTargets: Set<string>;
   queryCache: Map<string, QueryExecutionResult>;
@@ -132,6 +149,8 @@ export async function loadRunSnapshot(
     componentDbRows,
     linkDbRows,
     msgDbRows,
+    formDbRows,
+    formInputDbRows,
   ] = await Promise.all([
     db
       .select()
@@ -173,6 +192,14 @@ export async function loadRunSnapshot(
       .where(and(eq(messages.workspaceId, workspaceId), eq(messages.threadId, threadId)))
       .orderBy(desc(messages.createdAt))
       .limit(10),
+    db
+      .select()
+      .from(canvasForms)
+      .where(eq(canvasForms.workspaceId, workspaceId)),
+    db
+      .select()
+      .from(canvasFormInputs)
+      .where(eq(canvasFormInputs.workspaceId, workspaceId)),
   ]);
 
   const datasetMap = new Map<string, GenericDatasetMeta>();
@@ -260,13 +287,37 @@ export async function loadRunSnapshot(
     });
   }
 
+  const formMap = new Map<string, SnapshotForm>();
+  for (const row of formDbRows) {
+    if (!scopedCanvasIds.has(row.canvasId)) continue;
+    formMap.set(row.id, {
+      id: row.id,
+      canvasId: row.canvasId,
+      title: row.title,
+      description: row.description ?? null,
+      submitLabel: row.submitLabel,
+      inputs: [],
+    });
+  }
+  for (const inputRow of formInputDbRows) {
+    const form = formMap.get(inputRow.formId);
+    if (!form) continue;
+    form.inputs.push({
+      componentId: inputRow.inputComponentId,
+      position: inputRow.position,
+    });
+  }
+  for (const form of formMap.values()) {
+    form.inputs.sort((a, b) => a.position - b.position);
+  }
+
   const durationMs = Math.round(performance.now() - startMs);
   log.debug("workspace.hydrated", {
     workspace_id: workspaceId,
     thread_id: threadId,
     duration_ms: durationMs,
-    row_count: datasetMap.size + componentMap.size + linkMap.size,
-    query_count: 6,
+    row_count: datasetMap.size + componentMap.size + linkMap.size + formMap.size,
+    query_count: 8,
   });
 
   return {
@@ -278,6 +329,7 @@ export async function loadRunSnapshot(
     canvases: canvasMap,
     components: componentMap,
     links: linkMap,
+    forms: formMap,
     recentMessages: msgDbRows.reverse().map((m) => ({
       role: m.role as SnapshotMessage["role"],
       content: m.content,
@@ -321,6 +373,33 @@ export function buildSnapshotPromptContext(snapshot: RunSnapshot): string {
     return `  - ${c.id} name="${c.name}" widgets=[${compStr}]`;
   });
 
+  const forms = snapshot.forms ?? new Map<string, SnapshotForm>();
+  const formLines = Array.from(forms.values()).map((form) => {
+    const inputIds = [...form.inputs]
+      .sort((a, b) => a.position - b.position)
+      .map((i) => i.componentId);
+    const inputSet = new Set(inputIds);
+    const targets = Array.from(snapshot.links.values())
+      .filter(
+        (l) =>
+          inputSet.has(l.sourceComponentId) &&
+          (l.relationKind === "record_field" ||
+            l.relationKind === "dataset_feed"),
+      )
+      .map((l) => {
+        const targetComp = snapshot.components.get(l.targetComponentId);
+        const column =
+          typeof l.config?.target_column === "string"
+            ? l.config.target_column
+            : l.targetPort.replace(/^column:/, "");
+        const targetLabel = targetComp
+          ? `${targetComp.id}("${targetComp.title}")`
+          : l.targetComponentId;
+        return `${l.sourceComponentId}->${targetLabel}.${column}(${l.relationKind})`;
+      });
+    return `  - ${form.id} canvas=${form.canvasId} title="${form.title}" inputs=[${inputIds.join(", ")}]${targets.length > 0 ? ` targets=[${targets.join(", ")}]` : ""}`;
+  });
+
   return [
     `Thread context (workspace=${snapshot.workspaceId}, thread=${snapshot.threadId}):`,
     datasetLines.length > 0
@@ -332,5 +411,8 @@ export function buildSnapshotPromptContext(snapshot: RunSnapshot): string {
     canvasLines.length > 0
       ? `- Canvases:\n${canvasLines.join("\n")}`
       : "- Canvases: none",
+    formLines.length > 0
+      ? `- Forms:\n${formLines.join("\n")}`
+      : "- Forms: none",
   ].join("\n");
 }

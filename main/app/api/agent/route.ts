@@ -167,11 +167,18 @@ export async function POST(request: Request) {
             resume: normalizedResume,
           });
 
+    const runErrorCode = result.errorCode ?? result.budgetCode;
     await finishAgentRun(db, runId, {
       status: result.status,
       tokensIn: result.usage.input_tokens,
       tokensOut: result.usage.output_tokens,
       metrics: result.metrics as unknown as Record<string, unknown>,
+      ...(result.status === "partial" && runErrorCode
+        ? {
+            errorCode: runErrorCode,
+            errorMessage: result.budgetReason ?? undefined,
+          }
+        : {}),
     });
     finished = true;
     await touchThread(db, threadId!).catch(() => {});
@@ -188,7 +195,9 @@ export async function POST(request: Request) {
       metrics: result.metrics,
       interrupted: result.interrupted,
       interrupts: result.interrupts,
+      budgetCode: result.budgetCode,
       budgetReason: result.budgetReason,
+      errorCode: result.errorCode,
     });
   } catch (err) {
     if (runId && !finished) {

@@ -59,6 +59,21 @@ export function buildWorkspaceSnapshot(
     canvases: canvasSnapshot.canvases,
     components: canvasSnapshot.components,
     links: canvasSnapshot.links,
+    forms: ws.canvasForms.map((form) => ({
+      id: form.id,
+      canvas_id: form.canvasId,
+      title: form.title,
+      description: form.description,
+      submit_label: form.submitLabel,
+      inputs: [...form.inputs]
+        .sort((a, b) => a.position - b.position)
+        .map((input) => ({
+          input_component_id: input.inputComponentId,
+          position: input.position,
+        })),
+      created_at: form.createdAt,
+      updated_at: form.updatedAt,
+    })),
     feeRule: ws.feeRule,
     files: ws.files,
     pendingActions: ws.pendingActions,

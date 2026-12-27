@@ -315,14 +315,14 @@ Rekomendasi di bawah adalah default yang aman untuk melanjutkan; keputusan final
 
 | # | Keputusan | Rekomendasi default | Memblokir fase | Status |
 |---|---|---|---|---|
-| 1 | Submit record default append atau upsert | **Append-only** di P0; upsert butuh kunci unik/konflik yang jelas dan keputusan produk terpisah | Fase 5 | Perlu konfirmasi |
-| 2 | Koreksi/hapus/undo record user | P1; hanya aksi user, dengan audit + optimistic lock/soft-delete; AI tidak pernah mengubah/menghapus record | Fase 7 | Perlu konfirmasi |
-| 3 | Cakupan link lintas frame/canvas/thread | `value`: satu workspace/thread (mengikuti scope yang ada); `record_field`/`dataset_feed`: satu canvas/form; lintas thread ditolak | Fase 5 | Perlu konfirmasi |
+| 1 | Submit record default append atau upsert | **Append-only** di P0; upsert butuh kunci unik/konflik yang jelas dan keputusan produk terpisah | Fase 5 | Disepakati (default, 27 Des 2026) |
+| 2 | Koreksi/hapus/undo record user | P1; hanya aksi user, dengan audit + optimistic lock/soft-delete; AI tidak pernah mengubah/menghapus record | Fase 7 | Disepakati (default, 27 Des 2026) |
+| 3 | Cakupan link lintas frame/canvas/thread | `value`: satu workspace/thread (mengikuti scope yang ada); `record_field`/`dataset_feed`: satu canvas/form; lintas thread ditolak | Fase 5 | Disepakati (default, 27 Des 2026) |
 | 4 | User bisa edit relasi manual lewat UI? | P1; P0 mengandalkan `configure_record_flow` + tampilan mapping read-only yang jelas | Fase 7 | Perlu konfirmasi |
-| 5 | Format file awal | **CSV/XLSX saja** (reuse pipeline 5 MB/5.000 baris); `.xls` lama ditolak dengan pesan jelas | Fase 6 | Perlu konfirmasi |
+| 5 | Format file awal | **CSV/XLSX saja** (reuse pipeline 5 MB/5.000 baris); `.xls` lama ditolak dengan pesan jelas | Fase 6 | Disepakati (default, 27 Des 2026) |
 | 6 | Prioritas komponen/tool setelah fondasi | Ikuti daftar P0/P1 di dokumen; evaluasi ulang setelah Fase 4–6 berdasarkan kebutuhan nyata | Fase 7 | Perlu konfirmasi setelah Fase 4 |
-| 7 | Port multi-input/agregasi | Pertahankan satu link masuk per port; pakai port bernama terpisah. Buka cardinality hanya jika ada komponen agregator yang jelas kebutuhannya | Fase 5 | Default jalan; konfirmasi bila dibutuhkan |
-| 8 | Siapa boleh import ke dataset `records` | **User-only** lewat aksi import; tool `import_tabular_file` hanya membuat dataset/versi baru non-record; overwrite data butuh approval/kebijakan | Fase 6 | Perlu konfirmasi |
+| 7 | Port multi-input/agregasi | Pertahankan satu link masuk per port; pakai port bernama terpisah. Buka cardinality hanya jika ada komponen agregator yang jelas kebutuhannya | Fase 5 | Disepakati (default, 27 Des 2026) |
+| 8 | Siapa boleh import ke dataset `records` | **User-only** lewat aksi import; tool `import_tabular_file` hanya membuat dataset/versi baru non-record; overwrite data butuh approval/kebijakan | Fase 6 | Disepakati (default, 27 Des 2026) |
 
 Keputusan 1, 3, 7 sebaiknya dikonfirmasi sebelum Fase 5; keputusan 5 dan 8 sebelum Fase 6; keputusan 2, 4, 6 sebelum Fase 7.
 
@@ -368,3 +368,33 @@ Setiap PR sebaiknya menyertakan: ringkasan perubahan, file/migrasi yang disentuh
 - `main/package.json` belum memuat Chart.js; pencatatan versi/lisensi di 01 merupakan hasil pemeriksaan rencana, bukan dependency terpasang.
 - Baseline angka (22 tool, 10 tipe komponen, constraint skema, batas file 5 MB/5.000 baris) mengacu pada kode yang diperiksa 24 Des 2026; verifikasi ulang sebelum mulai implementasi.
 - Dokumen ini akan diperbarui saat fase berjalan; jangan menandai item selesai sebelum lolos gate di §5.
+
+## 10. Addendum implementasi — 27 Des 2026 (branch `useTool`)
+
+Urutan pengerjaan yang dieksekusi: **B (tool contract/budget/observability) → A (camera & chart lifecycle) → C (form record produksi) → D (showcase/docs/test)**. Tidak menambah tool gabungan `create_record_flow`; jumlah tool tetap 28.
+
+Ringkasan:
+
+- **B1** validasi props per tipe ketat + error terstruktur (`field`, `suggestions`, `issues`) di schema/tool/service/graph.
+- **B2** budget LLM default 8, env `AGENT_MAX_LLM_CALLS` clamp 6–8 (override eksplisit tetap menang), kode budget asli mengalir ke state/SSE/sync/persistensi.
+- **B3** `RunSnapshot.forms` + prompt ringkas berisi form/binding tanpa nilai; `inspect_canvas` dan `configure_record_flow` sinkron dengan snapshot; `SYSTEM_PROMPT` dipersingkat + contoh batching.
+- **A1** camera store di `lib/ai-ui/camera-store.ts` di luar `WorkspaceContext`, update DOM/rAF langsung di `CanvasViewport`, `ConnectorLayer` subscribe ke perubahan scale, `CanvasWidgetItem` di-memo + props dihitung via `useMemo`; `ChartJsChart` create-once/update-on-model-change/destroy-before-recreate + race guard + destroy saat unmount.
+- **C1** `WorkspaceSnapshotData.forms` + hidrasi `canvas_forms`/`canvas_form_inputs`, `RecordFormWidget` produksi, `WorkspaceContext.submitForm` (UUID idempotency key, error terstruktur), render form di frame dan sembunyikan input anggota dari grid standalone, refresh tabel/chart dari snapshot response.
+- **D1** fixture + demo `RecordFormWidget` di `/showcase`, addendum dokumen di `02`/`03`/`04`/`05`, test baru `interaction-hardening.test.ts`.
+
+Verifikasi yang sudah dijalankan dan lulus:
+
+- `npx tsc --noEmit` — lulus.
+- `npm run lint` — 0 error (7 warning lama unused import di `ShowcaseWorkspaceProvider.tsx`).
+- `npm test` — 21 file / 100 test lulus.
+- `npm run build` — sukses (Next 16, `/showcase` static, `/api/*` dynamic).
+
+Checklist addendum:
+
+- `[x]` Validasi props ketat + propagasi error terstruktur.
+- `[x]` Budget env clamp 6–8 + kode budget asli tersimpan.
+- `[x]` Snapshot forms + prompt forms + inspect/configure sinkron.
+- `[x]` Camera store eksternal + DOM/rAF update + memo widget + siklus hidup Chart.js.
+- `[x]` Form record produksi + `submitForm` + refresh snapshot tabel/chart.
+- `[x]` Showcase RecordFormWidget multi-state + dokumentasi cermin disinkronkan.
+- `[ ]` QA manual browser `/showcase` dan `/workspace` dengan sesi/DB nyata (belum dijalankan pada addendum ini; bukan klaim lulus).

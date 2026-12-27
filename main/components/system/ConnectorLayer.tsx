@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type RefObject } from "react";
+import { getCamera, subscribeCamera } from "@/lib/ai-ui/camera-store";
 import type { CanvasLinkDto, ResolvedCanvasComponent } from "@/lib/ai-ui/schemas";
 
 type ConnectorPath = {
@@ -17,14 +18,12 @@ type ConnectorLayerProps = {
   containerRef: RefObject<HTMLDivElement | null>;
   links: CanvasLinkDto[];
   components: ResolvedCanvasComponent[];
-  scale?: number;
 };
 
 export function ConnectorLayer({
   containerRef,
   links,
   components,
-  scale = 1,
 }: ConnectorLayerProps) {
   const [paths, setPaths] = useState<ConnectorPath[]>([]);
 
@@ -35,10 +34,11 @@ export function ConnectorLayer({
       return;
     }
 
-    const safeScale = scale > 0 ? scale : 1;
     const titleById = new Map(components.map((c) => [c.id, c.title]));
 
     const measure = () => {
+      const rawScale = getCamera().scale;
+      const safeScale = rawScale > 0 ? rawScale : 1;
       const containerRect = container.getBoundingClientRect();
       const next: ConnectorPath[] = [];
 
@@ -119,19 +119,36 @@ export function ConnectorLayer({
       setPaths(next);
     };
 
+    let rafId: number | null = null;
+    const scheduleMeasure = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        measure();
+      });
+    };
+
     measure();
-    const raf = requestAnimationFrame(measure);
+    scheduleMeasure();
     const enterTimer = window.setTimeout(measure, 540);
     const ro = new ResizeObserver(measure);
     ro.observe(container);
     window.addEventListener("resize", measure);
+    let lastScale = getCamera().scale;
+    const unsubscribe = subscribeCamera(() => {
+      const nextScale = getCamera().scale;
+      if (nextScale === lastScale) return;
+      lastScale = nextScale;
+      scheduleMeasure();
+    });
     return () => {
-      cancelAnimationFrame(raf);
+      unsubscribe();
+      if (rafId !== null) cancelAnimationFrame(rafId);
       window.clearTimeout(enterTimer);
       ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [containerRef, links, components, scale]);
+  }, [containerRef, links, components]);
 
   if (links.length === 0) return null;
 

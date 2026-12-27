@@ -13,13 +13,12 @@ import {
   updateComponentService,
 } from "@/lib/db/services/canvas";
 import { configureRecordFlowService } from "@/lib/db/services/forms";
-import { eq } from "drizzle-orm";
-import { getDb } from "@/lib/db/client";
-import { canvasFormInputs, canvasForms } from "@/lib/db/schema";
 import { emitAgentEvent } from "../trace";
 import {
   requireContext,
+  toStructuredToolError,
   validateWidgetMapping,
+  validateWidgetProps,
   WIDGET_MAPPING_SCHEMA,
   WIDGET_SIZE,
   WIDGET_TYPES,
@@ -140,6 +139,8 @@ export const deleteCanvasTool = tool(
 export const createWidgetTool = tool(
   async ({ canvas_id, type, title, dataset_id, mapping, props, appearance, size, after_id }) => {
     const { workspaceId, actorId, runId, snapshot } = requireContext();
+    const propsErr = validateWidgetProps(type, props ?? {});
+    if (propsErr) return JSON.stringify(propsErr);
     const mappingErr = validateWidgetMapping(
       snapshot,
       dataset_id,
@@ -211,12 +212,30 @@ export const createWidgetTool = tool(
 export const updateWidgetTool = tool(
   async ({ widget_id, title, dataset_id, mapping, props, appearance, size, type }) => {
     const { workspaceId, actorId, runId, snapshot } = requireContext();
-    const mappingErr = validateWidgetMapping(
-      snapshot,
-      dataset_id,
-      mapping as Record<string, unknown> | undefined,
-    );
-    if (mappingErr) return JSON.stringify(mappingErr);
+    const existing = snapshot.components.get(widget_id);
+    const effectiveDatasetId =
+      dataset_id !== undefined ? dataset_id : (existing?.datasetId ?? undefined);
+    const effectiveMapping =
+      mapping !== undefined ? mapping : existing?.mapping;
+    if (existing && effectiveMapping !== undefined) {
+      const mappingErr = validateWidgetMapping(
+        snapshot,
+        effectiveDatasetId ?? undefined,
+        effectiveMapping as Record<string, unknown> | undefined,
+      );
+      if (mappingErr) return JSON.stringify(mappingErr);
+    }
+    if (existing) {
+      const effectiveType = type ?? existing.componentType;
+      const effectiveProps =
+        props !== undefined
+          ? props
+          : type !== undefined && type !== existing.componentType
+            ? {}
+            : existing.props;
+      const propsErr = validateWidgetProps(effectiveType, effectiveProps);
+      if (propsErr) return JSON.stringify(propsErr);
+    }
 
     const dsMeta = dataset_id ? snapshot.datasets.get(dataset_id) : undefined;
     const updated = await updateComponentService({
@@ -237,7 +256,6 @@ export const updateWidgetTool = tool(
       },
     });
 
-    const existing = snapshot.components.get(widget_id);
     snapshot.components.set(widget_id, {
       id: updated.id,
       canvasId: updated.canvas_id,
@@ -411,7 +429,7 @@ export const unlinkCanvasesTool = tool(
 
 export const inspectCanvasTool = tool(
   async ({ canvas_id, include }) => {
-    const { workspaceId, snapshot } = requireContext();
+    const { snapshot } = requireContext();
     const wantAll = !include || include.length === 0;
     const includeSet = new Set(include ?? []);
     const targetCanvases = Array.from(snapshot.canvases.values()).filter(
@@ -430,27 +448,58 @@ export const inspectCanvasTool = tool(
       id: string;
       canvas_id: string;
       title: string;
+      description: string | null;
+      submit_label: string;
       field_widget_ids: string[];
+      inputs: Array<{ input_widget_id: string; position: number }>;
+      bindings: Array<{
+        link_id: string;
+        input_widget_id: string;
+        target_table_widget_id: string;
+        target_column: string;
+        relation_kind: "record_field" | "dataset_feed";
+      }>;
     }> = [];
     if (wantAll || includeSet.has("forms")) {
-      const dbForms = await getDb()
-        .select()
-        .from(canvasForms)
-        .where(eq(canvasForms.workspaceId, workspaceId));
-      const dbInputs = await getDb()
-        .select()
-        .from(canvasFormInputs)
-        .where(eq(canvasFormInputs.workspaceId, workspaceId));
-      for (const f of dbForms) {
+      const snapshotForms = snapshot.forms ?? new Map();
+      for (const f of snapshotForms.values()) {
         if (!canvasIds.has(f.canvasId)) continue;
+        const orderedInputs = [...f.inputs]
+          .sort((a, b) => a.position - b.position)
+          .map((i) => ({
+            input_widget_id: i.componentId,
+            position: i.position,
+          }));
+        const inputIds = orderedInputs.map((i) => i.input_widget_id);
+        const inputSet = new Set(inputIds);
+        const bindings = Array.from(snapshot.links.values())
+          .filter(
+            (l) =>
+              inputSet.has(l.sourceComponentId) &&
+              (l.relationKind === "record_field" ||
+                l.relationKind === "dataset_feed"),
+          )
+          .map((l) => ({
+            link_id: l.id,
+            input_widget_id: l.sourceComponentId,
+            target_table_widget_id: l.targetComponentId,
+            target_column:
+              typeof l.config?.target_column === "string"
+                ? l.config.target_column
+                : l.targetPort.replace(/^column:/, ""),
+            relation_kind: (l.relationKind ?? "record_field") as
+              | "record_field"
+              | "dataset_feed",
+          }));
         formsOut.push({
           id: f.id,
           canvas_id: f.canvasId,
           title: f.title,
-          field_widget_ids: dbInputs
-            .filter((i) => i.formId === f.id)
-            .sort((a, b) => a.position - b.position)
-            .map((i) => i.inputComponentId),
+          description: f.description,
+          submit_label: f.submitLabel,
+          field_widget_ids: inputIds,
+          inputs: orderedInputs,
+          bindings,
         });
       }
     }
@@ -484,6 +533,7 @@ export const inspectCanvasTool = tool(
               size: w.size,
               dataset_id: w.datasetId,
               mapping: w.mapping,
+              props: w.props,
               appearance: w.appearance,
             })),
           }
@@ -545,18 +595,70 @@ export const configureRecordFlowTool = tool(
         removeBindingIds: remove_binding_ids,
       });
 
+      for (const lid of remove_binding_ids ?? []) {
+        snapshot.links.delete(lid);
+      }
+
       for (const b of res.bindings) {
+        const targetPort =
+          b.relation_kind === "dataset_feed"
+            ? "import"
+            : `column:${b.target_column}`;
+        for (const [lid, linked] of snapshot.links.entries()) {
+          if (
+            linked.targetComponentId === b.target_table_widget_id &&
+            linked.targetPort === targetPort
+          ) {
+            snapshot.links.delete(lid);
+          }
+        }
         snapshot.links.set(b.link_id, {
           id: b.link_id,
           sourceComponentId: b.input_widget_id,
           sourcePort: "value",
           targetComponentId: b.target_table_widget_id,
-          targetPort:
-            b.relation_kind === "dataset_feed" ? "import" : `column:${b.target_column}`,
+          targetPort,
           relationKind: b.relation_kind,
           config: { target_column: b.target_column },
         });
       }
+
+      if (!snapshot.forms) snapshot.forms = new Map();
+      const previousForm = snapshot.forms.get(res.form_id);
+      const mergedInputs = new Map<string, number>();
+      for (const existing of previousForm?.inputs ?? []) {
+        mergedInputs.set(existing.componentId, existing.position);
+      }
+      const uniqueInputIds = Array.from(
+        new Set(bindings.map((b) => b.input_widget_id)),
+      );
+      uniqueInputIds.forEach((inputId, index) => {
+        mergedInputs.set(inputId, index);
+      });
+      const movedInputs = new Set(uniqueInputIds);
+      for (const [formId, form] of snapshot.forms.entries()) {
+        if (formId === res.form_id) continue;
+        if (form.inputs.some((i) => movedInputs.has(i.componentId))) {
+          snapshot.forms.set(formId, {
+            ...form,
+            inputs: form.inputs.filter((i) => !movedInputs.has(i.componentId)),
+          });
+        }
+      }
+      snapshot.forms.set(res.form_id, {
+        id: res.form_id,
+        canvasId: canvas_id,
+        title: title?.trim() || previousForm?.title || "Form input data",
+        description:
+          description !== undefined
+            ? description
+            : (previousForm?.description ?? null),
+        submitLabel:
+          submit_label?.trim() || previousForm?.submitLabel || "Simpan",
+        inputs: Array.from(mergedInputs.entries())
+          .map(([componentId, position]) => ({ componentId, position }))
+          .sort((a, b) => a.position - b.position),
+      });
 
       emitAgentEvent({
         event: "canvas_updated",
@@ -569,11 +671,9 @@ export const configureRecordFlowTool = tool(
       });
       return JSON.stringify({ ok: true, ...res });
     } catch (err) {
-      return JSON.stringify({
-        ok: false,
-        code: "VALIDATION_ERROR",
-        message: err instanceof Error ? err.message : "Failed to configure record flow.",
-      } satisfies StructuredToolError);
+      return JSON.stringify(
+        toStructuredToolError(err, "Failed to configure record flow."),
+      );
     }
   },
   {
