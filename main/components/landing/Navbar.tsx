@@ -7,7 +7,7 @@ export function Navbar() {
     <header className="fixed inset-x-0 top-4 z-50 flex justify-center px-4 sm:top-5">
       <nav
         aria-label="Navigasi utama"
-        className="flex w-full max-w-[600px] items-center justify-between rounded-full border border-white/10 bg-[#111111]/95 px-4 py-2 shadow-[0_12px_36px_rgba(0,0,0,0.28)] backdrop-blur-md sm:px-5"
+        className="flex w-full max-w-150 items-center justify-between rounded-full border border-white/10 bg-[#111111]/95 px-4 py-2 shadow-[0_12px_36px_rgba(0,0,0,0.28)] backdrop-blur-md sm:px-5"
       >
         <Link
           href="/"
