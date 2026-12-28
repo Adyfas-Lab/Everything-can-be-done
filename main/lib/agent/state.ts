@@ -19,8 +19,48 @@ export type PendingDecisionPayload = {
   target?: string;
 };
 
-const MAX_STATE_MESSAGES = 10;
-const MAX_TOOL_MESSAGE_CHARS = 1500;
+const MAX_STATE_MESSAGES = 32;
+const MAX_TOOL_MESSAGE_CHARS = 6000;
+export function compactToolResult(raw: string) {
+  try {
+    const result = JSON.parse(raw);
+    const summary = JSON.stringify(result, (_key, value) =>
+      Array.isArray(value) && value.length > 6
+        ? value.slice(0, 6)
+        : typeof value === "string"
+          ? value.slice(0, 400)
+          : value,
+    );
+    if (summary.length <= MAX_TOOL_MESSAGE_CHARS) return summary;
+    const {
+      ok,
+      code,
+      dataset_id,
+      widget_id,
+      canvas_id,
+      form_id,
+      recipe_id,
+      row_count,
+      version,
+      message,
+    } = result;
+    return JSON.stringify({
+      ok,
+      code,
+      dataset_id,
+      widget_id,
+      canvas_id,
+      form_id,
+      recipe_id,
+      row_count,
+      version,
+      message: message?.slice(0, 240),
+      truncated: true,
+    });
+  } catch {
+    return JSON.stringify({ truncated: true });
+  }
+}
 
 function trimAndCapMessages(
   left: BaseMessage[],
@@ -32,7 +72,7 @@ function trimAndCapMessages(
       return new ToolMessage({
         tool_call_id: msg.tool_call_id,
         name: msg.name,
-        content: `${msg.content.slice(0, MAX_TOOL_MESSAGE_CHARS - 3)}...`,
+        content: compactToolResult(msg.content),
       });
     }
     return msg;
@@ -51,6 +91,14 @@ function trimAndCapMessages(
 }
 
 export const AgentState = Annotation.Root({
+  continuing: Annotation<boolean>({
+    reducer: (_, v) => v,
+    default: () => false,
+  }),
+  completedWrites: Annotation<Record<string, string>>({
+    reducer: (_, v) => v,
+    default: () => ({}),
+  }),
   messages: Annotation<BaseMessage[], BaseMessage | BaseMessage[]>({
     reducer: trimAndCapMessages,
     default: () => [],
