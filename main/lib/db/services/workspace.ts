@@ -57,7 +57,11 @@ export function buildWorkspaceSnapshot(
   return {
     workspaceId: ws.workspaceId,
     canvases: canvasSnapshot.canvases,
-    components: canvasSnapshot.components,
+    components: canvasSnapshot.components.map((c) =>
+      c.dataset_id && boundDatasets?.get(c.dataset_id)?.provenance?.stale
+        ? { ...c, title: c.title + " · Perlu diperbarui" }
+        : c,
+    ),
     links: canvasSnapshot.links,
     forms: ws.canvasForms.map((form) => ({
       id: form.id,

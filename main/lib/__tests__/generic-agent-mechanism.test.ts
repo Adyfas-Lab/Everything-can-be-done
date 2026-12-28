@@ -111,22 +111,31 @@ describe("generic agent mechanism invariants (V-08, V-10, V-13, V-14, V-17, V-18
     expect(e2.shouldStop).toBe(true);
   });
 
-  it("V-13: caps AgentState messages to <= 10 and truncates oversized tool outputs", () => {
+  it("V-13: caps history at 32 and summarizes large tool results as JSON", () => {
     const reducer = (
       AgentState.spec.messages as unknown as {
         operator: (l: unknown[], r: unknown[]) => unknown[];
       }
     ).operator;
-    const hugeContent = "x".repeat(4000);
-    const twentyMsgs = Array.from({ length: 20 }, (_, i) =>
+    const hugeContent = JSON.stringify({
+      dataset_id: "source",
+      rows: Array(2000).fill("test"),
+    });
+    const history = Array.from({ length: 50 }, (_, i) =>
       i % 2 === 0
         ? new HumanMessage(`msg-${i}`)
-        : new ToolMessage({ tool_call_id: `tc-${i}`, name: "run_query", content: hugeContent }),
+        : new ToolMessage({
+            tool_call_id: `tc-${i}`,
+            name: "run_query",
+            content: hugeContent,
+          }),
     );
-    const reduced = reducer([], twentyMsgs) as Array<{ content: string }>;
-    expect(reduced.length).toBeLessThanOrEqual(10);
+    const reduced = reducer([], history) as Array<{ content: string }>;
+    expect(reduced.length).toBe(32);
     for (const msg of reduced) {
-      expect(String(msg.content).length).toBeLessThanOrEqual(1500);
+      expect(String(msg.content).length).toBeLessThanOrEqual(6000);
+      if (msg.content.startsWith("{"))
+        expect(JSON.parse(msg.content).dataset_id).toBe("source");
     }
   });
 

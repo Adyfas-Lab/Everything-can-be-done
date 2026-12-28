@@ -1,4 +1,5 @@
 "use client";
+import { publicText, toolLabel } from "@/lib/tool-presentation";
 
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
@@ -72,7 +73,7 @@ export function ToolTracePanel({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate font-mono font-medium text-ink">
-                    {trace.tool}
+                    {toolLabel(trace.tool)}
                   </span>
                   <div className="flex shrink-0 items-center gap-2">
                     {trace.durasiMs !== undefined && (
@@ -90,12 +91,9 @@ export function ToolTracePanel({
                     </span>
                   </div>
                 </div>
-                <div className="mt-1 truncate text-xs text-ink-muted">
-                  Arg: {trace.argsRingkas}
-                </div>
                 {trace.ringkasan && (
                   <div className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                    {trace.ringkasan}
+                    {publicText(trace.ringkasan)}
                   </div>
                 )}
               </li>

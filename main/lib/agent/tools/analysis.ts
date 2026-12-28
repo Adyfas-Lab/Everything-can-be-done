@@ -9,7 +9,11 @@ import { profileTabularData } from "@/lib/data/profiler";
 import type { DataRow, StructuredToolError } from "@/lib/data/types";
 import { getDb } from "@/lib/db/client";
 import { createGenericDataset } from "@/lib/db/repositories/generic-datasets";
-import { ensureDatasetRows, requireContext } from "./shared";
+import {
+  toStructuredToolError,
+  ensureDatasetRows,
+  requireContext,
+} from "./shared";
 
 async function persistDerivedAnalysis(params: {
   baseName: string;
@@ -197,6 +201,8 @@ export const analyzeVarianceTool = tool(
         baseline_column,
         actual_column,
         max_drivers: max_drivers ?? 8,
+        baseline_label,
+        total_label,
       },
     });
 
@@ -278,7 +284,7 @@ export const forecastTrendTool = tool(
         ok: false,
         code: "VALIDATION_ERROR",
         field: value_column,
-        message: err instanceof Error ? err.message : "Forecast failed.",
+        message: toStructuredToolError(err).message,
       } satisfies StructuredToolError);
     }
 

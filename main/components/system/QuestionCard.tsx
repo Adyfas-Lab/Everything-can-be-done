@@ -81,35 +81,37 @@ export function QuestionCard({
         </div>
       )}
 
-      <div className="mt-3 flex items-center gap-1.5">
-        <input
-          type="text"
-          value={customInput}
-          disabled={disabled}
-          onChange={(e) => setCustomInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && customInput.trim()) {
-              e.preventDefault();
+      {!question.decision_id?.startsWith("records:") && (
+        <div className="mt-3 flex items-center gap-1.5">
+          <input
+            type="text"
+            value={customInput}
+            disabled={disabled}
+            onChange={(e) => setCustomInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && customInput.trim()) {
+                e.preventDefault();
+                void onAnswer(customInput.trim());
+                setCustomInput("");
+              }
+            }}
+            placeholder="Atau tulis jawaban..."
+            className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 text-[13px] text-ink placeholder:text-ink-muted outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
+          />
+          <button
+            type="button"
+            disabled={disabled || !customInput.trim()}
+            onClick={() => {
+              if (!customInput.trim()) return;
               void onAnswer(customInput.trim());
               setCustomInput("");
-            }
-          }}
-          placeholder="Atau tulis jawaban..."
-          className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 text-[13px] text-ink placeholder:text-ink-muted outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
-        />
-        <button
-          type="button"
-          disabled={disabled || !customInput.trim()}
-          onClick={() => {
-            if (!customInput.trim()) return;
-            void onAnswer(customInput.trim());
-            setCustomInput("");
-          }}
-          className="h-8 rounded-lg bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-40"
-        >
-          Kirim
-        </button>
-      </div>
+            }}
+            className="h-8 rounded-lg bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-40"
+          >
+            Kirim
+          </button>
+        </div>
+      )}
     </div>
   );
 }

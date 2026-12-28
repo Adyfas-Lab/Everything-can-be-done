@@ -36,6 +36,8 @@ export function CanvasChatSidebar({
     answerQuestion,
     decideApprovalInterrupt,
     planSteps,
+    followup,
+    resolveRun,
     pendingQuestion,
     pendingApproval,
     accountActive,
@@ -93,6 +95,30 @@ export function CanvasChatSidebar({
           phaseElapsedMs={phaseElapsedMs}
         />
 
+        {followup && resolveRun && (
+          <div className="mx-3 mb-2 rounded-xl border border-line bg-white p-3 text-xs">
+            <p className="mb-2">
+              {followup.action === "continue"
+                ? "Sebagian pekerjaan sudah selesai."
+                : "Proses terhenti."}{" "}
+              Melanjutkan memakai satu kuota proses.
+            </p>
+            <button
+              disabled={isRunning || !accountActive}
+              className="rounded-lg bg-blue-600 px-3 py-2 text-white disabled:opacity-50"
+              onClick={() => void resolveRun(false)}
+            >
+              {followup.action === "continue" ? "Lanjutkan" : "Coba lagi"}
+            </button>
+            <button
+              disabled={isRunning}
+              className="ml-2 px-2 py-2"
+              onClick={() => void resolveRun(true)}
+            >
+              Sudah cukup
+            </button>
+          </div>
+        )}
         {hasExtras && (
           <div className="max-h-60 space-y-2.5 overflow-y-auto border-t border-line bg-surface-warm/70 px-3 py-2.5">
             {!accountActive && (

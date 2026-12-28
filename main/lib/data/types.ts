@@ -88,6 +88,7 @@ export type DatasetParentRef = {
 };
 
 export type DatasetProvenance = {
+  stale?: boolean;
   fileIds?: string[];
   query?: QuerySpec;
   recipeId?: string;

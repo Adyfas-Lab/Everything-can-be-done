@@ -1,4 +1,5 @@
 "use client";
+import type { Followup } from "@/lib/db/repositories/runs";
 
 import {
   createContext,
@@ -103,6 +104,8 @@ export type WorkspaceContextValue = {
   setAuditOpen: (open: boolean) => void;
   planSteps: PlanTask[];
   traces: ToolTraceEntry[];
+  followup?: Followup | null;
+  resolveRun?: (dismiss: boolean) => Promise<void>;
   pendingQuestion: QuestionInterruptData | null;
   pendingApproval: ApprovalInterruptData | null;
   busyActionId: string | null;
@@ -177,6 +180,7 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type RunPayload =
+  | { kind: "followup"; followup: Followup }
   | {
       kind: "message";
       workspaceId: string;
@@ -262,6 +266,7 @@ export function WorkspaceProvider({
   const [activeThreadId, setActiveThreadId] = useState<string>(
     threadId ?? INITIAL_THREADS[0].id,
   );
+  const [cards, setCards] = useState<Record<string, Followup | null>>({});
   const [agentStatus, setAgentStatus] = useState<AgentStatus>("siap");
   const [phaseState, setPhaseState] = useState<"thinking" | "working" | "done">(
     "done",
@@ -460,6 +465,8 @@ export function WorkspaceProvider({
       const res = await fetch(`/api/threads/${encodeURIComponent(backendId)}`);
       if (!res.ok) return;
       const body = (await res.json()) as {
+        recordDecision?: QuestionInterruptData;
+        followup?: Followup | null;
         messages?: Array<{
           id: string;
           role: string;
@@ -468,6 +475,9 @@ export function WorkspaceProvider({
           createdAt: string;
         }>;
       };
+      if (body.recordDecision && activeThreadIdRef.current === targetId)
+        setPendingQuestion(body.recordDecision);
+      setCards((prev) => ({ ...prev, [targetId]: body.followup ?? null }));
       const rows = Array.isArray(body.messages) ? body.messages : [];
       if (rows.length === 0) return;
       const mapped: ChatMessage[] = rows.map((row) => ({
@@ -591,7 +601,13 @@ export function WorkspaceProvider({
                 ? { attachments: payload.attachments }
                 : {}),
             }
-          : { threadId: backendId ?? targetThreadId, resume: payload.resume };
+          : payload.kind === "followup"
+            ? {
+                threadId: backendId ?? targetThreadId,
+                workspaceId,
+                followup: payload.followup,
+              }
+            : { threadId: backendId ?? targetThreadId, resume: payload.resume };
 
       setAgentStatus("berjalan");
       setAgentError(null);
@@ -650,7 +666,16 @@ export function WorkspaceProvider({
 
       try {
         await streamAgentSse(ssePayload, (ev) => {
-          if (ev.event === "run_started") {
+          if (ev.event === "run_completed") {
+            const { followup, run_id } = ev.data;
+            if (run_id && followup)
+              setCards((prev) => ({
+                ...prev,
+                [targetThreadId]: { runId: run_id, action: followup },
+              }));
+          } else if (ev.event === "run_started") {
+            setPendingQuestion(null);
+            setCards((prev) => ({ ...prev, [targetThreadId]: null }));
             if (ev.data.thread_id) {
               backendThreadIdsRef.current[targetThreadId] = ev.data.thread_id;
             }
@@ -706,7 +731,9 @@ export function WorkspaceProvider({
               });
             }
             if (ev.data.state === "done") {
-              setAgentStatus((prev) => (prev === "error" || prev === "menunggu_input" ? prev : "siap"));
+              setAgentStatus((prev) =>
+                prev === "error" || prev === "menunggu_input" ? prev : "siap",
+              );
             } else {
               if (ev.data.state === "thinking") {
                 streamedAssistantId = null;
@@ -782,7 +809,7 @@ export function WorkspaceProvider({
         setPhaseState("done");
       }
     },
-    [appendMessage, fetchSnapshot, fetchUsage, resolvedActive],
+    [appendMessage, fetchSnapshot, fetchUsage, resolvedActive, workspaceId],
   );
 
   const sendMessage = useCallback(
@@ -813,7 +840,9 @@ export function WorkspaceProvider({
         false,
         optimisticAttachments.length > 0 ? optimisticAttachments : undefined,
       );
-      setPendingQuestion(null);
+      setPendingQuestion((prev) =>
+        prev?.decision_id?.startsWith("records:") ? prev : null,
+      );
       setPendingApproval(null);
 
       let attachments = presetAttachments;
@@ -872,7 +901,7 @@ export function WorkspaceProvider({
     async (answer: string) => {
       const targetThreadId = activeThread.id;
       const decisionId = pendingQuestion?.decision_id ?? pendingQuestion?.question_id;
-      setPendingQuestion(null);
+      if (!decisionId?.startsWith("records:")) setPendingQuestion(null);
       appendMessage(targetThreadId, "user", answer);
       await runStream(targetThreadId, {
         kind: "resume",
@@ -1077,7 +1106,18 @@ export function WorkspaceProvider({
           idempotencyKey: crypto.randomUUID(),
           values: params.values,
         });
-        showToast("Data form tersimpan");
+        const report = (
+          body.submission?.result as {
+            analysis?: { stale: string[]; updated: string[] };
+          }
+        )?.analysis;
+        showToast(
+          report?.stale.length
+            ? "Tersimpan. Perlu diperbarui: " + report.stale.join(", ")
+            : report?.updated.length
+              ? "Tersimpan. Diperbarui: " + report.updated.join(", ")
+              : "Data form tersimpan",
+        );
         return {
           ok: true,
           successMessage: body.submission?.replayed
@@ -1261,6 +1301,31 @@ export function WorkspaceProvider({
         threads,
         activeThread,
         activeThreadId,
+        followup: cards[activeThreadId],
+        resolveRun: async (dismiss) => {
+          const card = cards[activeThreadId];
+          if (!card || agentStatus === "berjalan") return;
+          if (!dismiss)
+            return runStream(activeThreadId, {
+              kind: "followup",
+              followup: card,
+            });
+          const threadId =
+            backendThreadIdsRef.current[activeThreadId] ?? activeThreadId;
+          const res = await fetch("/api/workspace", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "dismiss_run",
+              workspaceId,
+              threadId,
+              runId: card.runId,
+            }),
+          }).catch(() => null);
+          if (res?.ok)
+            setCards((prev) => ({ ...prev, [activeThreadId]: null }));
+          else showToast("Keputusan belum tersimpan. Muat ulang percakapan.");
+        },
         agentStatus,
         phaseState,
         phaseLabel,

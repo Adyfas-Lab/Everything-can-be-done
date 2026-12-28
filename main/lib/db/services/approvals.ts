@@ -1,3 +1,6 @@
+import { and, eq, sql } from "drizzle-orm";
+import { datasets, datasetRows } from "@/lib/db/schema";
+import { refreshRecords } from "./refresh";
 import { AppApiError } from "@/lib/api-error";
 import { toRupiahNumber } from "@/lib/db/mappers";
 import { getDb } from "@/lib/db/client";
@@ -17,7 +20,11 @@ import {
   findUndoOfAudit,
 } from "@/lib/db/repositories/audit";
 import { archiveDraft, insertDraft } from "@/lib/db/repositories/drafts";
-import { getFeeRule, restoreFeeRulePercent, updateFeeRulePercent } from "@/lib/db/repositories/feeRules";
+import {
+  getFeeRule,
+  restoreFeeRulePercent,
+  updateFeeRulePercent,
+} from "@/lib/db/repositories/feeRules";
 import {
   findProductByName,
   restoreProductPrice,
@@ -150,7 +157,8 @@ export async function decidePendingActionService(params: {
       };
     }
 
-    const baseParams = (actionRow.parameters as Record<string, string | number>) ?? {};
+    const baseParams =
+      (actionRow.parameters as Record<string, string | number>) ?? {};
     const effectiveParams =
       params.decision === "ubah" && params.parameterFinal
         ? { ...baseParams, ...params.parameterFinal }
@@ -435,7 +443,44 @@ export async function undoAuditEntryService(params: {
     let afterValue: unknown = null;
     let needsRecompute = false;
 
-    if (snapshot.kind === "fee_rule") {
+    if (snapshot.kind === "records") {
+      const id = snapshot.target;
+      const [ds] = await tx
+        .select()
+        .from(datasets)
+        .where(
+          and(
+            eq(datasets.id, id),
+            eq(datasets.workspaceId, params.workspaceId),
+          ),
+        );
+      const rows = snapshot.previousValue.rows;
+      if (!ds || ds.kind !== "records" || !Array.isArray(rows))
+        throw new AppApiError(
+          "AUDIT_NOT_UNDOABLE",
+          "Arsip tidak dapat dipulihkan.",
+          409,
+        );
+      // Restore without overwriting any subsequent user submissions.
+      const [last] = await tx
+        .select({
+          next: sql<number>`coalesce(max(${datasetRows.rowIndex}),-1)+1`,
+        })
+        .from(datasetRows)
+        .where(eq(datasetRows.datasetId, id));
+      for (let i = 0; i < rows.length; i += 250)
+        await tx.insert(datasetRows).values(
+          rows.slice(i, i + 250).map((data, j) => ({
+            workspaceId: params.workspaceId,
+            datasetId: id,
+            rowIndex: Number(last.next) + i + j,
+            data,
+          })),
+        );
+      await refreshRecords(tx, params.workspaceId, [id]);
+      beforeValue = { rowCount: ds.rowCount };
+      afterValue = { rowCount: ds.rowCount + rows.length };
+    } else if (snapshot.kind === "fee_rule") {
       const fee = await getFeeRule(tx, params.workspaceId);
       const currentPct = fee ? toRupiahNumber(fee.feePercent) : 8;
       const prevPct = Number(snapshot.previousValue.persenPotongan ?? 8);
@@ -451,7 +496,9 @@ export async function undoAuditEntryService(params: {
       );
       if (prod) {
         const currentPrice = toRupiahNumber(prod.salePrice);
-        const prevPrice = Number(snapshot.previousValue.hargaJual ?? currentPrice);
+        const prevPrice = Number(
+          snapshot.previousValue.hargaJual ?? currentPrice,
+        );
         await restoreProductPrice(tx, params.workspaceId, prod.id, prevPrice);
         beforeValue = { hargaJual: currentPrice };
         afterValue = { hargaJual: prevPrice };

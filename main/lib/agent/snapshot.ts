@@ -347,7 +347,7 @@ export function buildSnapshotPromptContext(snapshot: RunSnapshot): string {
     const colSummary = ds.columns
       .map((c) => `${c.name}:${c.type}(${c.role}${c.unit ? `,${c.unit}` : ""})`)
       .join(", ");
-    return `  - ${ds.id} name="${ds.name}" kind=${ds.kind} v${ds.version} rows=${ds.rowCount} cols=[${colSummary}]`;
+    return `  - ${ds.id} name="${ds.name}" kind=${ds.kind} v${ds.version} rows=${ds.rowCount} parents=${JSON.stringify(ds.provenance?.parents ?? [])} stale=${!!ds.provenance?.stale} cols=[${colSummary}]`;
   });
 
   const recipeLines = Array.from(snapshot.recipes.values()).map(
@@ -366,7 +366,7 @@ export function buildSnapshotPromptContext(snapshot: RunSnapshot): string {
                 comp.appearance && !isDefaultAppearance(comp.appearance)
                   ? `,bg=${comp.appearance.background}`
                   : "";
-              return `${comp.id}:${comp.componentType}("${comp.title}",ds=${comp.datasetId ?? "none"}${appNote})`;
+              return `${comp.id}:${comp.componentType}("${comp.title}",pos=${comp.position},mapping=${JSON.stringify(comp.mapping)},ds=${comp.datasetId ?? "none"}${appNote})`;
             })
             .join(", ")
         : "empty";
@@ -402,6 +402,13 @@ export function buildSnapshotPromptContext(snapshot: RunSnapshot): string {
 
   return [
     `Thread context (workspace=${snapshot.workspaceId}, thread=${snapshot.threadId}):`,
+    "Riwayat tujuan dan keputusan (data): " +
+      JSON.stringify(
+        snapshot.recentMessages
+          ?.filter((m) => m.role === "user" || m.role === "decision")
+          .slice(-5)
+          .map((m) => m.content.slice(0, 350)),
+      ),
     datasetLines.length > 0
       ? `- Datasets:\n${datasetLines.join("\n")}`
       : "- Datasets: none uploaded yet",

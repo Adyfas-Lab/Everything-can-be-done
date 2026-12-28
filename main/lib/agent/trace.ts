@@ -114,6 +114,7 @@ export type AgentSseEvent =
         thread_id: string;
         usage: UsageTokens;
         metrics?: RunMetrics;
+        followup?: "continue" | "retry";
         error_code?: string;
       };
     }
