@@ -3,6 +3,11 @@ import type { ChatAttachment } from "@/lib/chat-attachments";
 
 export type AgentStreamPayload =
   | {
+      threadId: string;
+      workspaceId: string;
+      followup: import("./db/repositories/runs").Followup;
+    }
+  | {
       threadId?: string;
       workspaceId: string;
       message: string;

@@ -1,3 +1,6 @@
+import { incrementRun } from "@/lib/db/repositories/usage";
+import { publicText, safeFailure } from "@/lib/tool-presentation";
+import { missingSchema, schemaNotice } from "@/lib/api-error";
 import { after } from "next/server";
 import { z } from "zod";
 import {
@@ -21,7 +24,11 @@ import {
 import { checkSameOrigin, requireUser } from "@/lib/auth/server";
 import { getDb } from "@/lib/db/client";
 import { findActionById } from "@/lib/db/repositories/actions";
-import { finishAgentRun, startAgentRun } from "@/lib/db/repositories/runs";
+import {
+  finishAgentRun,
+  startAgentRun,
+  resolveFollowup,
+} from "@/lib/db/repositories/runs";
 import {
   createThread,
   getOwnedThread,
@@ -56,7 +63,18 @@ const ResumeSchema = z.object({
   resume: ResumePayloadSchema,
 });
 
-const RequestSchema = z.union([InvokeSchema, ResumeSchema]);
+const RequestSchema = z.union([
+  InvokeSchema,
+  ResumeSchema,
+  z.object({
+    threadId: z.string().uuid(),
+    workspaceId: z.string().uuid(),
+    followup: z.object({
+      runId: z.string().uuid(),
+      action: z.enum(["continue", "retry"]),
+    }),
+  }),
+]);
 
 function encodeSseFrame(ev: AgentSseEvent): Uint8Array {
   const payload = `event: ${ev.event}\ndata: ${JSON.stringify(ev.data)}\n\n`;
@@ -159,6 +177,7 @@ export async function POST(request: Request) {
         "message" in payload ? "message" : "resume";
       let normalizedResume: unknown;
 
+      let completion: AgentSseEvent | undefined;
       const send = (ev: AgentSseEvent) => {
         if (closed) return;
         lastEventAtMs = performance.now();
@@ -231,7 +250,26 @@ export async function POST(request: Request) {
             workspaceId = context.workspaceId;
             let nextThreadId: string;
 
-            if (runMode === "message" && "message" in payload) {
+            if ("followup" in payload) {
+              const owned = await getOwnedThread(
+                db,
+                workspaceId,
+                payload.threadId,
+              );
+              if (!owned)
+                throw new AppApiError(
+                  "THREAD_NOT_FOUND",
+                  "Percakapan tidak ditemukan.",
+                  404,
+                );
+              nextThreadId = owned.id;
+              if ((await getThreadPendingInterrupts(nextThreadId)).length)
+                throw new AppApiError(
+                  "APPROVAL_REQUIRED",
+                  "Selesaikan keputusan tertunda.",
+                  409,
+                );
+            } else if (runMode === "message" && "message" in payload) {
               if (payload.threadId) {
                 const owned = await getOwnedThread(
                   db,
@@ -250,6 +288,18 @@ export async function POST(request: Request) {
                 // Allow natural conversational replies to resume a pending decision interrupt.
                 const pendingInterrupts =
                   await getThreadPendingInterrupts(nextThreadId);
+                if (
+                  pendingInterrupts.some((p) =>
+                    (p as DecisionEventPayload)?.decision_id?.startsWith(
+                      "records:",
+                    ),
+                  )
+                )
+                  throw new AppApiError(
+                    "APPROVAL_REQUIRED",
+                    "Pilih Pertahankan atau Ganti pada kartu keputusan.",
+                    409,
+                  );
                 if (pendingInterrupts.length > 0) {
                   runMode = "resume";
                   normalizedResume = { answer: payload.message };
@@ -305,29 +355,45 @@ export async function POST(request: Request) {
               );
             }
 
-            if (quotaManager) {
-              await preFlightCheckAndIncrementRun({
-                userId,
-                isLlmMode,
-                manager: quotaManager,
-              });
-            } else if (!context.limits.isActive) {
-              throw new AppApiError(
-                "ACCOUNT_INACTIVE",
-                "Account is inactive.",
-                403,
-              );
-            }
+            return db.transaction(async (tx) => {
+              if ("followup" in payload)
+                await resolveFollowup(
+                  tx,
+                  nextThreadId,
+                  userId,
+                  payload.followup,
+                );
+              if (quotaManager || "followup" in payload) {
+                await preFlightCheckAndIncrementRun({
+                  userId,
+                  isLlmMode,
+                  manager: {
+                    ...(quotaManager ?? createDbQuotaManager()),
+                    incrementRun: (id, limit, now) =>
+                      incrementRun(id, limit, now, tx),
+                  },
+                });
+              } else if (!context.limits.isActive) {
+                throw new AppApiError(
+                  "ACCOUNT_INACTIVE",
+                  "Account is inactive.",
+                  403,
+                );
+              }
 
-            threadId = nextThreadId;
-            const row = await startAgentRun(db, {
-              workspaceId,
-              threadId: nextThreadId,
-              userId,
-              mode: runMode,
-              model: modelName,
+              threadId = nextThreadId;
+              const row = await startAgentRun(tx, {
+                ...("followup" in payload
+                  ? { followup: payload.followup }
+                  : {}),
+                workspaceId,
+                threadId: nextThreadId,
+                userId,
+                mode: runMode,
+                model: modelName,
+              });
+              return { activeThreadId: nextThreadId, runRow: row };
             });
-            return { activeThreadId: nextThreadId, runRow: row };
           })(),
           SETUP_TIMEOUT_MS,
           "SETUP_TIMEOUT",
@@ -351,15 +417,19 @@ export async function POST(request: Request) {
 
         const activeRunId = runId;
         const agentRun =
-          runMode === "message" && "message" in payload
+          "followup" in payload ||
+          (runMode === "message" && "message" in payload)
             ? invokeAgent({
                 runId: activeRunId,
                 userId,
                 quotaManager,
                 threadId: activeThreadId,
                 workspaceId,
-                message: payload.message,
-                attachments: payload.attachments,
+                message: "message" in payload ? payload.message : "",
+                followup:
+                  "followup" in payload ? payload.followup.action : undefined,
+                attachments:
+                  "message" in payload ? payload.attachments : undefined,
                 onEvent: send,
               })
             : resumeAgent({
@@ -396,10 +466,15 @@ export async function POST(request: Request) {
             send({
               event: "decision_required",
               data: {
-                decision_id: item.decision_id ?? `dec_${crypto.randomUUID().slice(0, 8)}`,
+                decision_id:
+                  item.decision_id ?? `dec_${crypto.randomUUID().slice(0, 8)}`,
                 kind: item.kind ?? "question",
-                question: item.question ?? "Perlu konfirmasi pengguna.",
-                reason: item.reason ?? "Data atau aturan tambahan diperlukan.",
+                question: publicText(
+                  item.question ?? "Perlu konfirmasi pengguna.",
+                ),
+                reason: publicText(
+                  item.reason ?? "Data atau aturan tambahan diperlukan.",
+                ),
                 ...(item.options ? { options: item.options } : {}),
                 ...(item.impact ? { impact: item.impact } : {}),
                 ...(item.target ? { target: item.target } : {}),
@@ -416,19 +491,23 @@ export async function POST(request: Request) {
           },
         });
 
-        send({
+        completion = {
           event: "run_completed",
           data: {
             run_id: activeRunId,
             status: result.status,
+            ...(result.status === "partial"
+              ? { followup: "continue" as const }
+              : {}),
             mode: result.mode,
             thread_id: result.threadId,
             usage: result.usage,
             metrics: result.metrics,
             ...(runErrorCode ? { error_code: runErrorCode } : {}),
           },
-        });
+        };
       } catch (err) {
+        console.error("agent.stream", { runId, err });
         const isQuota = err instanceof QuotaError;
         const isDb =
           (err instanceof AppApiError && err.code === "DB_UNAVAILABLE") ||
@@ -439,15 +518,22 @@ export async function POST(request: Request) {
           ? "QUOTA_EXCEEDED"
           : isDb
             ? "DB_UNAVAILABLE"
-            : appCode ?? "AGENT_RUN_ERROR";
+            : (appCode ?? "AGENT_RUN_ERROR");
 
         const pesan = isQuota
           ? "Kuota token habis. Sisa kuota akan direset sesuai batas harian atau bulanan."
           : isDb
             ? "Layanan database sedang tidak tersedia. Proses dihentikan."
-            : err instanceof Error
-              ? err.message
-              : "Terjadi kesalahan pada agen.";
+            : missingSchema(err)
+              ? schemaNotice
+              : err instanceof AppApiError &&
+                  [
+                    "APPROVAL_REQUIRED",
+                    "ACTION_ALREADY_DECIDED",
+                    "RUN_IN_PROGRESS",
+                  ].includes(err.code)
+                ? publicText(err.message)
+                : safeFailure;
 
         finalStatus = isQuota ? "quota_exceeded" : "failed";
         finalErrorCode = errorCode;
@@ -462,17 +548,18 @@ export async function POST(request: Request) {
         });
 
         send({ event: "error", data: { kode: errorCode, pesan } });
-        send({
+        completion = {
           event: "run_completed",
           data: {
             run_id: runId ?? "",
             status: "failed",
+            ...(runId && !isQuota ? { followup: "retry" as const } : {}),
             mode,
             thread_id: threadId ?? "",
             usage: runTotal,
             error_code: errorCode,
           },
-        });
+        };
       } finally {
         const finalRunId = runId;
         const finalThreadId = threadId;
@@ -486,12 +573,16 @@ export async function POST(request: Request) {
         };
         finalizePromise = (async () => {
           if (finalRunId) {
-            await finishAgentRun(db, finalRunId, finalState).catch(() => {});
+            await finishAgentRun(db, finalRunId, finalState).catch((error) =>
+              console.error("run.finalize", { runId: finalRunId, error }),
+            );
           }
           if (finalThreadId) {
             await touchThread(db, finalThreadId).catch(() => {});
           }
         })();
+        await finalizePromise;
+        if (completion) send(completion);
         closeStream();
       }
     },

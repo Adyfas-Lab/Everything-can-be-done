@@ -1,3 +1,5 @@
+import { getThreadPendingInterrupts } from "@/lib/agent";
+import { latestFollowup } from "@/lib/db/repositories/runs";
 import { z } from "zod";
 import { apiErrorToResponse, AppApiError } from "@/lib/api-error";
 import { checkSameOrigin, requireUser } from "@/lib/auth/server";
@@ -49,6 +51,12 @@ export async function GET(
         updatedAt: toIso(thread.updatedAt),
       },
       messages,
+      recordDecision: (
+        await getThreadPendingInterrupts(thread.id).catch(() => [])
+      ).find((p) =>
+        (p as { decision_id?: string })?.decision_id?.startsWith("records:"),
+      ),
+      followup: await latestFollowup(db, thread.id, user.id),
     });
   } catch (err) {
     return apiErrorToResponse(err);

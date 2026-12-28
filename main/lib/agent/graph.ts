@@ -1,3 +1,4 @@
+import { publicText } from "@/lib/tool-presentation";
 import {
   AIMessage,
   AIMessageChunk,
@@ -68,7 +69,7 @@ import {
 } from "./trace";
 
 export function cleanAgentReply(raw: string): string {
-  const lines = raw
+  const lines = publicText(raw)
     .replace(/\p{Extended_Pictographic}|\uFE0F/gu, "")
     .replace(/\s*→\s*/g, ": ")
     .replace(/\s*—\s*/g, " - ")
@@ -158,7 +159,8 @@ async function streamModelTurn(params: {
   let ttftMs: number | null = null;
   const inputChars = estimatePromptChars(params.promptMessages);
 
-  let reservation: Awaited<ReturnType<QuotaManager["reserveLlmCall"]>> | null = null;
+  let reservation: Awaited<ReturnType<QuotaManager["reserveLlmCall"]>> | null =
+    null;
   if (params.quotaCtx?.userId && params.quotaCtx.quotaManager) {
     try {
       reservation = await params.quotaCtx.quotaManager.reserveLlmCall({
@@ -174,7 +176,11 @@ async function streamModelTurn(params: {
           503,
         );
       }
-      throw new AppApiError("DB_UNAVAILABLE", "Failed to reserve token quota.", 503);
+      throw new AppApiError(
+        "DB_UNAVAILABLE",
+        "Failed to reserve token quota.",
+        503,
+      );
     }
   }
 
@@ -215,12 +221,6 @@ async function streamModelTurn(params: {
           ttftMs = Math.round(performance.now() - startMs);
           log.debug("llm.first_token", { ttft_ms: ttftMs });
         }
-        if (!sawToolCalls && chunkText.length > 0) {
-          const sanitized = sanitizeStreamChunk(chunkText);
-          if (sanitized) {
-            emitAgentEvent({ event: "message_delta", data: { teks: sanitized } });
-          }
-        }
         mergedState.chunk = mergedState.chunk
           ? mergedState.chunk.concat(chunk)
           : chunk;
@@ -248,7 +248,11 @@ async function streamModelTurn(params: {
         latency_ms: Math.round(performance.now() - startMs),
       });
     }
-    if (reservation && params.quotaCtx?.userId && params.quotaCtx.quotaManager) {
+    if (
+      reservation &&
+      params.quotaCtx?.userId &&
+      params.quotaCtx.quotaManager
+    ) {
       await params.quotaCtx.quotaManager
         .releaseReservation({
           userId: params.quotaCtx.userId,
@@ -284,13 +288,24 @@ async function streamModelTurn(params: {
 
   const usageMeta = response.usage_metadata;
   const replyText = readMessageText(response.content);
+  // Validate a complete turn before releasing deltas, including split SQL or tool tokens.
+  if (!response.tool_calls?.length && replyText) {
+    const text = publicText(sanitizeStreamChunk(replyText));
+    for (const teks of text.match(/[\s\S]{1,120}/gu) ?? []) {
+      emitAgentEvent({ event: "message_delta", data: { teks } });
+    }
+  }
   const hasMeta =
     usageMeta &&
     typeof usageMeta.input_tokens === "number" &&
     typeof usageMeta.output_tokens === "number";
 
-  const actualInput = hasMeta ? usageMeta.input_tokens : Math.ceil(inputChars / 3);
-  const actualOutput = hasMeta ? usageMeta.output_tokens : Math.ceil(replyText.length / 3);
+  const actualInput = hasMeta
+    ? usageMeta.input_tokens
+    : Math.ceil(inputChars / 3);
+  const actualOutput = hasMeta
+    ? usageMeta.output_tokens
+    : Math.ceil(replyText.length / 3);
 
   getRunMetricsTracker()?.recordLlmCall({
     durationMs,
@@ -360,6 +375,33 @@ async function streamModelTurn(params: {
 
 async function agentNode(state: AgentStateType): Promise<Partial<AgentStateType>> {
   incrementRunStep();
+  const last = state.messages.at(-1);
+  if (
+    last?.name === "configure_record_flow" &&
+    typeof last.content === "string"
+  ) {
+    const result = JSON.parse(last.content);
+    if (result.decision_completed) {
+      const report = result.analysis;
+      const text = publicText(
+        [
+          "Formulir sudah terhubung.",
+          result.outcome,
+          report.updated.length
+            ? "Analisis diperbarui: " + report.updated.join(", ")
+            : "",
+          report.stale.length
+            ? "Perlu diperbarui: " + report.stale.join(", ")
+            : "",
+          "Input baru akan ditambahkan ke tabel ini.",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      );
+      emitAgentEvent({ event: "message_delta", data: { teks: text } });
+      return { messages: [new AIMessage(text)] };
+    }
+  }
   const budget = getRunBudget();
   const snapshot = getRunSnapshot();
 
@@ -374,7 +416,7 @@ async function agentNode(state: AgentStateType): Promise<Partial<AgentStateType>
         elapsed_ms: budget.counts.elapsedMs,
       });
       const partialReply =
-        "Proses dihentikan sementara karena batas langkah atau waktu tercapai. Kirim lanjutkan untuk meneruskan hasil yang sudah ada.";
+        "Proses dihentikan sementara karena batas langkah atau waktu tercapai. Pilih Lanjutkan untuk meneruskan hasil yang sudah ada.";
       emitAgentEvent({ event: "message_delta", data: { teks: partialReply } });
       return {
         messages: [new AIMessage(partialReply)],
@@ -401,7 +443,9 @@ async function agentNode(state: AgentStateType): Promise<Partial<AgentStateType>
       .reverse()
       .find((msg) => isHumanMessage(msg));
     const userText = lastUserMessage ? readMessageText(lastUserMessage.content) : "";
-    const mockReply = `LangGraph aktif dalam mode mock (DEEPSEEK_API_KEY belum diset). Pesan diterima: "${userText}"`;
+    const mockReply = publicText(
+      `Mode simulasi aktif. Pesan diterima: "${userText}"`,
+    );
     emitAgentEvent({ event: "message_delta", data: { teks: mockReply } });
     return {
       messages: [new AIMessage(mockReply)],
@@ -416,7 +460,9 @@ async function agentNode(state: AgentStateType): Promise<Partial<AgentStateType>
 
   const promptMessages: BaseMessage[] = [
     new SystemMessage(SYSTEM_PROMPT),
-    new SystemMessage(contextBlock),
+    new SystemMessage(
+      contextBlock + "\nRencana: " + JSON.stringify(state.plan),
+    ),
     ...state.messages,
   ];
 
@@ -443,7 +489,10 @@ function emitToolTracePayload(tool: ToolTracePayload): void {
       state: "working",
       label: getPhaseLabelForTool(tool.name),
       elapsed_ms: budget?.counts.elapsedMs ?? 0,
-      tool,
+      tool: {
+        ...tool,
+        ringkasan: tool.ringkasan ? publicText(tool.ringkasan) : undefined,
+      },
     },
   });
 }
@@ -655,7 +704,10 @@ async function executeSingleToolCall(
 
     let plan: PlanTask[] | undefined;
     if (toolCall.name === "update_plan" && Array.isArray(parsed?.steps)) {
-      plan = parsed.steps as PlanTask[];
+      plan = (parsed.steps as PlanTask[]).map((step) => ({
+        ...step,
+        judul: publicText(step.judul),
+      }));
       emitAgentEvent({ event: "plan_updated", data: { steps: plan } });
     }
 
@@ -716,6 +768,12 @@ async function executeSingleToolCall(
     }
 
     const structured = toStructuredToolError(err, "Tool execution failed.");
+    if (structured.code === "INTERNAL_ERROR")
+      console.error("agent.tool", {
+        run_id: activeRunId,
+        trace_id: traceId,
+        err,
+      });
     const message = structured.message;
     log.error("tool.call.end", {
       trace_id: traceId,
@@ -793,7 +851,41 @@ async function toolsNode(state: AgentStateType): Promise<Partial<AgentStateType>
     }
   }
 
+  const completedWrites = { ...state.completedWrites };
   for (const call of writeCalls) {
+    const key = call.name + ":" + computeArgsHash(call.args);
+    const dedupe = !["update_plan", "request_decision"].includes(call.name);
+    if (state.continuing && dedupe && completedWrites[key]) {
+      toolMessages.push(
+        new ToolMessage({
+          name: call.name,
+          tool_call_id: call.id!,
+          content: completedWrites[key],
+        }),
+      );
+      continue;
+    }
+    // LangGraph replays a whole interrupted node. Never mix a pause with other writes.
+    if (
+      writeCalls.length > 1 &&
+      writeCalls.some((c) =>
+        ["request_decision", "configure_record_flow"].includes(c.name),
+      )
+    ) {
+      toolMessages.push(
+        new ToolMessage({
+          name: call.name,
+          tool_call_id: call.id!,
+          content: JSON.stringify({
+            ok: false,
+            code: "VALIDATION_ERROR",
+            message:
+              "Jalankan keputusan atau konfigurasi formulir secara terpisah. Belum ada perubahan.",
+          }),
+        }),
+      );
+      continue;
+    }
     if (budgetStopped) {
       toolMessages.push(
         new ToolMessage({
@@ -809,6 +901,19 @@ async function toolsNode(state: AgentStateType): Promise<Partial<AgentStateType>
       continue;
     }
     const res = await executeSingleToolCall(call, state);
+    if (dedupe && typeof res.message.content === "string") {
+      const value = JSON.parse(res.message.content);
+      if (value.ok === true)
+        completedWrites[key] = JSON.stringify({
+          ok: true,
+          already_completed: true,
+          dataset_id: value.dataset_id,
+          widget_id: value.widget_id,
+          canvas_id: value.canvas_id,
+          form_id: value.form_id,
+          recipe_id: value.recipe_id,
+        });
+    }
     toolMessages.push(res.message);
     if (res.plan) nextPlan = res.plan;
     if (res.lastDatasetId) lastDatasetId = res.lastDatasetId;
@@ -817,6 +922,7 @@ async function toolsNode(state: AgentStateType): Promise<Partial<AgentStateType>
 
   return {
     messages: toolMessages,
+    completedWrites,
     toolCalls: (state.toolCalls ?? 0) + calls.length,
     ...(nextPlan ? { plan: nextPlan } : {}),
     ...(lastDatasetId ? { lastDatasetId } : {}),
@@ -931,9 +1037,19 @@ async function buildRunResult(
   const lastAiMessage = [...state.messages]
     .reverse()
     .find((msg) => isAIMessage(msg));
-  const rawReply = lastAiMessage ? readMessageText(lastAiMessage.content) : "";
-  const reply = cleanAgentReply(rawReply);
+  const rawReply =
+    lastAiMessage && !lastAiMessage.tool_calls?.length
+      ? readMessageText(lastAiMessage.content)
+      : "";
+  const reply = cleanAgentReply(
+    rawReply ||
+      (state.budgetExhausted
+        ? "Sebagian pekerjaan selesai. Pilih Lanjutkan untuk meneruskan."
+        : ""),
+  );
 
+  if (state.budgetExhausted && !rawReply)
+    emitAgentEvent({ event: "message_delta", data: { teks: reply } });
   const status: AgentRunResult["status"] =
     interrupts.length > 0
       ? "interrupted"
@@ -982,6 +1098,7 @@ export async function invokeAgent(params: {
   workspaceId: string;
   message: string;
   attachments?: unknown[];
+  followup?: "continue" | "retry";
   runId?: string;
   userId?: string;
   quotaManager?: QuotaManager;
@@ -989,7 +1106,21 @@ export async function invokeAgent(params: {
   onEvent?: (ev: AgentSseEvent) => void;
 }): Promise<AgentRunResult> {
   const runId = params.runId ?? crypto.randomUUID();
-  const snapshot = await loadRunSnapshot(getDb(), params.workspaceId, params.threadId);
+  // Save the real goal even when hydration fails before the first checkpoint.
+  if (!params.followup)
+    await insertThreadMessage(getDb(), {
+      workspaceId: params.workspaceId,
+      threadId: params.threadId,
+      runId,
+      role: "user",
+      content: params.message,
+      attachments: params.attachments ?? [],
+    });
+  const snapshot = await loadRunSnapshot(
+    getDb(),
+    params.workspaceId,
+    params.threadId,
+  );
   const budget = new RunBudget(params.budgetConfig);
 
   return runWithTraceContext(
@@ -1020,17 +1151,10 @@ export async function invokeAgent(params: {
         }
       }, 1000);
       try {
-        trackBackgroundWrite(
-          insertThreadMessage(getDb(), {
-            workspaceId: params.workspaceId,
-            threadId: params.threadId,
-            runId,
-            role: "user",
-            content: params.message,
-            attachments: params.attachments ?? [],
-          }),
-        );
-        log.info("run.start", { mode: "message", prompt_len: params.message.length });
+        log.info("run.start", {
+          mode: "message",
+          prompt_len: params.message.length,
+        });
         const finalState = await getAgentGraph().invoke(
           {
             threadId: params.threadId,
@@ -1041,7 +1165,16 @@ export async function invokeAgent(params: {
             budgetExhausted: false,
             budgetReason: null,
             budgetCode: null,
-            messages: [new HumanMessage(params.message)],
+            stepCount: 0,
+            continuing: !!params.followup,
+            ...(!params.followup ? { completedWrites: {}, plan: [] } : {}),
+            messages: params.followup
+              ? [
+                  new SystemMessage(
+                    "Lanjutkan tujuan terakhir sesuai rencana dan hasil yang tersimpan. Periksa kondisi kanvas terkini. Jangan ulangi perubahan yang sudah berhasil. Kerjakan hanya bagian belum selesai.",
+                  ),
+                ]
+              : [new HumanMessage(params.message)],
           },
           {
             configurable: { thread_id: params.threadId },
@@ -1123,7 +1256,11 @@ export async function resumeAgent(params: {
             content:
               typeof params.resume === "string"
                 ? params.resume
-                : JSON.stringify(params.resume),
+                : (
+                      params.resume as { decision_id?: string }
+                    )?.decision_id?.startsWith("records:")
+                  ? String((params.resume as { answer: string }).answer)
+                  : JSON.stringify(params.resume),
           }),
         );
         log.info("run.start", { mode: "resume" });

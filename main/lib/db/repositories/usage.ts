@@ -190,13 +190,13 @@ export async function incrementRun(
   userId: string,
   dailyRuns: number,
   now = new Date(),
+  db: import("./workspaces").DbOrTx = getDb(),
 ): Promise<{ ok: boolean; runs: number; day: string }> {
   const day = jakartaDay(now);
   if (dailyRuns <= 0) {
     return { ok: false, runs: 0, day };
   }
 
-  const db = getDb();
   const [row] = await db
     .insert(usageDaily)
     .values({

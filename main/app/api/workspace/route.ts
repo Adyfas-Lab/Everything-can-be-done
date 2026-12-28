@@ -1,3 +1,4 @@
+import { resolveFollowup } from "@/lib/db/repositories/runs";
 import { z } from "zod";
 import { apiErrorToResponse, AppApiError, jsonError } from "@/lib/api-error";
 import { checkSameOrigin, requireUser } from "@/lib/auth/server";
@@ -123,6 +124,12 @@ const ImportRecordsSchema = z.object({
 });
 
 const WorkspacePostSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("dismiss_run"),
+    threadId: z.string().uuid(),
+    workspaceId: z.string().uuid(),
+    runId: z.string().uuid(),
+  }),
   DecideActionSchema,
   UndoAuditSchema,
   SaveLayoutSchema,
@@ -182,6 +189,13 @@ export async function POST(request: Request) {
       throw new AppApiError("ACCOUNT_INACTIVE", "Account is inactive.", 403);
     }
 
+    if (parsed.data.action === "dismiss_run") {
+      const { threadId, runId } = parsed.data;
+      await getDb().transaction((tx) =>
+        resolveFollowup(tx, threadId, user.id, { runId, action: "dismiss" }),
+      );
+      return Response.json({ ok: true });
+    }
     if (parsed.data.action === "decide_action") {
       await decidePendingActionService({
         workspaceId: context.workspaceId,
