@@ -74,6 +74,9 @@ export function normalizeResumePayload(
       }
     }
     return {
+      ...(payload.decision_id?.startsWith("records:")
+        ? { decision_id: payload.decision_id }
+        : {}),
       answer: payload.answer,
       approved: payload.approved,
       note: payload.note,

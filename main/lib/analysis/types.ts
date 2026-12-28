@@ -249,7 +249,7 @@ export type AuditLogEntry = {
   sesudah: Record<string, unknown> | null;
   refActionId?: string;
   undoSnapshot?: {
-    kind: "fee_rule" | "product_price" | "draft";
+    kind: "fee_rule" | "product_price" | "draft" | "records";
     target: string;
     previousValue: Record<string, unknown>;
   };

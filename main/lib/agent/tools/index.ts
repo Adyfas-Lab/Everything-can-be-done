@@ -259,6 +259,28 @@ export function validateToolCall(
   }
 
   if (!snapshot) return null;
+  if (
+    toolName === "create_widget" &&
+    ["table", "input_field"].includes(readStringArg(args, "type") ?? "")
+  ) {
+    const same = [...snapshot.components.values()].find(
+      (w) =>
+        w.canvasId === readStringArg(args, "canvas_id") &&
+        w.componentType === readStringArg(args, "type") &&
+        (w.title.trim().toLowerCase() ===
+          readStringArg(args, "title")?.trim().toLowerCase() ||
+          (w.componentType === "table" &&
+            w.datasetId === readStringArg(args, "dataset_id"))),
+    );
+    if (same)
+      return {
+        ok: false,
+        code: "VALIDATION_ERROR",
+        field: "widget_id",
+        message: "Gunakan komponen yang sudah tersedia.",
+        suggestions: [same.id],
+      };
+  }
 
   if (
     toolName === "profile_dataset" ||

@@ -410,7 +410,16 @@ async function hydrateWorkspace(
     sesudah: (row.afterValue as Record<string, unknown> | null) ?? null,
     ...(row.refActionId ? { refActionId: row.refActionId } : {}),
     ...(row.undoSnapshot
-      ? { undoSnapshot: row.undoSnapshot as AuditLogEntry["undoSnapshot"] }
+      ? {
+          undoSnapshot:
+            (row.undoSnapshot as { kind?: string }).kind === "records"
+              ? {
+                  kind: "records" as const,
+                  target: row.target,
+                  previousValue: {},
+                }
+              : (row.undoSnapshot as AuditLogEntry["undoSnapshot"]),
+        }
       : {}),
     ...(undoneByAuditId.has(row.id)
       ? { undoneAt: undoneByAuditId.get(row.id) }

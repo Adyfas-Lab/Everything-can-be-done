@@ -188,6 +188,24 @@ export const createDatasetTool = tool(
 
     // Records datasets are schema-only from AI; rows come strictly from user submit_form/import_records.
     if (effectiveKind === "records") {
+      const match = [...snapshot.components.values()].find((w) => {
+        const d = w.datasetId ? snapshot.datasets.get(w.datasetId) : null;
+        return (
+          w.componentType === "table" &&
+          d &&
+          d.kind !== "derived" &&
+          (d.name.toLowerCase() === name.trim().toLowerCase() ||
+            columns.every((col) => d.columns.some((c) => c.name === col)))
+        );
+      });
+      if (match)
+        return JSON.stringify({
+          ok: false,
+          code: "VALIDATION_ERROR",
+          message: "Gunakan tabel yang cocok atau klarifikasi tujuannya.",
+          widget_id: match.id,
+          dataset_id: match.datasetId,
+        });
       if (rows && rows.length > 0) {
         return JSON.stringify({
           ok: false,

@@ -1,3 +1,5 @@
+import type { RecordChoice } from "@/lib/agent/record-choice";
+import { refreshRecords } from "./refresh";
 import { createHash } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { AppApiError } from "@/lib/api-error";
@@ -48,17 +50,26 @@ function isInputCompatibleWithColumn(
   if (column.type === "number") {
     return inputType === "number"
       ? { ok: true }
-      : { ok: false, message: `Column "${column.name}" requires input_type=number.` };
+      : {
+          ok: false,
+          message: `Column "${column.name}" requires input_type=number.`,
+        };
   }
   if (column.type === "boolean") {
     return inputType === "checkbox"
       ? { ok: true }
-      : { ok: false, message: `Column "${column.name}" requires input_type=checkbox.` };
+      : {
+          ok: false,
+          message: `Column "${column.name}" requires input_type=checkbox.`,
+        };
   }
   if (column.type === "date") {
     return inputType === "date"
       ? { ok: true }
-      : { ok: false, message: `Column "${column.name}" requires input_type=date.` };
+      : {
+          ok: false,
+          message: `Column "${column.name}" requires input_type=date.`,
+        };
   }
   if (inputType === "text" || inputType === "select") {
     return { ok: true };
@@ -82,6 +93,7 @@ export async function configureRecordFlowService(params: {
     target_table_widget_id: string;
     target_column: string;
   }>;
+  choices: Record<string, RecordChoice>;
   removeBindingIds?: string[];
 }) {
   if (params.bindings.length > MAX_FORM_FIELDS) {
@@ -152,7 +164,11 @@ export async function configureRecordFlowService(params: {
         );
       }
       const targetComp = compMap.get(b.target_table_widget_id);
-      if (!targetComp || targetComp.componentType !== "table" || !targetComp.datasetId) {
+      if (
+        !targetComp ||
+        targetComp.componentType !== "table" ||
+        !targetComp.datasetId
+      ) {
         throw new AppApiError(
           "RECORD_TARGET_INVALID",
           `Target widget "${b.target_table_widget_id}" must be a table bound to a records dataset.`,
@@ -160,7 +176,7 @@ export async function configureRecordFlowService(params: {
         );
       }
       const targetDs = dsMap.get(targetComp.datasetId);
-      if (!targetDs || targetDs.kind !== "records") {
+      if (!targetDs || !["raw", "records"].includes(targetDs.kind)) {
         throw new AppApiError(
           "RECORD_TARGET_INVALID",
           `Target dataset for "${targetComp.title}" must have kind='records'.`,
@@ -194,6 +210,65 @@ export async function configureRecordFlowService(params: {
       );
     }
 
+    const changed: string[] = [];
+    for (const id of new Set(
+      params.bindings.map(
+        (b) => compMap.get(b.target_table_widget_id)!.datasetId!,
+      ),
+    )) {
+      const ds = dsMap.get(id)!;
+      const choice = params.choices[id];
+      if (
+        !choice ||
+        choice.version !== ds.version ||
+        choice.rowCount !== ds.rowCount
+      )
+        throw new AppApiError(
+          "VALIDATION_ERROR",
+          "Isi tabel berubah. Minta keputusan baru.",
+          409,
+        );
+      const replace = choice.mode === "replace";
+
+      const oldRows = replace
+        ? await tx
+            .select({ data: datasetRows.data })
+            .from(datasetRows)
+            .where(eq(datasetRows.datasetId, id))
+            .orderBy(datasetRows.rowIndex)
+        : [];
+      await appendAuditLog(tx, {
+        workspaceId: params.workspaceId,
+        actor: "user",
+        actorId: params.actorId,
+        action: "records." + choice.mode,
+        target: id,
+        beforeValue: {
+          kind: ds.kind,
+          version: ds.version,
+          rowCount: ds.rowCount,
+        },
+        ...(replace
+          ? {
+              undoSnapshot: {
+                kind: "records" as const,
+                target: id,
+                previousValue: { rows: oldRows.map((r) => r.data) },
+              },
+            }
+          : {}),
+        afterValue: { kind: "records", rowCount: replace ? 0 : ds.rowCount },
+      });
+      if (ds.kind === "records" && !replace) continue;
+      if (replace)
+        await tx.delete(datasetRows).where(eq(datasetRows.datasetId, id));
+      await tx
+        .update(datasets)
+        .set({ kind: "records", rowCount: replace ? 0 : ds.rowCount })
+        .where(eq(datasets.id, id));
+      changed.push(id);
+    }
+    const analysis = await refreshRecords(tx, params.workspaceId, changed);
     let formId = params.formId;
     if (formId) {
       const [existingForm] = await tx
@@ -208,14 +283,22 @@ export async function configureRecordFlowService(params: {
         )
         .limit(1);
       if (!existingForm) {
-        throw new AppApiError("FORM_NOT_FOUND", `Form "${formId}" not found.`, 404);
+        throw new AppApiError(
+          "FORM_NOT_FOUND",
+          `Form "${formId}" not found.`,
+          404,
+        );
       }
       await tx
         .update(canvasForms)
         .set({
           ...(params.title ? { title: params.title.trim() } : {}),
-          ...(params.description !== undefined ? { description: params.description } : {}),
-          ...(params.submitLabel ? { submitLabel: params.submitLabel.trim() } : {}),
+          ...(params.description !== undefined
+            ? { description: params.description }
+            : {}),
+          ...(params.submitLabel
+            ? { submitLabel: params.submitLabel.trim() }
+            : {}),
           updatedAt: new Date(),
         })
         .where(eq(canvasForms.id, formId));
@@ -245,7 +328,9 @@ export async function configureRecordFlowService(params: {
         );
     }
 
-    const inputIds = Array.from(new Set(params.bindings.map((b) => b.input_widget_id)));
+    const inputIds = Array.from(
+      new Set(params.bindings.map((b) => b.input_widget_id)),
+    );
     for (let i = 0; i < inputIds.length; i += 1) {
       await tx
         .insert(canvasFormInputs)
@@ -272,7 +357,8 @@ export async function configureRecordFlowService(params: {
     for (const b of params.bindings) {
       const inputComp = compMap.get(b.input_widget_id)!;
       const isFile =
-        ((inputComp.props as Record<string, unknown>) ?? {}).input_type === "file";
+        ((inputComp.props as Record<string, unknown>) ?? {}).input_type ===
+        "file";
       const relationKind: "record_field" | "dataset_feed" = isFile
         ? "dataset_feed"
         : "record_field";
@@ -311,7 +397,7 @@ export async function configureRecordFlowService(params: {
       });
     }
 
-    return { form_id: formId, bindings: createdBindings };
+    return { form_id: formId, bindings: createdBindings, analysis };
   });
 }
 
@@ -319,7 +405,9 @@ function validateAndNormalizeFieldValue(
   inputId: string,
   props: Record<string, unknown>,
   raw: unknown,
-): { ok: true; value: InputFieldValue } | { ok: false; error: FieldValidationError } {
+):
+  | { ok: true; value: InputFieldValue }
+  | { ok: false; error: FieldValidationError } {
   const required = props.required === true;
   const inputType = String(props.input_type ?? "text");
 
@@ -400,7 +488,9 @@ function validateAndNormalizeFieldValue(
   }
 
   if (inputType === "select") {
-    const options = Array.isArray(props.options) ? (props.options as string[]) : [];
+    const options = Array.isArray(props.options)
+      ? (props.options as string[])
+      : [];
     if (typeof raw !== "string" || !options.includes(raw)) {
       return {
         ok: false,
@@ -501,7 +591,11 @@ export async function submitFormService(params: {
       .limit(1);
 
     if (!form) {
-      throw new AppApiError("FORM_NOT_FOUND", `Form "${params.formId}" not found.`, 404);
+      throw new AppApiError(
+        "FORM_NOT_FOUND",
+        `Form "${params.formId}" not found.`,
+        404,
+      );
     }
 
     const formInputs = await tx
@@ -515,7 +609,11 @@ export async function submitFormService(params: {
       );
     const inputIds = formInputs.map((fi) => fi.inputComponentId);
     if (inputIds.length === 0) {
-      throw new AppApiError("VALIDATION_ERROR", "Form has no configured inputs.", 400);
+      throw new AppApiError(
+        "VALIDATION_ERROR",
+        "Form has no configured inputs.",
+        400,
+      );
     }
 
     const compRows = await tx
@@ -573,12 +671,9 @@ export async function submitFormService(params: {
     }
 
     if (fieldErrors.length > 0) {
-      throw new AppApiError(
-        "VALIDATION_ERROR",
-        "Validasi form gagal.",
-        400,
-        { fieldErrors },
-      );
+      throw new AppApiError("VALIDATION_ERROR", "Validasi form gagal.", 400, {
+        fieldErrors,
+      });
     }
 
     // Group server-derived target tables strictly from saved canvas_links.
@@ -587,7 +682,8 @@ export async function submitFormService(params: {
       const targetComp = compMap.get(link.targetComponentId);
       if (!targetComp || !targetComp.datasetId) continue;
       const colName =
-        typeof (link.config as Record<string, unknown>)?.target_column === "string"
+        typeof (link.config as Record<string, unknown>)?.target_column ===
+        "string"
           ? ((link.config as Record<string, unknown>).target_column as string)
           : link.targetPort.startsWith("column:")
             ? link.targetPort.slice(7)
@@ -608,7 +704,8 @@ export async function submitFormService(params: {
       );
     }
 
-    const insertedTargets: Array<{ dataset_id: string; row_index: number }> = [];
+    const insertedTargets: Array<{ dataset_id: string; row_index: number }> =
+      [];
     for (const [datasetId, rowData] of rowsByDataset.entries()) {
       const [ds] = await tx
         .select()
@@ -662,6 +759,11 @@ export async function submitFormService(params: {
     }
 
     const summaryResult = {
+      analysis: await refreshRecords(
+        tx,
+        params.workspaceId,
+        insertedTargets.map((t) => t.dataset_id),
+      ),
       form_id: form.id,
       targets: insertedTargets,
     };
@@ -710,7 +812,11 @@ export async function importRecordsService(params: {
   const db = getDb();
   const fileRow = await findFileById(db, params.workspaceId, params.fileId);
   if (!fileRow) {
-    throw new AppApiError("FILE_NOT_FOUND", `File "${params.fileId}" not found.`, 404);
+    throw new AppApiError(
+      "FILE_NOT_FOUND",
+      `File "${params.fileId}" not found.`,
+      404,
+    );
   }
   if (!isSupportedTabularFileName(fileRow.name)) {
     throw new AppApiError(
@@ -778,7 +884,13 @@ export async function importRecordsService(params: {
   }
 
   const payloadHash = createHash("sha256")
-    .update(JSON.stringify({ fileId: params.fileId, datasetId: params.datasetId, mapping: params.mapping }))
+    .update(
+      JSON.stringify({
+        fileId: params.fileId,
+        datasetId: params.datasetId,
+        mapping: params.mapping,
+      }),
+    )
     .digest("hex");
 
   return db.transaction(async (tx) => {
@@ -835,12 +947,17 @@ export async function importRecordsService(params: {
 
     await tx
       .update(datasets)
-      .set({ rowCount: sql`${datasets.rowCount} + ${validated.validRows.length}` })
+      .set({
+        rowCount: sql`${datasets.rowCount} + ${validated.validRows.length}`,
+      })
       .where(eq(datasets.id, params.datasetId));
 
     const summary = {
       ok: true,
       mode: "commit" as const,
+      analysis: await refreshRecords(tx, params.workspaceId, [
+        params.datasetId,
+      ]),
       dataset_id: params.datasetId,
       file_id: params.fileId,
       inserted_count: validated.validRows.length,
@@ -861,7 +978,10 @@ export async function importRecordsService(params: {
       actorId: params.actorId,
       action: "records.imported",
       target: params.datasetId,
-      afterValue: { file_id: params.fileId, inserted_count: validated.validRows.length },
+      afterValue: {
+        file_id: params.fileId,
+        inserted_count: validated.validRows.length,
+      },
     });
 
     return {
