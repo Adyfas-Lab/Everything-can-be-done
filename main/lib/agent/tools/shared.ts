@@ -1,3 +1,4 @@
+import { publicText, safeFailure } from "@/lib/tool-presentation";
 import { z } from "zod";
 import { AppApiError } from "@/lib/api-error";
 import { CONFIG_PROPS_SCHEMAS, validateComponentConfigProps } from "@/lib/ai-ui/schemas";
@@ -139,6 +140,8 @@ export function toStructuredToolError(
   err: unknown,
   fallbackMessage = "Tool execution failed.",
 ): StructuredToolError {
+  if (!(err instanceof AppApiError) || err.status >= 500)
+    console.error(fallbackMessage, { run_id: getRunContext()?.runId, err });
   if (err instanceof AppApiError) {
     const details =
       typeof err.details === "object" && err.details !== null
@@ -157,15 +160,17 @@ export function toStructuredToolError(
       ok: false,
       code,
       ...(field ? { field } : {}),
-      message: err.message,
+      message: err.status >= 500 ? safeFailure : publicText(err.message),
       ...(suggestions && suggestions.length > 0 ? { suggestions } : {}),
-      ...(err.details !== undefined ? { details: err.details } : {}),
+      ...(err.status < 500 && err.details !== undefined
+        ? { details: err.details }
+        : {}),
     };
   }
   return {
     ok: false,
     code: "INTERNAL_ERROR",
-    message: err instanceof Error ? err.message : fallbackMessage,
+    message: safeFailure,
   };
 }
 

@@ -1,3 +1,4 @@
+import { publicText } from "@/lib/tool-presentation";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { toIso } from "@/lib/db/mappers";
 import { messages, type MessageRow } from "@/lib/db/schema";
@@ -21,7 +22,7 @@ function mapMessage(row: MessageRow): ThreadMessageDto {
     threadId: row.threadId,
     runId: row.runId ?? null,
     role: row.role as ThreadMessageDto["role"],
-    content: row.content,
+    content: row.role === "assistant" ? publicText(row.content) : row.content,
     attachments: (row.attachments as unknown[]) ?? [],
     createdAt: toIso(row.createdAt),
   };

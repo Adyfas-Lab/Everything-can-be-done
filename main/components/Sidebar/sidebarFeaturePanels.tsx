@@ -1,4 +1,5 @@
 "use client";
+import { publicText, toolLabel } from "@/lib/tool-presentation";
 
 import { useRef, useState } from "react";
 import type { AnalysisTemplateId, FileJenis } from "@/lib/analysis";
@@ -240,7 +241,9 @@ export function SidebarFeaturePanels({
             className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-60"
           >
             <RefreshCw {...iconProps} />
-            {isMutatingWorkspace ? "Memuat data demo..." : "Muat data demo bisnis"}
+            {isMutatingWorkspace
+              ? "Memuat data demo..."
+              : "Muat data demo bisnis"}
           </button>
         </div>
       )}
@@ -249,10 +252,7 @@ export function SidebarFeaturePanels({
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <FileSpreadsheet
-                {...iconProps}
-                className="h-4 w-4 text-accent"
-              />
+              <FileSpreadsheet {...iconProps} className="h-4 w-4 text-accent" />
               <span className="text-[13px] font-medium text-ink">
                 Unggah & data file
               </span>
@@ -464,7 +464,7 @@ export function SidebarFeaturePanels({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate font-mono font-medium text-ink">
-                          {trace.tool}
+                          {toolLabel(trace.tool)}
                         </span>
                         <span
                           className={`shrink-0 text-xs font-medium ${
@@ -484,7 +484,7 @@ export function SidebarFeaturePanels({
                       </div>
                       {trace.ringkasan && (
                         <p className="mt-1 truncate text-xs text-ink-secondary">
-                          {trace.ringkasan}
+                          {publicText(trace.ringkasan)}
                         </p>
                       )}
                     </div>

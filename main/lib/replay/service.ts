@@ -1,3 +1,4 @@
+import { publicText } from "@/lib/tool-presentation";
 import { eq, asc, and } from "drizzle-orm";
 import { listThreadDatasets } from "@/lib/db/repositories/generic-datasets";
 import { listThreadMessages } from "@/lib/db/repositories/messages";
@@ -70,7 +71,9 @@ export async function replayThreadSession(
       toolName: t.toolName,
       status: t.status,
       durationMs: t.durationMs,
-      resultSummary: t.resultSummary,
+      resultSummary: t.resultSummary
+        ? publicText(t.resultSummary)
+        : t.resultSummary,
       createdAt: t.createdAt.toISOString(),
     })),
     revisions,

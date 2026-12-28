@@ -1,3 +1,4 @@
+import { publicText, safeFailure } from "@/lib/tool-presentation";
 export type ApiErrorCode =
   | "UNAUTHENTICATED"
   | "FORBIDDEN"
@@ -99,8 +100,14 @@ export function jsonError(
 
 export function apiErrorToResponse(err: unknown): Response {
   if (err instanceof AppApiError) {
-    return jsonError(err.code, err.message, err.status, err.details);
+    return jsonError(
+      err.code,
+      err.status >= 500 ? safeFailure : publicText(err.message),
+      err.status,
+      err.status < 500 ? err.details : undefined,
+    );
   }
+  if (missingSchema(err)) return jsonError("DB_UNAVAILABLE", schemaNotice, 503);
   if (isDbConnectionError(err)) {
     return jsonError(
       "DB_UNAVAILABLE",
@@ -158,4 +165,14 @@ export function isDbConnectionError(err: unknown): boolean {
     return isDbConnectionError(withCode.cause);
   }
   return false;
+}
+
+export const schemaNotice =
+  "Fitur belum tersedia. Minta administrator memeriksa migrasi database.";
+export function missingSchema(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  return (
+    ["42P01", "42703"].includes(String((err as { code?: string }).code)) ||
+    (err.cause !== err && missingSchema(err.cause))
+  );
 }

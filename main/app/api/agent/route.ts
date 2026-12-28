@@ -1,3 +1,5 @@
+import { safeFailure } from "@/lib/tool-presentation";
+import { missingSchema, schemaNotice } from "@/lib/api-error";
 import { z } from "zod";
 import {
   ResumePayloadSchema,
@@ -8,11 +10,7 @@ import {
   normalizeResumePayload,
   resumeAgent,
 } from "@/lib/agent";
-import {
-  AppApiError,
-  apiErrorToResponse,
-  jsonError,
-} from "@/lib/api-error";
+import { AppApiError, apiErrorToResponse, jsonError } from "@/lib/api-error";
 import { checkSameOrigin, requireUser } from "@/lib/auth/server";
 import { getDb } from "@/lib/db/client";
 import { findActionById } from "@/lib/db/repositories/actions";
@@ -90,43 +88,88 @@ export async function POST(request: Request) {
     const modelName = isLlmMode ? getAgentModelName() : null;
     const limiterEnabled = isTokenLimiterEnabled();
     const quotaManager = limiterEnabled ? createDbQuotaManager() : undefined;
-    let mode: "message" | "resume" = "message" in parsed.data ? "message" : "resume";
+    let mode: "message" | "resume" =
+      "message" in parsed.data ? "message" : "resume";
 
     let normalizedResume: unknown;
 
     if (mode === "message" && "message" in parsed.data) {
       if (parsed.data.threadId) {
-        const owned = await getOwnedThread(db, context.workspaceId, parsed.data.threadId);
+        const owned = await getOwnedThread(
+          db,
+          context.workspaceId,
+          parsed.data.threadId,
+        );
         if (!owned) {
-          throw new AppApiError("THREAD_NOT_FOUND", "Conversation not found.", 404);
+          throw new AppApiError(
+            "THREAD_NOT_FOUND",
+            "Conversation not found.",
+            404,
+          );
         }
         threadId = owned.id;
 
         const pendingInterrupts = await getThreadPendingInterrupts(threadId);
+        if (
+          pendingInterrupts.some((p) =>
+            (p as { decision_id?: string })?.decision_id?.startsWith(
+              "records:",
+            ),
+          )
+        )
+          throw new AppApiError(
+            "APPROVAL_REQUIRED",
+            "Pilih Pertahankan atau Ganti pada kartu keputusan.",
+            409,
+          );
         if (pendingInterrupts.length > 0) {
           mode = "resume";
           normalizedResume = { answer: parsed.data.message };
         }
       } else {
-        const created = await createThread(db, { workspaceId: context.workspaceId });
+        const created = await createThread(db, {
+          workspaceId: context.workspaceId,
+        });
         threadId = created.id;
       }
     } else if ("resume" in parsed.data) {
-      const owned = await getOwnedThread(db, context.workspaceId, parsed.data.threadId);
+      const owned = await getOwnedThread(
+        db,
+        context.workspaceId,
+        parsed.data.threadId,
+      );
       if (!owned) {
-        throw new AppApiError("THREAD_NOT_FOUND", "Conversation not found.", 404);
+        throw new AppApiError(
+          "THREAD_NOT_FOUND",
+          "Conversation not found.",
+          404,
+        );
       }
       threadId = owned.id;
 
-      if (parsed.data.resume.kind === "approval" && parsed.data.resume.action_id) {
-        const action = await findActionById(db, context.workspaceId, parsed.data.resume.action_id);
+      if (
+        parsed.data.resume.kind === "approval" &&
+        parsed.data.resume.action_id
+      ) {
+        const action = await findActionById(
+          db,
+          context.workspaceId,
+          parsed.data.resume.action_id,
+        );
         if (!action) {
-          throw new AppApiError("ACTION_NOT_FOUND", "Action proposal not found.", 404);
+          throw new AppApiError(
+            "ACTION_NOT_FOUND",
+            "Action proposal not found.",
+            404,
+          );
         }
       }
 
       const pendingInterrupts = await getThreadPendingInterrupts(threadId);
-      normalizedResume = normalizeResumePayload(parsed.data.resume, pendingInterrupts);
+      normalizedResume = normalizeResumePayload(
+        parsed.data.resume,
+        pendingInterrupts,
+      );
     }
 
     if (quotaManager) {
@@ -203,9 +246,14 @@ export async function POST(request: Request) {
     if (runId && !finished) {
       const isQuota = err instanceof QuotaError;
       const status = isQuota ? "quota_exceeded" : "failed";
-      const errorCode = err instanceof AppApiError ? err.code : "AGENT_RUN_ERROR";
-      const errorMessage = err instanceof Error ? err.message : "Agent run failed.";
-      await finishAgentRun(db, runId, { status, errorCode, errorMessage }).catch(() => {});
+      const errorCode =
+        err instanceof AppApiError ? err.code : "AGENT_RUN_ERROR";
+      const errorMessage = missingSchema(err) ? schemaNotice : safeFailure;
+      await finishAgentRun(db, runId, {
+        status,
+        errorCode,
+        errorMessage,
+      }).catch(() => {});
       if (threadId) {
         await touchThread(db, threadId).catch(() => {});
       }
