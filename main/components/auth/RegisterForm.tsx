@@ -1,9 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
 import { registerAction } from "@/app/auth/actions";
 import { APP_NAME } from "@/lib/brand";
+import AuthLayout from "@/components/auth/AuthLayout";
+import PasswordInput from "@/components/auth/PasswordInput";
+import GoogleAuthButton from "@/components/auth/GoogleAuthButton";
 
 type RegisterFormProps = {
   nextPath: string;
@@ -11,31 +14,39 @@ type RegisterFormProps = {
 
 export function RegisterForm({ nextPath }: RegisterFormProps) {
   const [state, formAction, isPending] = useActionState(registerAction, null);
+
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+
   const loginHref =
     nextPath && nextPath !== "/workspace"
       ? `/auth/login?next=${encodeURIComponent(nextPath)}`
       : "/auth/login";
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-paper px-4 py-10">
-      <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-[0_8px_28px_rgba(24,35,52,0.06)] sm:p-8">
-        <div className="mb-6">
-          <div className="text-sm font-semibold tracking-tight text-accent-hover">
+    <AuthLayout
+      image="/images/auth/register.webp"
+      imageAlt="Register illustration"
+    >
+      <div className="w-full">
+        <div className="mb-8">
+          <p className="mb-3 text-sm font-semibold tracking-tight text-gray-900">
             {APP_NAME}
-          </div>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink">
-            Buat Akun {APP_NAME}
+          </p>
+
+          <h1 className="text-[28px] font-semibold tracking-tight text-gray-900">
+            Create Account
           </h1>
-          <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
-            Setiap akun mendapatkan satu ruang kerja pribadi untuk menganalisis
-            penjualan dan rekonsiliasi dana.
+
+          <p className="mt-2 text-sm leading-relaxed text-gray-500">
+            Create your account to get started with your personal workspace.
           </p>
         </div>
 
         {state?.error && (
           <div
             role="alert"
-            className="mb-4 rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-sm text-danger"
+            className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-600"
           >
             {state.error}
           </div>
@@ -44,37 +55,48 @@ export function RegisterForm({ nextPath }: RegisterFormProps) {
         {state?.message && (
           <div
             role="status"
-            className="mb-4 rounded-xl border border-positive/30 bg-positive-soft px-3.5 py-2.5 text-sm text-positive"
+            className="mb-4 rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-sm text-green-700"
           >
             {state.message}
           </div>
         )}
 
-        <form action={formAction} noValidate className="space-y-4">
+<GoogleAuthButton nextPath={nextPath} />
+
+<div className="my-6 flex items-center gap-4">
+  <div className="h-px flex-1 bg-[#E5E7EB]" />
+  <span className="text-xs font-medium text-gray-400">OR</span>
+  <div className="h-px flex-1 bg-[#E5E7EB]" />
+</div>
+
+        <form action={formAction} noValidate className="space-y-5">
           <input type="hidden" name="next" value={nextPath} />
 
           <div>
             <label
               htmlFor="register-email"
-              className="block text-sm font-medium text-ink"
+              className="mb-2 block text-[13px] font-medium text-gray-700"
             >
-              Email
+              Email Address
             </label>
+
             <input
               id="register-email"
               name="email"
               type="email"
               autoComplete="email"
               required
-              placeholder="email@contoh.id"
+              placeholder="Enter your email"
               aria-invalid={Boolean(state?.fieldErrors?.email)}
-              aria-describedby={
-                state?.fieldErrors?.email ? "register-email-error" : undefined
-              }
-              className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className={`h-[44px] w-full rounded-[10px] border bg-[#F9FAFB] px-3 text-[13px] text-gray-900 outline-none transition-all placeholder:text-gray-400 focus:border-gray-400 focus:ring-2 focus:ring-gray-100 ${
+                state?.fieldErrors?.email
+                  ? "border-red-400"
+                  : "border-[#E5E7EB]"
+              }`}
             />
+
             {state?.fieldErrors?.email && (
-              <p id="register-email-error" className="mt-1 text-xs text-danger">
+              <p className="mt-1 text-xs text-red-500">
                 {state.fieldErrors.email}
               </p>
             )}
@@ -82,31 +104,22 @@ export function RegisterForm({ nextPath }: RegisterFormProps) {
 
           <div>
             <label
-              htmlFor="register-password"
-              className="block text-sm font-medium text-ink"
+              htmlFor="new-password"
+              className="mb-2 block text-[13px] font-medium text-gray-700"
             >
-              Kata sandi
+              Password
             </label>
-            <input
-              id="register-password"
+
+            <PasswordInput
               name="password"
-              type="password"
-              autoComplete="new-password"
-              required
-              placeholder="Minimal 8 karakter"
-              aria-invalid={Boolean(state?.fieldErrors?.password)}
-              aria-describedby={
-                state?.fieldErrors?.password
-                  ? "register-password-error"
-                  : undefined
-              }
-              className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              value={password}
+              onChange={setPassword}
+              placeholder="Enter your password"
+              hasError={Boolean(state?.fieldErrors?.password)}
             />
+
             {state?.fieldErrors?.password && (
-              <p
-                id="register-password-error"
-                className="mt-1 text-xs text-danger"
-              >
+              <p className="mt-1 text-xs text-red-500">
                 {state.fieldErrors.password}
               </p>
             )}
@@ -114,31 +127,22 @@ export function RegisterForm({ nextPath }: RegisterFormProps) {
 
           <div>
             <label
-              htmlFor="register-confirm-password"
-              className="block text-sm font-medium text-ink"
+              htmlFor="confirmPassword"
+              className="mb-2 block text-[13px] font-medium text-gray-700"
             >
-              Konfirmasi kata sandi
+              Confirm Password
             </label>
-            <input
-              id="register-confirm-password"
+
+            <PasswordInput
               name="confirmPassword"
-              type="password"
-              autoComplete="new-password"
-              required
-              placeholder="Ulangi kata sandi"
-              aria-invalid={Boolean(state?.fieldErrors?.confirmPassword)}
-              aria-describedby={
-                state?.fieldErrors?.confirmPassword
-                  ? "register-confirm-error"
-                  : undefined
-              }
-              className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              value={confirmPassword}
+              onChange={setConfirmPassword}
+              placeholder="Confirm your password"
+              hasError={Boolean(state?.fieldErrors?.confirmPassword)}
             />
+
             {state?.fieldErrors?.confirmPassword && (
-              <p
-                id="register-confirm-error"
-                className="mt-1 text-xs text-danger"
-              >
+              <p className="mt-1 text-xs text-red-500">
                 {state.fieldErrors.confirmPassword}
               </p>
             )}
@@ -147,22 +151,22 @@ export function RegisterForm({ nextPath }: RegisterFormProps) {
           <button
             type="submit"
             disabled={isPending}
-            className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-accent-hover px-4 text-sm font-semibold text-white transition-colors hover:bg-[#1f56b8] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="mt-2 flex h-[46px] w-full items-center justify-center rounded-[10px] bg-gray-900 px-4 text-sm font-semibold text-white transition-colors hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {isPending ? "Membuat akun..." : "Daftar"}
+            {isPending ? "Creating account..." : "Create Account"}
           </button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-ink-secondary">
-          Sudah punya akun?{" "}
+        <p className="mt-7 text-center text-[13px] text-gray-500">
+          Already have an account?{" "}
           <Link
             href={loginHref}
-            className="font-medium text-accent-hover underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="font-semibold text-gray-900 hover:underline"
           >
-            Masuk di sini
+            Sign in
           </Link>
         </p>
       </div>
-    </main>
+    </AuthLayout>
   );
 }
