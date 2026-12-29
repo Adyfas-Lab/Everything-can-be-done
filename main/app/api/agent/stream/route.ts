@@ -179,6 +179,7 @@ export async function POST(request: Request) {
 
       let completion: AgentSseEvent | undefined;
       const send = (ev: AgentSseEvent) => {
+        if (ev.event === "plan_updated") finalMetrics.plan = ev.data.steps;
         if (closed) return;
         lastEventAtMs = performance.now();
         if (ev.event === "usage_updated") {
@@ -289,15 +290,20 @@ export async function POST(request: Request) {
                 const pendingInterrupts =
                   await getThreadPendingInterrupts(nextThreadId);
                 if (
-                  pendingInterrupts.some((p) =>
-                    (p as DecisionEventPayload)?.decision_id?.startsWith(
-                      "records:",
-                    ),
+                  pendingInterrupts.some(
+                    (p) =>
+                      (p as { kind?: string })?.kind === "approval" ||
+                      (p as { decision_id?: string })?.decision_id?.startsWith(
+                        "source:",
+                      ) ||
+                      (p as DecisionEventPayload)?.decision_id?.startsWith(
+                        "records:",
+                      ),
                   )
                 )
                   throw new AppApiError(
                     "APPROVAL_REQUIRED",
-                    "Pilih Pertahankan atau Ganti pada kartu keputusan.",
+                    "Gunakan tombol keputusan yang tersedia di percakapan.",
                     409,
                   );
                 if (pendingInterrupts.length > 0) {
@@ -449,7 +455,7 @@ export async function POST(request: Request) {
         );
 
         runTotal = result.usage;
-        finalMetrics = result.metrics as unknown as Record<string, unknown>;
+        finalMetrics = { ...result.metrics, ...finalMetrics };
         finalStatus = result.status;
         const runErrorCode = result.errorCode ?? result.budgetCode;
         if (result.status === "partial" && runErrorCode) {

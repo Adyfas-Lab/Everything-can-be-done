@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { tool } from "@langchain/core/tools";
 import { interrupt } from "@langchain/langgraph";
 import { z } from "zod";
@@ -103,7 +104,52 @@ export const updatePlanTool = tool(
 export const requestDecisionTool = tool(
   async ({ kind, question, reason, options, impact, target }) => {
     const { workspaceId, threadId, actorId, snapshot } = requireContext();
-    const decisionId = `dec_${crypto.randomUUID().slice(0, 8)}`;
+    if (kind === "approval" && target && snapshot.canvases.has(target))
+      return JSON.stringify({
+        ok: false,
+        code: "VALIDATION_ERROR",
+        message:
+          "Specify the operation and target. For deletion use delete_canvas:<canvas UUID>.",
+      });
+    const deletion =
+      kind === "approval" && target?.startsWith("delete_canvas:")
+        ? snapshot.canvases.get(target.slice("delete_canvas:".length))
+        : undefined;
+    if (
+      kind === "approval" &&
+      target?.startsWith("delete_canvas:") &&
+      !deletion
+    )
+      return JSON.stringify({
+        ok: false,
+        code: "NOT_FOUND",
+        message: "Pilih kanvas yang masih tersedia.",
+      });
+    const ids = [...snapshot.components.values()]
+      .filter((c) => c.canvasId === deletion?.id)
+      .map((c) => c.id)
+      .sort();
+    const scope = deletion
+      ? createHash("sha256")
+          .update(
+            JSON.stringify([
+              workspaceId,
+              threadId,
+              actorId,
+              target,
+              deletion.name,
+              ids,
+            ]),
+          )
+          .digest("hex")
+      : undefined;
+    if (deletion) {
+      question = "Hapus kanvas “" + deletion.name + "”?";
+      reason =
+        "Kanvas dan " + ids.length + " komponen di dalamnya akan dihapus.";
+      impact = { summary: "Data sumber dan kanvas lain tetap tersedia." };
+    }
+    let decisionId = `dec_${crypto.randomUUID()}`;
 
     log.info("decision.requested", {
       decision_id: decisionId,
@@ -113,6 +159,7 @@ export const requestDecisionTool = tool(
     });
 
     const payload = {
+      scope,
       decision_id: decisionId,
       kind,
       question,
@@ -123,10 +170,40 @@ export const requestDecisionTool = tool(
     };
 
     const rawAnswer = interrupt(payload);
+    const confirmed = rawAnswer as {
+      decision_id?: string;
+      target?: string;
+      scope?: string;
+      approved?: boolean;
+      decision?: string;
+    };
+    if (kind === "approval") {
+      if (
+        !confirmed?.decision_id ||
+        confirmed.target !== target ||
+        confirmed.scope !== scope
+      ) {
+        return JSON.stringify({
+          ok: false,
+          code: "VALIDATION_ERROR",
+          decisionResult:
+            "Persetujuan sudah tidak sesuai dengan kondisi kanvas. Tidak ada perubahan.",
+        });
+      }
+      decisionId = confirmed.decision_id;
+    }
     const parsedAnswer: { answer: unknown; approved?: boolean; note?: string } =
-      typeof rawAnswer === "object" && rawAnswer !== null && "answer" in rawAnswer
-        ? (rawAnswer as { answer: unknown; approved?: boolean; note?: string })
-        : { answer: rawAnswer };
+      kind === "approval"
+        ? { answer: confirmed.decision, approved: confirmed.approved === true }
+        : typeof rawAnswer === "object" &&
+            rawAnswer !== null &&
+            "answer" in rawAnswer
+          ? (rawAnswer as {
+              answer: unknown;
+              approved?: boolean;
+              note?: string;
+            })
+          : { answer: rawAnswer };
 
     const approved =
       typeof parsedAnswer.approved === "boolean"
@@ -139,15 +216,53 @@ export const requestDecisionTool = tool(
       snapshot.approvedTargets.add(target);
     }
 
-    await saveAnswerOnce(getDb(), {
+    const saved = await saveAnswerOnce(getDb(), {
       workspaceId,
       threadId,
       questionId: decisionId,
       field: kind,
       answer: parsedAnswer.answer,
       answeredBy: actorId || null,
-    }).catch(() => {});
-
+    });
+    if (deletion && target) {
+      if (saved.existed || !approved) {
+        snapshot.approvedTargets.delete(target);
+        return JSON.stringify({
+          ok: true,
+          decisionResult: saved.existed
+            ? "Keputusan sudah diproses."
+            : "Penghapusan dibatalkan. Kanvas tetap tersedia.",
+        });
+      }
+      const args = { canvas_id: deletion.id };
+      const guard = validateToolCall("delete_canvas", args, snapshot);
+      if (guard) return JSON.stringify(guard);
+      try {
+        const result = JSON.parse(String(await deleteCanvasTool.invoke(args)));
+        if (!result.ok) throw new Error("Canvas removal rejected");
+        return JSON.stringify({
+          ok: true,
+          decisionResult:
+            "Kanvas “" +
+            deletion.name +
+            "” dan " +
+            result.removed_component_count +
+            " komponennya telah dihapus. Data sumber dan kanvas lain tetap tersedia.",
+        });
+      } catch (error) {
+        log.error("canvas.delete", {
+          error: String(error),
+          canvas_id: deletion.id,
+        });
+        return JSON.stringify({
+          ok: false,
+          decisionResult:
+            "Penghapusan belum dapat dikonfirmasi. Muat ulang kanvas untuk memeriksa hasilnya.",
+        });
+      } finally {
+        snapshot.approvedTargets.delete(target);
+      }
+    }
     log.info("decision.answered", {
       decision_id: decisionId,
       kind,

@@ -262,6 +262,9 @@ export async function listCanvasesService(params: { workspaceId: string }) {
 }
 
 export async function deleteCanvasService(params: {
+  threadId: string;
+  expectedName: string | undefined;
+  expectedIds: string[];
   workspaceId: string;
   actorId: string;
   canvasId: string;
@@ -283,6 +286,15 @@ export async function deleteCanvasService(params: {
       params.workspaceId,
       params.canvasId,
     );
+    if (
+      frame.threadId !== params.threadId ||
+      frame.name !== params.expectedName ||
+      removedComponents
+        .map((c) => c.id)
+        .sort()
+        .join() !== params.expectedIds.join()
+    )
+      throw new AppApiError("VALIDATION_ERROR", "Kanvas telah berubah.", 409);
     await deleteFrameRow(tx, params.workspaceId, params.canvasId);
     await insertCanvasRevision(tx, {
       workspaceId: params.workspaceId,

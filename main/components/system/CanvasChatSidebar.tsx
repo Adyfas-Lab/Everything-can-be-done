@@ -7,7 +7,7 @@ import { SidebarHeader } from "@/components/Sidebar/SidebarHeader";
 import { SidebarMessageList } from "@/components/Sidebar/SidebarMessageList";
 import type { PendingChatFile } from "@/lib/chat-attachments";
 import { ApprovalCard } from "./ApprovalCard";
-import { PlanPanel } from "./PlanPanel";
+
 import { QuestionCard } from "./QuestionCard";
 import { useWorkspace } from "./WorkspaceContext";
 
@@ -35,7 +35,7 @@ export function CanvasChatSidebar({
     sendMessage,
     answerQuestion,
     decideApprovalInterrupt,
-    planSteps,
+
     followup,
     resolveRun,
     pendingQuestion,
@@ -52,7 +52,7 @@ export function CanvasChatSidebar({
 
   const hasExtras =
     !accountActive ||
-    planSteps.length > 0 ||
+
     Boolean(pendingQuestion) ||
     Boolean(pendingApproval);
 
@@ -93,63 +93,65 @@ export function CanvasChatSidebar({
           phaseState={phaseState}
           phaseLabel={phaseLabel}
           phaseElapsedMs={phaseElapsedMs}
-        />
-
-        {followup && resolveRun && (
-          <div className="mx-3 mb-2 rounded-xl border border-line bg-white p-3 text-xs">
-            <p className="mb-2">
-              {followup.action === "continue"
-                ? "Sebagian pekerjaan sudah selesai."
-                : "Proses terhenti."}{" "}
-              Melanjutkan memakai satu kuota proses.
-            </p>
-            <button
-              disabled={isRunning || !accountActive}
-              className="rounded-lg bg-blue-600 px-3 py-2 text-white disabled:opacity-50"
-              onClick={() => void resolveRun(false)}
-            >
-              {followup.action === "continue" ? "Lanjutkan" : "Coba lagi"}
-            </button>
-            <button
-              disabled={isRunning}
-              className="ml-2 px-2 py-2"
-              onClick={() => void resolveRun(true)}
-            >
-              Sudah cukup
-            </button>
-          </div>
-        )}
-        {hasExtras && (
-          <div className="max-h-60 space-y-2.5 overflow-y-auto border-t border-line bg-surface-warm/70 px-3 py-2.5">
-            {!accountActive && (
-              <div
-                role="alert"
-                className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-xs font-medium text-danger"
+          interactionKey={
+            pendingQuestion?.decision_id ??
+            pendingApproval?.decision_id ??
+            followup?.runId
+          }
+        >
+          {followup && resolveRun && (
+            <div className="mb-2 py-2 text-xs">
+              <p className="mb-2">
+                {followup.action === "continue"
+                  ? "Sebagian pekerjaan sudah selesai."
+                  : "Proses terhenti."}{" "}
+                Melanjutkan memakai satu kuota proses.
+              </p>
+              <button
+                disabled={isRunning || !accountActive}
+                className="rounded-lg bg-blue-600 px-3 py-2 text-white disabled:opacity-50"
+                onClick={() => void resolveRun(false)}
               >
-                Akun nonaktif. Hubungi admin untuk mengaktifkan kembali.
-              </div>
-            )}
+                {followup.action === "continue" ? "Lanjutkan" : "Coba lagi"}
+              </button>
+              <button
+                disabled={isRunning}
+                className="ml-2 px-2 py-2"
+                onClick={() => void resolveRun(true)}
+              >
+                Sudah cukup
+              </button>
+            </div>
+          )}
+          {hasExtras && (
+            <div className="space-y-2.5">
+              {!accountActive && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-xs font-medium text-danger"
+                >
+                  Akun nonaktif. Hubungi admin untuk mengaktifkan kembali.
+                </div>
+              )}
 
-            {pendingQuestion && (
-              <QuestionCard
-                question={pendingQuestion}
-                disabled={isRunning || !accountActive}
-                onAnswer={answerQuestion}
-              />
-            )}
+              {pendingQuestion && (
+                <QuestionCard
+                  question={pendingQuestion}
+                  disabled={isRunning || !accountActive}
+                  onAnswer={answerQuestion}
+                />
+              )}
 
-            {pendingApproval && (
-              <ApprovalCard
-                approval={pendingApproval}
-                disabled={isRunning || !accountActive}
-                onDecide={decideApprovalInterrupt}
-              />
-            )}
-
-            {planSteps.length > 0 && <PlanPanel steps={planSteps} />}
-          </div>
-        )}
-
+              {pendingApproval && (
+                <ApprovalCard
+                  approval={pendingApproval}
+                  disabled={isRunning || !accountActive}
+                  onDecide={decideApprovalInterrupt}
+                />
+              )}
+            </div>
+          )}
+        </SidebarMessageList>
         <div className="flex items-center justify-between gap-2 border-t border-line bg-white/80 px-3 py-1.5 text-[11px] text-ink-secondary">
           <span className="truncate">
             {!accountActive ? "Akun nonaktif" : "Siap membantu analisis"}
@@ -163,19 +165,26 @@ export function CanvasChatSidebar({
 
         <SidebarComposer
           onSend={handleSend}
-          disabled={isRunning || !accountActive}
+          disabled={
+            isRunning ||
+            !accountActive ||
+            !!pendingApproval ||
+            !!pendingQuestion
+          }
           disabledReason={
-            !accountActive
-              ? "Akun nonaktif. Pengiriman pesan dimatikan."
-              : isRunning
-                ? `${phaseState === "working" ? "Working" : "Thinking"}${
-                    phaseLabel ? ` · ${phaseLabel}` : ""
-                  }${
-                    phaseElapsedMs
-                      ? ` · ${Math.max(1, Math.round(phaseElapsedMs / 1000))}s`
-                      : ""
-                  }`
-                : undefined
+            pendingApproval || pendingQuestion
+              ? "Selesaikan pilihan di percakapan."
+              : !accountActive
+                ? "Akun nonaktif. Pengiriman pesan dimatikan."
+                : isRunning
+                  ? `${phaseState === "working" ? "Working" : "Thinking"}${
+                      phaseLabel ? ` · ${phaseLabel}` : ""
+                    }${
+                      phaseElapsedMs
+                        ? ` · ${Math.max(1, Math.round(phaseElapsedMs / 1000))}s`
+                        : ""
+                    }`
+                  : undefined
           }
         />
       </aside>

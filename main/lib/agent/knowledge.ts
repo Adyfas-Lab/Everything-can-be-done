@@ -20,7 +20,8 @@ const examples: Record<string, string> = {
   delete_canvas: "Hapus halaman disetujui → status",
   create_widget: "Grafik baru bila belum ada → ID komponen",
   update_widget: "Ganti judul atau binding → komponen yang sama",
-  move_widget: "Ubah posisi → tata letak",
+  move_widget:
+    "Urutkan atau pindahkan grup formulir ke kanvas lain → posisi baru",
   delete_widget: "Buang komponen yang diminta → status",
   link_canvases: "Tautkan nilai antarport → ID tautan",
   unlink_canvases: "Lepas tautan nilai → status",

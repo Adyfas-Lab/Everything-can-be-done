@@ -433,9 +433,7 @@ export function resolveBoundWidget(
           },
         ],
         datasetVersion: `${dataset.name} v${dataset.version}`,
-        formulaSummary: dataset.provenance?.query
-          ? JSON.stringify(dataset.provenance.query)
-          : "Raw ingested dataset",
+        formulaSummary: undefined,
         selfCheck: null,
       },
       error: null,

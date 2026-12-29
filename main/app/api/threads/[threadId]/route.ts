@@ -1,3 +1,5 @@
+import { agentRuns } from "@/lib/db/schema";
+import { and, eq } from "drizzle-orm";
 import { getThreadPendingInterrupts } from "@/lib/agent";
 import { latestFollowup } from "@/lib/db/repositories/runs";
 import { z } from "zod";
@@ -41,6 +43,36 @@ export async function GET(
       thread.id,
     );
 
+    const runs = await db
+      .select({
+        id: agentRuns.id,
+        metrics: agentRuns.metrics,
+        startedAt: agentRuns.startedAt,
+      })
+      .from(agentRuns)
+      .where(
+        and(eq(agentRuns.threadId, thread.id), eq(agentRuns.userId, user.id)),
+      );
+    const history = [
+      ...messages,
+      ...runs.flatMap((r) => {
+        const plan = (r.metrics as { plan?: unknown }).plan;
+        if (!Array.isArray(plan) || !plan.length) return [];
+        const first = messages.find((m) => m.runId === r.id);
+        return [
+          {
+            id: "plan-" + r.id,
+            role: "assistant",
+            content: "",
+            plan,
+            createdAt:
+              first?.role === "user" || first?.role === "decision"
+                ? first.createdAt
+                : r.startedAt.toISOString(),
+          },
+        ];
+      }),
+    ].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     return Response.json({
       thread: {
         id: thread.id,
@@ -50,12 +82,10 @@ export async function GET(
         createdAt: toIso(thread.createdAt),
         updatedAt: toIso(thread.updatedAt),
       },
-      messages,
+      messages: history,
       recordDecision: (
         await getThreadPendingInterrupts(thread.id).catch(() => [])
-      ).find((p) =>
-        (p as { decision_id?: string })?.decision_id?.startsWith("records:"),
-      ),
+      )[0],
       followup: await latestFollowup(db, thread.id, user.id),
     });
   } catch (err) {

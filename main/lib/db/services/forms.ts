@@ -1,3 +1,4 @@
+import { writableSources } from "@/lib/data/record-source";
 import type { RecordChoice } from "@/lib/agent/record-choice";
 import { refreshRecords } from "./refresh";
 import { createHash } from "node:crypto";
@@ -9,6 +10,7 @@ import { getDb } from "@/lib/db/client";
 import { appendAuditLog } from "@/lib/db/repositories/audit";
 import {
   canvasComponents,
+  canvases,
   canvasFormInputs,
   canvasForms,
   canvasLinks,
@@ -89,6 +91,7 @@ export async function configureRecordFlowService(params: {
   description?: string | null;
   submitLabel?: string;
   bindings: Array<{
+    sourceId?: string;
     input_widget_id: string;
     target_table_widget_id: string;
     target_column: string;
@@ -132,25 +135,36 @@ export async function configureRecordFlowService(params: {
       );
     const compMap = new Map(compRows.map((c) => [c.id, c]));
 
-    const datasetIds = Array.from(
-      new Set(
-        compRows
-          .map((c) => c.datasetId)
-          .filter((id): id is string => Boolean(id)),
-      ),
-    );
-    const dsRows =
-      datasetIds.length > 0
-        ? await tx
-            .select()
-            .from(datasets)
-            .where(
-              and(
-                eq(datasets.workspaceId, params.workspaceId),
-                inArray(datasets.id, datasetIds),
-              ),
-            )
-        : [];
+    const [frame] = await tx
+      .select()
+      .from(canvases)
+      .where(
+        and(
+          eq(canvases.id, params.canvasId),
+          eq(canvases.workspaceId, params.workspaceId),
+        ),
+      );
+    if (!frame?.threadId)
+      throw new AppApiError("CANVAS_NOT_FOUND", "Kanvas tidak ditemukan.", 404);
+    const dsRows = await tx
+      .select({
+        id: datasets.id,
+        name: datasets.name,
+        kind: datasets.kind,
+        threadId: datasets.threadId,
+        version: datasets.version,
+        rowCount: datasets.rowCount,
+        columns: datasets.columns,
+        provenance: datasets.provenance,
+      })
+      .from(datasets)
+      .where(
+        and(
+          eq(datasets.workspaceId, params.workspaceId),
+          eq(datasets.threadId, frame.threadId),
+        ),
+      );
+    const resolved = new Map<string, string>();
     const dsMap = new Map(dsRows.map((d) => [d.id, d]));
 
     const uniqueTargets = new Set<string>();
@@ -164,18 +178,22 @@ export async function configureRecordFlowService(params: {
         );
       }
       const targetComp = compMap.get(b.target_table_widget_id);
-      if (
-        !targetComp ||
-        targetComp.componentType !== "table" ||
-        !targetComp.datasetId
-      ) {
+      if (!targetComp || !targetComp.datasetId) {
         throw new AppApiError(
           "RECORD_TARGET_INVALID",
           `Target widget "${b.target_table_widget_id}" must be a table bound to a records dataset.`,
           400,
         );
       }
-      const targetDs = dsMap.get(targetComp.datasetId);
+      const sourceId = b.sourceId ?? targetComp.datasetId;
+      if (!writableSources(targetComp.datasetId, dsMap).includes(sourceId))
+        throw new AppApiError(
+          "RECORD_TARGET_INVALID",
+          "Sumber tidak terhubung ke analisis ini.",
+          409,
+        );
+      resolved.set(targetComp.id, sourceId);
+      const targetDs = dsMap.get(sourceId);
       if (!targetDs || !["raw", "records"].includes(targetDs.kind)) {
         throw new AppApiError(
           "RECORD_TARGET_INVALID",
@@ -212,9 +230,7 @@ export async function configureRecordFlowService(params: {
 
     const changed: string[] = [];
     for (const id of new Set(
-      params.bindings.map(
-        (b) => compMap.get(b.target_table_widget_id)!.datasetId!,
-      ),
+      params.bindings.map((b) => resolved.get(b.target_table_widget_id)!),
     )) {
       const ds = dsMap.get(id)!;
       const choice = params.choices[id];
@@ -363,6 +379,29 @@ export async function configureRecordFlowService(params: {
         ? "dataset_feed"
         : "record_field";
       const targetPort = isFile ? "import" : `column:${b.target_column}`;
+      const [prior] = await tx
+        .select()
+        .from(canvasLinks)
+        .where(
+          and(
+            eq(canvasLinks.workspaceId, params.workspaceId),
+            eq(canvasLinks.targetComponentId, b.target_table_widget_id),
+            eq(canvasLinks.targetPort, targetPort),
+          ),
+        );
+      if (
+        prior?.sourceComponentId === b.input_widget_id &&
+        prior.relationKind === relationKind &&
+        (prior.config as { source_dataset_id?: string }).source_dataset_id ===
+          resolved.get(b.target_table_widget_id)
+      ) {
+        createdBindings.push({
+          ...b,
+          link_id: prior.id,
+          relation_kind: relationKind,
+        });
+        continue;
+      }
 
       await tx
         .delete(canvasLinks)
@@ -383,7 +422,10 @@ export async function configureRecordFlowService(params: {
           targetComponentId: b.target_table_widget_id,
           targetPort,
           relationKind,
-          config: { target_column: b.target_column },
+          config: {
+            target_column: b.target_column,
+            source_dataset_id: resolved.get(b.target_table_widget_id),
+          },
           createdBy: params.actorId || null,
         })
         .returning();
@@ -690,10 +732,13 @@ export async function submitFormService(params: {
             : "";
       if (!colName) continue;
       const val = normalizedValues.get(link.sourceComponentId) ?? null;
-      const row = rowsByDataset.get(targetComp.datasetId) ?? {};
+      const source =
+        (link.config as { source_dataset_id?: string }).source_dataset_id ??
+        targetComp.datasetId;
+      const row = rowsByDataset.get(source) ?? {};
       row[colName] =
         typeof val === "object" && val !== null ? val.file_id : val;
-      rowsByDataset.set(targetComp.datasetId, row);
+      rowsByDataset.set(source, row);
     }
 
     if (rowsByDataset.size === 0) {
