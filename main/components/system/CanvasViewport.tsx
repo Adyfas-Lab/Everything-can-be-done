@@ -17,8 +17,8 @@ import {
 } from "@/lib/ai-ui/camera-store";
 import { useWorkspace } from "./WorkspaceContext";
 
-const SIDEBAR_SHIFT_PX = 180;
-const DOT_GRID_SPACING = 24;
+const SIDEBAR_SHIFT_PX = 156;
+const DOT_GRID_SPACING = 20;
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -114,15 +114,18 @@ export function CanvasViewport({ children }: { children: ReactNode }) {
         );
         if (nextScale === current.scale) return;
         const rect = viewport.getBoundingClientRect();
-        const shift =
-          sidebarOpen && rect.width >= 768 ? SIDEBAR_SHIFT_PX : 0;
+        const shift = sidebarOpen && rect.width >= 768 ? SIDEBAR_SHIFT_PX : 0;
         const centerX = rect.left + rect.width / 2 + shift;
         const centerY = rect.top + rect.height / 2;
         const ratio = nextScale / current.scale;
         const nextTx =
-          event.clientX - centerX - ratio * (event.clientX - centerX - current.tx);
+          event.clientX -
+          centerX -
+          ratio * (event.clientX - centerX - current.tx);
         const nextTy =
-          event.clientY - centerY - ratio * (event.clientY - centerY - current.ty);
+          event.clientY -
+          centerY -
+          ratio * (event.clientY - centerY - current.ty);
         setCamera({
           scale: nextScale,
           tx: Math.round(nextTx * 100) / 100,

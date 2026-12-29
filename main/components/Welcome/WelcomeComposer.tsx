@@ -108,7 +108,7 @@ export function WelcomeComposer({
           }
         }}
         placeholder={`Contoh: ${PLACEHOLDER_EXAMPLES[exampleIndex]}`}
-        rows={2}
+        rows={3}
         className="athena-composer-input"
       />
 
@@ -121,9 +121,10 @@ export function WelcomeComposer({
       <div className="athena-composer-footer">
         <div className="flex min-w-0 items-center gap-2">
           <AttachmentTrigger
+            id="welcome-upload"
             onFiles={addFiles}
             disabled={disabled}
-            className="grid h-9 w-9 flex-none place-items-center rounded-xl border border-[#e5e8ed] bg-white text-[#5b6571] transition hover:bg-[#f5f7fa] hover:text-[#17191c] disabled:cursor-not-allowed disabled:opacity-45"
+            className="grid h-8 w-8 flex-none place-items-center rounded-md border border-[#e5e8ed] bg-white text-[#5b6571] transition hover:bg-[#f5f7fa] hover:text-[#17191c] disabled:cursor-not-allowed disabled:opacity-45"
           />
           <span className="athena-composer-hint">
             CSV/XLSX maks 5 MB · Enter kirim · Shift + Enter baris baru
@@ -132,9 +133,7 @@ export function WelcomeComposer({
         <button
           type="button"
           aria-label="Kirim pesan"
-          disabled={
-            disabled || (!prompt.trim() && attachments.length === 0)
-          }
+          disabled={disabled || (!prompt.trim() && attachments.length === 0)}
           onClick={() => void submit()}
           className="athena-composer-send"
         >

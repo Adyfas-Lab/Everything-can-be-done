@@ -87,10 +87,12 @@ export function usePendingAttachments() {
 }
 
 export function AttachmentTrigger({
+  id,
   onFiles,
   disabled = false,
   className,
 }: {
+  id?: string;
   onFiles: (files: FileList | null) => void;
   disabled?: boolean;
   className?: string;
@@ -113,6 +115,7 @@ export function AttachmentTrigger({
         <Paperclip className="h-4 w-4" aria-hidden="true" />
       </button>
       <input
+        id={id}
         ref={inputRef}
         type="file"
         accept=".csv,.xlsx"

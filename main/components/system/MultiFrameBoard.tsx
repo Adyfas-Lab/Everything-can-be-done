@@ -132,7 +132,7 @@ export function MultiFrameBoard() {
 
   if (canvasError && !snapshot) {
     return (
-      <div className="mx-auto max-w-4xl py-16">
+      <div className="mx-auto w-[min(28rem,calc(100vw-32px))] py-16 md:max-w-[calc(100vw-344px)]">
         <ErrorState
           message={canvasError}
           onRetry={() => void refreshWorkspace()}
@@ -143,7 +143,7 @@ export function MultiFrameBoard() {
 
   if (frames.length === 0) {
     return (
-      <div className="mx-auto max-w-2xl py-16">
+      <div className="mx-auto w-[min(28rem,calc(100vw-32px))] py-16 md:max-w-[calc(100vw-344px)]">
         <EmptyState
           title="Belum ada frame kanvas"
           description="Lampirkan file CSV/XLSX lewat kolom chat di sidebar, lalu minta Athena menyusun analisis dan kanvasnya."
