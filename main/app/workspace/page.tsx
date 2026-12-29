@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import "./welcome.css";
-import "./welcome-ascii.css";
 import { WorkspaceWelcome } from "@/components/Welcome/WorkspaceWelcome";
 import { getSessionUser } from "@/lib/auth/server";
 import { resolveAccountContext } from "@/lib/db/services/account";
@@ -26,7 +25,7 @@ export default function WorkspacePage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-paper text-sm text-ink-secondary">
+        <div className="athena-welcome flex min-h-screen items-center justify-center text-sm text-[#6B7280]">
           Memuat ruang kerja...
         </div>
       }

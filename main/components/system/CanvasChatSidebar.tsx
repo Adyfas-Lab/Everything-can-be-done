@@ -1,10 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { Menu, Upload } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { SidebarComposer } from "@/components/Sidebar/SidebarComposer";
-import { SidebarHeader } from "@/components/Sidebar/SidebarHeader";
 import { SidebarMessageList } from "@/components/Sidebar/SidebarMessageList";
 import { ApprovalCard } from "./ApprovalCard";
 import { PlanPanel } from "./PlanPanel";
@@ -14,7 +12,6 @@ import { UploadDropzone } from "./UploadDropzone";
 import { useWorkspace } from "./WorkspaceContext";
 
 export function CanvasChatSidebar() {
-  const router = useRouter();
   const {
     sidebarOpen,
     setSidebarOpen,
@@ -33,7 +30,6 @@ export function CanvasChatSidebar() {
     uploadFile,
     snapshot,
     accountActive,
-    userEmail,
     usageSummary,
   } = useWorkspace();
   const [prompt, setPrompt] = useState("");
@@ -55,32 +51,59 @@ export function CanvasChatSidebar() {
     Boolean(pendingApproval) ||
     uploadOpen;
 
+  const runsLabel = usageSummary
+    ? `${usageSummary.dailyRunsUsed}/${usageSummary.dailyRunsLimit} runs`
+    : undefined;
+
   return (
     <>
       {!sidebarOpen && (
         <button
           type="button"
           onClick={() => setSidebarOpen(true)}
-          aria-label="Buka sidebar"
-          className="fixed top-4 left-4 z-[60] flex items-center gap-2 rounded-[12px] border border-[#e5e8ed] bg-white/95 px-3.5 py-2 text-xs font-semibold text-[#17191c] shadow-[0_8px_24px_rgba(24,35,52,0.08)] transition hover:bg-white"
+          aria-label="Open sidebar"
+          title="Open sidebar"
+          className="fixed top-[68px] left-4 z-40 inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-[#E5E7EB] bg-white px-3 text-[12px] font-medium text-[#111827] shadow-[0_2px_8px_rgba(0,0,0,0.05)] transition-colors duration-150 hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF]"
         >
-          <Menu className="h-3.5 w-3.5 text-[#4d5865]" aria-hidden="true" />
-          <span>Sidebar</span>
+          <PanelLeftOpen
+            className="h-4 w-4 text-[#6B7280]"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+          <span>Chat</span>
         </button>
       )}
 
       <aside
         aria-label="Sidebar percakapan"
-        className={`fixed top-4 bottom-4 left-4 z-[60] flex w-[min(90vw,344px)] flex-col overflow-hidden rounded-[20px] border border-white/85 bg-white/90 shadow-[0_12px_36px_rgba(24,35,52,0.10)] backdrop-blur-[18px] transition-all duration-300 ease-out md:w-[344px] ${
+        className={`fixed top-[68px] bottom-4 left-4 z-40 flex w-[min(90vw,296px)] flex-col justify-between overflow-hidden rounded-[10px] border border-[#E5E7EB] bg-white shadow-[0_4px_12px_rgba(0,0,0,0.06)] transition-all duration-200 ease-out md:w-[296px] ${
           sidebarOpen
             ? "translate-x-0 opacity-100"
             : "pointer-events-none -translate-x-[calc(100%+24px)] opacity-0"
         }`}
       >
-        <SidebarHeader
-          onNewChat={() => router.push("/workspace")}
-          onCollapse={() => setSidebarOpen(false)}
-        />
+        {/* Sidebar Header with Toggle */}
+        <div className="flex flex-none items-center justify-between gap-2 px-3 pt-3 pb-2">
+          <span
+            title={activeThread.title || "Analysis Bisnis"}
+            className="truncate px-1 text-[12px] leading-[14px] font-medium tracking-wider text-[#6B7280] uppercase"
+          >
+            {activeThread.title || "Analysis Bisnis"}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Collapse sidebar"
+            title="Collapse sidebar"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border border-[#E5E7EB] bg-white text-[#6B7280] transition-colors duration-150 ease-out hover:bg-[#F3F4F6] hover:text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF]"
+          >
+            <PanelLeftClose
+              className="h-[15px] w-[15px]"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+          </button>
+        </div>
 
         <SidebarMessageList
           threads={threads}
@@ -90,11 +113,11 @@ export function CanvasChatSidebar() {
         />
 
         {hasExtras && (
-          <div className="max-h-60 space-y-2.5 overflow-y-auto border-t border-line bg-surface-warm/70 px-3 py-2.5">
+          <div className="max-h-60 space-y-2.5 overflow-y-auto border-t border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2.5">
             {!accountActive && (
               <div
                 role="alert"
-                className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-xs font-medium text-danger"
+                className="rounded-[8px] border border-danger/30 bg-danger-soft px-3 py-2 text-xs font-medium text-danger"
               >
                 Akun nonaktif. Hubungi admin untuk mengaktifkan kembali.
               </div>
@@ -127,29 +150,16 @@ export function CanvasChatSidebar() {
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-2 border-t border-line bg-white/80 px-3 py-1.5 text-[11px] text-ink-secondary">
-          <button
-            type="button"
-            disabled={!accountActive}
-            aria-expanded={uploadOpen}
-            onClick={() => setUploadOpen((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-45"
-          >
-            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{uploadOpen ? "Tutup unggah" : "Unggah CSV/XLSX"}</span>
-          </button>
-          <span className="truncate tabular-nums" title={userEmail}>
-            {usageSummary
-              ? `${usageSummary.dailyRunsUsed}/${usageSummary.dailyRunsLimit} run`
-              : userEmail}
-          </span>
-        </div>
-
         <SidebarComposer
           prompt={prompt}
           onPromptChange={setPrompt}
           onSend={handleSend}
           disabled={isRunning || !accountActive}
+          runsLabel={runsLabel}
+          uploadOpen={uploadOpen}
+          onToggleUpload={
+            accountActive ? () => setUploadOpen((prev) => !prev) : undefined
+          }
           disabledReason={
             !accountActive
               ? "Akun nonaktif. Pengiriman pesan dimatikan."

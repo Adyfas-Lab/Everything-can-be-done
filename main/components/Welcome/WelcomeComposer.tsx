@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, FileUp } from "lucide-react";
 
 const PLACEHOLDER_EXAMPLES = [
-  "Kenapa laba bulan ini turun?",
-  "Rekonsiliasi dana masuk dari penjualan",
-  "Hitung harga impas produk terlaris",
-  "Bandingkan omzet tiap produk bulan ini",
+  "Calculate the break-even price of our top-selling product",
+  "Why did profit drop this month?",
+  "Reconcile incoming funds from marketplace sales",
+  "Compare revenue across products this month",
 ];
 
 type WelcomeComposerProps = {
@@ -53,11 +53,11 @@ export function WelcomeComposer({
   }
 
   return (
-    <div className="athena-composer">
+    <div className="w-full rounded-[10px] border border-[#E5E7EB] bg-white p-4 text-left shadow-[0_8px_24px_rgba(0,0,0,0.06)] transition-colors duration-150 focus-within:border-[#0066FF]">
       <textarea
         ref={textareaRef}
         id="welcome-prompt"
-        aria-label="Tanya Athena"
+        aria-label="Start a new conversation prompt"
         value={prompt}
         disabled={disabled}
         onChange={(event) => setPrompt(event.target.value)}
@@ -69,21 +69,38 @@ export function WelcomeComposer({
             submit();
           }
         }}
-        placeholder={`Contoh: ${PLACEHOLDER_EXAMPLES[exampleIndex]}`}
-        rows={2}
-        className="athena-composer-input"
+        placeholder={`Example: ${PLACEHOLDER_EXAMPLES[exampleIndex]}`}
+        rows={3}
+        className="w-full resize-none border-0 bg-transparent p-0 text-[14px] leading-relaxed text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-0 disabled:cursor-not-allowed disabled:opacity-60"
       />
 
-      <div className="athena-composer-footer">
-        <span className="athena-composer-hint">
-          Enter untuk kirim · Shift + Enter baris baru
-        </span>
+      <div className="flex items-center justify-between gap-3 pt-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => {
+              if (!disabled) {
+                onSubmit("Saya ingin mengunggah file CSV/XLSX untuk dianalisis.");
+              }
+            }}
+            aria-label="Upload CSV or XLSX file"
+            title="Start workspace to upload CSV/XLSX"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border border-[#E5E7EB] bg-white text-[#6B7280] transition-colors duration-150 ease-out hover:bg-[#F3F4F6] hover:text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <FileUp className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+          <span className="hidden truncate text-[12px] leading-4 font-medium text-[#6B7280] sm:inline">
+            Enter to send · Shift + Enter for new line
+          </span>
+        </div>
+
         <button
           type="button"
-          aria-label="Kirim pesan"
+          aria-label="Send message"
           disabled={disabled || !prompt.trim()}
           onClick={submit}
-          className="athena-composer-send"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[#0066FF] text-white transition-colors duration-150 ease-out hover:bg-[#0052CC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF] disabled:cursor-not-allowed disabled:opacity-45"
         >
           <ArrowUp className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
         </button>

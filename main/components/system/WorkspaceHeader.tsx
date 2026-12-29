@@ -1,23 +1,21 @@
 "use client";
 
-import Link from "next/link";
-import { History, LogOut, Redo2, RotateCcw, Shield, Undo2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { LogOut, Save } from "lucide-react";
 import { logoutAction } from "@/app/auth/actions";
+import { AthenaBrandMenu } from "./AthenaBrandMenu";
 import { useWorkspace } from "./WorkspaceContext";
 
 export function WorkspaceHeader() {
+  const router = useRouter();
   const {
     sidebarOpen,
+    setSidebarOpen,
     syncStatus,
     snapshot,
     auditOpen,
     setAuditOpen,
     seedDemo,
-    canvasLoading,
-    canUndoLayout,
-    canRedoLayout,
-    undoLayout,
-    redoLayout,
     usageSummary,
     userRole,
     accountActive,
@@ -29,104 +27,100 @@ export function WorkspaceHeader() {
 
   const syncLabel =
     syncStatus === "tersinkron"
-      ? "Tersimpan"
+      ? "Saved"
       : syncStatus === "memuat"
-        ? "Memuat..."
+        ? "Saving..."
         : syncStatus === "gagal"
-          ? "Gagal sinkron"
-          : "Mode demo";
+          ? "Sync failed"
+          : "Demo";
+
+  const syncIconColor =
+    syncStatus === "tersinkron"
+      ? "text-[#10B981]"
+      : syncStatus === "gagal"
+        ? "text-rose-600"
+        : "text-[#F59E0B]";
+
+  function handleImportData() {
+    if (!sidebarOpen) {
+      setSidebarOpen(true);
+      window.setTimeout(() => {
+        document.getElementById("sidebar-upload-toggle")?.click();
+      }, 120);
+      return;
+    }
+    document.getElementById("sidebar-upload-toggle")?.click();
+  }
 
   return (
-    <header
-      className={`fixed top-4 right-4 z-50 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-surface/95 px-3.5 py-2 shadow-[0_6px_20px_rgba(24,35,52,0.06)] transition-[left] duration-300 ease-out ${
-        sidebarOpen ? "left-4 md:left-[376px]" : "left-36 md:left-40"
-      }`}
-    >
-      <div className="flex min-w-0 items-center gap-2.5 text-sm">
-        <strong className="truncate font-semibold text-ink">
-          Kanvas Athena
-        </strong>
-        <span className="hidden text-xs text-ink-secondary sm:inline">
-          {frameCount} frame
-        </span>
-        <span className="text-xs text-ink-secondary" aria-live="polite">
-          {syncLabel}
-        </span>
+    <header className="pointer-events-none fixed top-0 right-0 left-0 z-50 flex h-[56px] w-full items-center justify-between gap-3 px-4 pt-2">
+      {/* Left: Floating Brand Menu Trigger */}
+      <div className="pointer-events-auto shrink-0">
+        <AthenaBrandMenu
+          userRole={userRole}
+          onNewChat={() => router.push("/workspace")}
+          onImportData={accountActive ? handleImportData : undefined}
+          onToggleAudit={() => setAuditOpen(!auditOpen)}
+          onSeedDemo={canSeed ? () => void seedDemo() : undefined}
+          auditCount={auditCount}
+          auditOpen={auditOpen}
+        />
+      </div>
+
+      {/* Center: Floating Canvas Status & Token Pills */}
+      <div className="pointer-events-auto flex min-w-0 items-center gap-2">
+        <div className="flex h-8 items-center gap-2 rounded-[10px] border border-[#E5E7EB] bg-white px-3 py-1 shadow-[0_2px_8px_rgba(0,0,0,0.05)]">
+          <span className="truncate text-[13px] leading-[18px] font-medium text-[#111827]">
+            Athena Canvas
+          </span>
+          <span className="hidden text-[#9CA3AF] sm:inline" aria-hidden="true">
+            ·
+          </span>
+          <span className="hidden text-[12px] leading-4 font-medium text-[#374151] tabular-nums sm:inline">
+            {frameCount} {frameCount === 1 ? "frame" : "frames"}
+          </span>
+          <span className="text-[#9CA3AF]" aria-hidden="true">
+            ·
+          </span>
+          <span
+            role="status"
+            aria-live="polite"
+            className="inline-flex items-center gap-1 text-[12px] leading-4 font-medium text-[#374151]"
+          >
+            <Save
+              className={`h-[14px] w-[14px] ${syncIconColor}`}
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <span>{syncLabel}</span>
+          </span>
+        </div>
+
         {usageSummary && (
-          <span className="hidden rounded-md border border-line bg-surface-warm px-2 py-0.5 text-xs font-medium text-ink-secondary tabular-nums lg:inline">
-            Sisa {usageSummary.dailyTokensRemaining.toLocaleString("id-ID")} token
+          <span
+            role="status"
+            className="hidden h-8 items-center rounded-[10px] border border-[#E5E7EB] bg-white px-3 py-1 text-[12px] leading-4 font-medium text-[#374151] tabular-nums shadow-[0_2px_8px_rgba(0,0,0,0.05)] md:inline-flex"
+          >
+            {usageSummary.dailyTokensRemaining.toLocaleString("en-US")} tokens left
           </span>
         )}
       </div>
 
-      <div className="flex items-center gap-1.5">
-        <button
-          type="button"
-          disabled={!canUndoLayout}
-          onClick={() => void undoLayout()}
-          aria-label="Batalkan urutan layout"
-          title="Batalkan urutan layout"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-40"
-        >
-          <Undo2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-        </button>
-
-        <button
-          type="button"
-          disabled={!canRedoLayout}
-          onClick={() => void redoLayout()}
-          aria-label="Ulangi urutan layout"
-          title="Ulangi urutan layout"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-40"
-        >
-          <Redo2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-        </button>
-
-        <button
-          type="button"
-          aria-pressed={auditOpen}
-          onClick={() => setAuditOpen(!auditOpen)}
-          className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
-            auditOpen
-              ? "border-accent/40 bg-accent-soft text-accent-hover"
-              : "border-line bg-surface text-ink-secondary hover:bg-surface-hover hover:text-ink"
-          }`}
-        >
-          <History className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-          <span className="hidden sm:inline">Audit ({auditCount})</span>
-        </button>
-
-        {canSeed && (
-          <button
-            type="button"
-            disabled={canvasLoading}
-            onClick={() => void seedDemo()}
-            className="hidden h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-45 sm:inline-flex"
-          >
-            <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-            <span>Data demo</span>
-          </button>
-        )}
-
-        {userRole === "admin" && (
-          <Link
-            href="/admin"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink"
-          >
-            <Shield className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-            <span className="hidden sm:inline">Admin</span>
-          </Link>
-        )}
-
+      {/* Right: Floating Sign out */}
+      <div className="pointer-events-auto flex shrink-0 items-center gap-2">
         <form action={logoutAction}>
           <button
             type="submit"
-            aria-label="Keluar dari akun"
-            title="Keluar"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-danger-soft hover:text-danger"
+            aria-label="Sign out"
+            title="Sign out"
+            className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-[#E5E7EB] bg-white px-3 py-1 text-[12px] leading-4 font-medium text-[#111827] shadow-[0_2px_8px_rgba(0,0,0,0.05)] transition-colors duration-150 ease-out hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF]"
           >
-            <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-            <span className="hidden sm:inline">Keluar</span>
+            <LogOut
+              className="h-[15px] w-[15px] text-[#6B7280]"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <span className="hidden sm:inline">Sign out</span>
           </button>
         </form>
       </div>
