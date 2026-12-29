@@ -18,10 +18,16 @@ export async function GET() {
       sql = getSqlClient();
     const threads =
       await sql`select id,updated_at from threads where workspace_id=${workspaceId} order by id`;
+    const [schema] = await sql`select
+      to_regclass('public.archived_usage') is not null as archive,
+      to_regclass('public.chat_cleanup') is not null as cleanup`;
+    const archive = schema.archive
+      ? sql`union all select day,tokens_in,tokens_out from archived_usage where user_id=${user.id}`
+      : sql``;
     const daily =
       await sql`select day::text, sum(tokens_in)::float8 as input,sum(tokens_out)::float8 as output from (
  select (started_at at time zone 'Asia/Jakarta')::date as day,tokens_in,tokens_out from agent_runs where user_id=${user.id}
- union all select day,tokens_in,tokens_out from archived_usage where user_id=${user.id}
+ ${archive}
  ) u group by day order by day desc`;
     const chats =
       await sql`select t.title,sum(r.tokens_in::bigint+r.tokens_out)::float8 as total from threads t join agent_runs r on t.id=r.thread_id where r.user_id=${user.id} group by t.id order by total desc`;
@@ -34,6 +40,7 @@ export async function GET() {
         daily,
         chats,
         count: threads.length,
+        canClear: schema.archive && schema.cleanup,
         revision: revision(threads),
       },
       { headers: { "Cache-Control": "private,no-store" } },

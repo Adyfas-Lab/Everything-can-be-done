@@ -1,3 +1,5 @@
+import { retryDbRead } from "@/lib/db/retry-read";
+import { frameBase as canvases } from "@/lib/db/schema/datasets";
 import { asc, desc, eq, and } from "drizzle-orm";
 import {
   isDefaultAppearance,
@@ -12,13 +14,12 @@ import type {
 import { toIso } from "@/lib/db/mappers";
 import { mapDatasetRowToMeta } from "@/lib/db/repositories/generic-datasets";
 import { type ThreadRecipeDto } from "@/lib/db/repositories/recipes";
-import type { DbOrTx } from "@/lib/db/repositories/workspaces";
+import { frameScope, type DbOrTx } from "@/lib/db/repositories/workspaces";
 import {
   canvasComponents,
   canvasFormInputs,
   canvasForms,
   canvasLinks,
-  canvases,
   datasets,
   messages,
   recipes,
@@ -140,7 +141,18 @@ export async function loadRunSnapshot(
   workspaceId: string,
   threadId: string,
 ): Promise<RunSnapshot> {
+  const read = () => readSnapshot(db, workspaceId, threadId);
+  // A failed transaction cannot be reused. Let its owner decide how to recover.
+  return "rollback" in db ? read() : retryDbRead(read);
+}
+
+async function readSnapshot(
+  db: DbOrTx,
+  workspaceId: string,
+  threadId: string,
+): Promise<RunSnapshot> {
   const startMs = performance.now();
+  const scope = frameScope(db, workspaceId, threadId);
 
   const [
     datasetDbRows,
@@ -165,22 +177,17 @@ export async function loadRunSnapshot(
     db
       .select()
       .from(canvases)
-      .where(
-        and(
-          eq(canvases.workspaceId, workspaceId),
-          eq(canvases.threadId, threadId),
-        ),
-      )
+      .where(scope.canvas)
       .orderBy(asc(canvases.position), asc(canvases.createdAt)),
     db
       .select()
       .from(canvasComponents)
-      .where(eq(canvasComponents.workspaceId, workspaceId))
+      .where(scope.component)
       .orderBy(asc(canvasComponents.position), asc(canvasComponents.createdAt)),
     db
       .select()
       .from(canvasLinks)
-      .where(eq(canvasLinks.workspaceId, workspaceId))
+      .where(scope.link)
       .orderBy(asc(canvasLinks.createdAt)),
     db
       .select({
@@ -195,11 +202,11 @@ export async function loadRunSnapshot(
     db
       .select()
       .from(canvasForms)
-      .where(eq(canvasForms.workspaceId, workspaceId)),
+      .where(scope.form),
     db
       .select()
       .from(canvasFormInputs)
-      .where(eq(canvasFormInputs.workspaceId, workspaceId)),
+      .where(scope.input),
   ]);
 
   const datasetMap = new Map<string, GenericDatasetMeta>();

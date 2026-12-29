@@ -306,8 +306,17 @@ export function MultiFrameBoard() {
               )}
               <header
                 {...controls.handlers(frame)}
-                title="Geser kanvas atau Shift + klik untuk memilih beberapa"
-                className="cursor-grab touch-none select-none active:cursor-grabbing mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3"
+                title={
+                  frame.x == null
+                    ? "Pilih kanvas. Fitur geser menunggu pembaruan database."
+                    : "Geser kanvas atau Shift + klik untuk memilih beberapa"
+                }
+                className={
+                  (frame.x == null
+                    ? "cursor-pointer"
+                    : "cursor-grab active:cursor-grabbing") +
+                  " touch-none select-none mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3"
+                }
               >
                 <div className="min-w-0">
                   <h2

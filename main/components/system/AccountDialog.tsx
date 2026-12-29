@@ -11,6 +11,7 @@ type Account = {
   daily: { day: string; input: number; output: number }[];
   chats: { title: string; total: number }[];
   count: number;
+  canClear: boolean;
   revision: string;
 };
 export function AccountDialog({ close }: { close: () => void }) {
@@ -139,11 +140,15 @@ export function AccountDialog({ close }: { close: () => void }) {
                   tetap tersimpan.
                 </p>
                 <button
-                  disabled={busy}
+                  disabled={busy || !account.canClear}
                   className="rounded-lg bg-red-600 px-3 py-2 text-white"
                   onClick={clear}
                 >
-                  {busy ? "Menghapus…" : "Hapus semua chat"}
+                  {!account.canClear
+                    ? "Menunggu pembaruan database"
+                    : busy
+                      ? "Menghapus…"
+                      : "Hapus semua chat"}
                 </button>
               </>
             ))}

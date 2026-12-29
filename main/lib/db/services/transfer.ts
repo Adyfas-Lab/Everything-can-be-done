@@ -1,3 +1,4 @@
+import { frameBase as canvases } from "@/lib/db/schema/datasets";
 import { MAX_COMPONENTS_PER_FRAME } from "./canvas";
 import { and, eq, inArray } from "drizzle-orm";
 import { AppApiError } from "@/lib/api-error";
@@ -7,7 +8,6 @@ import {
   canvasLinks,
   canvasForms,
   canvasFormInputs,
-  canvases,
 } from "../schema";
 import { lockWorkspace } from "../repositories/workspaces";
 import {

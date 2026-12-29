@@ -1,3 +1,4 @@
+import { retryDbRead } from "@/lib/db/retry-read";
 import { eq } from "drizzle-orm";
 import { AppApiError } from "@/lib/api-error";
 import { getDb } from "@/lib/db/client";
@@ -100,34 +101,33 @@ export async function provisionAccount(params: {
   });
 }
 
+export async function readAccountContext(
+  userId: string,
+): Promise<AccountContext | undefined> {
+  const db = getDb();
+
+  // Keep provisioning outside the retry boundary. A timed-out write may have committed.
+  return retryDbRead(async () => {
+    const [row] = await db
+      .select({
+        profile: profiles,
+        limits: userLimits,
+        workspaceId: workspaces.id,
+      })
+      .from(profiles)
+      .innerJoin(userLimits, eq(userLimits.userId, profiles.id))
+      .innerJoin(workspaces, eq(workspaces.ownerId, profiles.id))
+      .where(eq(profiles.id, userId))
+      .limit(1);
+    return row;
+  });
+}
+
 export async function resolveAccountContext(
   user: { id: string; email: string },
   requestedWorkspaceId?: string,
 ): Promise<AccountContext> {
-  const db = getDb();
-
-  const readContext = async (): Promise<AccountContext | null> => {
-    const [[profile], [limits], [workspace]] = await Promise.all([
-      db.select().from(profiles).where(eq(profiles.id, user.id)).limit(1),
-      db
-        .select()
-        .from(userLimits)
-        .where(eq(userLimits.userId, user.id))
-        .limit(1),
-      db
-        .select({ id: workspaces.id })
-        .from(workspaces)
-        .where(eq(workspaces.ownerId, user.id))
-        .limit(1),
-    ]);
-
-    if (!profile || !limits || !workspace) {
-      return null;
-    }
-    return { profile, limits, workspaceId: workspace.id };
-  };
-
-  let context = await readContext();
+  let context = await readAccountContext(user.id);
   if (!context) {
     context = await provisionAccount({ userId: user.id, email: user.email });
   }

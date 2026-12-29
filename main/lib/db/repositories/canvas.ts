@@ -1,7 +1,7 @@
+import { frameBase as canvases } from "@/lib/db/schema/datasets";
 import { and, asc, eq, or } from "drizzle-orm";
 import {
   canvasComponents,
-  canvases,
   canvasLinks,
   type CanvasComponentRow,
   type CanvasLinkRow,

@@ -80,6 +80,7 @@ export function useFrameControls() {
           expanded ||
           saving ||
           !moveFrame ||
+          frame.x == null || frame.y == null ||
           !accountActive ||
           e.currentTarget.closest(".tool-hand")
         )

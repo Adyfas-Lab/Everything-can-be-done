@@ -1,3 +1,4 @@
+import { retryDbRead } from "@/lib/db/retry-read";
 import { canvases } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
 import { resolveFollowup } from "@/lib/db/repositories/runs";
@@ -44,12 +45,12 @@ export async function GET(request: Request) {
       searchParams.get("workspaceId")?.trim() || undefined;
     const requestedThreadId = searchParams.get("threadId")?.trim() || undefined;
     const context = await resolveAccountContext(user, requestedWorkspaceId);
-    const threadScope = await resolveThreadScope(
-      context.workspaceId,
-      requestedThreadId,
-    );
-    const snapshot = await loadWorkspaceSnapshot(context.workspaceId, {
-      threadId: threadScope,
+    const snapshot = await retryDbRead(async () => {
+      const threadId = await resolveThreadScope(
+        context.workspaceId,
+        requestedThreadId,
+      );
+      return loadWorkspaceSnapshot(context.workspaceId, { threadId });
     });
     return Response.json(snapshot);
   } catch (err) {

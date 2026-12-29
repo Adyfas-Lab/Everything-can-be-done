@@ -135,9 +135,9 @@ export const recipes = pgTable(
   ],
 );
 
-export const canvases = pgTable(
-  "canvases",
-  {
+// Use the common columns for ordinary reads and inserts during the 0011 rollout.
+// Drizzle emits even default-valued columns in INSERT statements.
+const frameColumns = () => ({
     id: uuid("id").primaryKey().defaultRandom(),
     workspaceId: uuid("workspace_id")
       .notNull()
@@ -145,8 +145,6 @@ export const canvases = pgTable(
     threadId: uuid("thread_id").references(() => threads.id, {
       onDelete: "cascade",
     }),
-    offsetX: integer("offset_x").notNull().default(0),
-    offsetY: integer("offset_y").notNull().default(0),
     name: text("name").notNull().default("Main"),
     description: text("description"),
     position: integer("position").notNull().default(0),
@@ -159,6 +157,15 @@ export const canvases = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
+  });
+export const frameBase = pgTable("canvases", frameColumns());
+
+export const canvases = pgTable(
+  "canvases",
+  {
+    ...frameColumns(),
+    offsetX: integer("offset_x").notNull().default(0),
+    offsetY: integer("offset_y").notNull().default(0),
   },
   (table) => [
     index("canvases_workspace_idx").on(
@@ -428,7 +435,7 @@ export const canvasFormSubmissions = pgTable(
 export type DatasetRow = typeof datasets.$inferSelect;
 export type DatasetDataRow = typeof datasetRows.$inferSelect;
 export type RecipeRow = typeof recipes.$inferSelect;
-export type CanvasRow = typeof canvases.$inferSelect;
+export type CanvasRow = typeof frameBase.$inferSelect;
 export type CanvasComponentRow = typeof canvasComponents.$inferSelect;
 export type CanvasLinkRow = typeof canvasLinks.$inferSelect;
 export type CanvasRevisionRow = typeof canvasRevisions.$inferSelect;

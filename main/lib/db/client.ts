@@ -16,7 +16,10 @@ export function getSqlClient(): Sql {
     // prepare: false is required when connecting through Supabase transaction pooler (port 6543).
     globalForDb.__athenaSql = postgres(url, {
       prepare: false,
-      max: 10,
+      // Bound parallel sessions and avoid canceling unrelated pipelined reads
+      // when the transaction pooler drops a socket.
+      max: 4,
+      max_pipeline: 1,
       idle_timeout: 20,
       connect_timeout: 15,
       max_lifetime: 60 * 5,

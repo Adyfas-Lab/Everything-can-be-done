@@ -1,5 +1,6 @@
+import { frameBase as canvases } from "@/lib/db/schema/datasets";
 import { log } from "@/lib/observability/log";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql, getTableColumns, inArray } from "drizzle-orm";
 import { AppApiError } from "@/lib/api-error";
 import type { getDb } from "@/lib/db/client";
 import { toDateOnly, toIso, toRupiahNumber } from "@/lib/db/mappers";
@@ -9,7 +10,6 @@ import {
   canvasComponents,
   canvasFormInputs,
   canvasForms,
-  canvases,
   canvasLinks,
   datasets,
   drafts,
@@ -82,21 +82,42 @@ export async function lockWorkspace(
   return ws;
 }
 
+// Apply thread ownership before transferring component configuration and links.
+export function frameScope(db: DbOrTx, workspaceId: string, threadId?: string | null) {
+  const canvasScope =
+    threadId === null
+      ? sql`false`
+      : threadId
+        ? and(
+            eq(canvases.workspaceId, workspaceId),
+            eq(canvases.threadId, threadId),
+          )
+        : eq(canvases.workspaceId, workspaceId);
+  const ids = db.select({ id: canvases.id }).from(canvases).where(canvasScope);
+  const component = and(eq(canvasComponents.workspaceId, workspaceId), inArray(canvasComponents.canvasId, ids));
+  const form = and(eq(canvasForms.workspaceId, workspaceId), inArray(canvasForms.canvasId, ids));
+  return {
+    canvas: canvasScope,
+    component,
+    form,
+    link: and(
+      eq(canvasLinks.workspaceId, workspaceId),
+      inArray(canvasLinks.sourceComponentId, db.select({id: canvasComponents.id}).from(canvasComponents).where(component)),
+    ),
+    input: and(
+      eq(canvasFormInputs.workspaceId, workspaceId),
+      inArray(canvasFormInputs.formId, db.select({id: canvasForms.id}).from(canvasForms).where(form)),
+    ),
+  };
+}
+
 async function hydrateWorkspace(
   dbOrTx: DbOrTx,
   workspaceId: string,
   options: { threadId?: string | null } = {},
 ): Promise<WorkspaceData> {
   const hydrateStartMs = performance.now();
-  const canvasScope =
-    options.threadId === null
-      ? sql`false`
-      : options.threadId
-        ? and(
-            eq(canvases.workspaceId, workspaceId),
-            eq(canvases.threadId, options.threadId),
-          )
-        : eq(canvases.workspaceId, workspaceId);
+  const scope = frameScope(dbOrTx, workspaceId, options.threadId);
   const [
     [wsRow],
     [feeRow],
@@ -154,21 +175,27 @@ async function hydrateWorkspace(
     dbOrTx
       .select()
       .from(datasets)
-      .where(eq(datasets.workspaceId, workspaceId)),
+      .where(and(eq(datasets.workspaceId, workspaceId), eq(datasets.isActive, true),
+        inArray(datasets.kind, ["estimasi", "rekonsiliasi", "strategi_harga", "ringkasan_eksekutif"]))),
     dbOrTx
-      .select()
+      .select({
+        ...getTableColumns(canvases),
+        // Reading whole-row JSON also works before the layout columns exist.
+        offsetX: sql<number | null>`(to_jsonb(canvases)->>'offset_x')::integer`,
+        offsetY: sql<number | null>`(to_jsonb(canvases)->>'offset_y')::integer`,
+      })
       .from(canvases)
-      .where(canvasScope)
+      .where(scope.canvas)
       .orderBy(asc(canvases.position), asc(canvases.createdAt)),
     dbOrTx
       .select()
       .from(canvasComponents)
-      .where(eq(canvasComponents.workspaceId, workspaceId))
+      .where(scope.component)
       .orderBy(asc(canvasComponents.position), asc(canvasComponents.createdAt)),
     dbOrTx
       .select()
       .from(canvasLinks)
-      .where(eq(canvasLinks.workspaceId, workspaceId))
+      .where(scope.link)
       .orderBy(asc(canvasLinks.createdAt)),
     dbOrTx
       .select()
@@ -192,12 +219,12 @@ async function hydrateWorkspace(
     dbOrTx
       .select()
       .from(canvasForms)
-      .where(eq(canvasForms.workspaceId, workspaceId))
+      .where(scope.form)
       .orderBy(asc(canvasForms.createdAt)),
     dbOrTx
       .select()
       .from(canvasFormInputs)
-      .where(eq(canvasFormInputs.workspaceId, workspaceId))
+      .where(scope.input)
       .orderBy(asc(canvasFormInputs.position)),
   ]);
 
@@ -315,8 +342,8 @@ async function hydrateWorkspace(
     nama: c.name,
     deskripsi: c.description ?? null,
     urutan: c.position,
-    x: c.offsetX,
-    y: c.offsetY,
+    x: c.offsetX ?? undefined,
+    y: c.offsetY ?? undefined,
     createdAt: toIso(c.createdAt),
     updatedAt: toIso(c.updatedAt),
   }));

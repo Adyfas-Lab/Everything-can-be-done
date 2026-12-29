@@ -1,3 +1,4 @@
+import { frameBase as canvases } from "@/lib/db/schema/datasets";
 import { writableSources } from "@/lib/data/record-source";
 import type { RecordChoice } from "@/lib/agent/record-choice";
 import { refreshRecords } from "./refresh";
@@ -10,7 +11,6 @@ import { getDb } from "@/lib/db/client";
 import { appendAuditLog } from "@/lib/db/repositories/audit";
 import {
   canvasComponents,
-  canvases,
   canvasFormInputs,
   canvasForms,
   canvasLinks,
