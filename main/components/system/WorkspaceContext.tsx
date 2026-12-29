@@ -303,6 +303,7 @@ export function WorkspaceProvider({
   const [redoStack, setRedoStack] = useState<LayoutHistoryEntry[]>([]);
 
   const counterRef = useRef(1);
+  const streamSeqRef = useRef(0);
   const backendThreadIdsRef = useRef<Record<string, string>>({});
   const snapshotCacheRef = useRef<Map<string, WorkspaceSnapshotData>>(new Map());
   const pendingUploadRefreshRef = useRef(false);
@@ -596,6 +597,7 @@ export function WorkspaceProvider({
       const backendId =
         backendThreadIdsRef.current[targetThreadId] ??
         (UUID_RE.test(targetThreadId) ? targetThreadId : undefined);
+      const streamSeq = ++streamSeqRef.current;
       const ssePayload: AgentStreamPayload =
         payload.kind === "message"
           ? {
@@ -672,6 +674,7 @@ export function WorkspaceProvider({
 
       try {
         await streamAgentSse(ssePayload, (ev) => {
+          if (streamSeq !== streamSeqRef.current) return;
           if (ev.event === "run_completed") {
             const { followup, run_id } = ev.data;
             if (run_id && followup)
@@ -727,17 +730,16 @@ export function WorkspaceProvider({
             if (typeof ev.data.elapsed_ms === "number") {
               setPhaseElapsedMs(ev.data.elapsed_ms);
             }
-            if (!ev.data.heartbeat) {
-              if (
-                ev.data.state === "thinking" ||
-                ev.data.state === "working" ||
-                ev.data.state === "done"
-              ) {
-                setPhaseState(ev.data.state);
-              }
-              if (ev.data.label) {
-                setPhaseLabel(ev.data.label);
-              }
+            if (ev.data.heartbeat) return;
+            if (
+              ev.data.state === "thinking" ||
+              ev.data.state === "working" ||
+              ev.data.state === "done"
+            ) {
+              setPhaseState(ev.data.state);
+            }
+            if (ev.data.label) {
+              setPhaseLabel(ev.data.label);
             }
             const toolEv = ev.data.tool;
             if (toolEv) {
@@ -829,6 +831,7 @@ export function WorkspaceProvider({
           }
         });
 
+        if (streamSeq !== streamSeqRef.current) return;
         const background: Promise<void>[] = [fetchUsage()];
         if (canvasDirtyRef.current || pendingUploadRefreshRef.current) {
           canvasDirtyRef.current = false;
@@ -836,19 +839,22 @@ export function WorkspaceProvider({
           background.push(fetchSnapshot());
         }
         await Promise.all(background);
-        if (!interrupted) {
+        if (streamSeq === streamSeqRef.current && !interrupted) {
           setAgentStatus((prev) => (prev === "error" ? "error" : "siap"));
         }
       } catch (err) {
+        if (streamSeq !== streamSeqRef.current) return;
         const message =
           err instanceof Error ? err.message : "Gagal terhubung ke agen.";
         setAgentError(message);
         appendMessage(targetThreadId, "assistant", message, true);
         setAgentStatus("error");
       } finally {
-        setPhaseLabel(null);
-        setPhaseElapsedMs(0);
-        setPhaseState("done");
+        if (streamSeq === streamSeqRef.current) {
+          setPhaseLabel(null);
+          setPhaseElapsedMs(0);
+          setPhaseState("done");
+        }
       }
     },
     [appendMessage, fetchSnapshot, fetchUsage, resolvedActive, workspaceId],

@@ -67,6 +67,15 @@ export async function streamAgentSse(
     throw new Error("Stream response tidak tersedia.");
   }
 
+  // Older servers may send progress while persisting a paused run.
+  let paused = false;
+  function dispatch(frame: string) {
+    const event = parseSseFrame(frame);
+    if (!event || (paused && event.event === "phase")) return;
+    if (event.event === "decision_required") paused = true;
+    onEvent(event);
+  }
+
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -81,19 +90,13 @@ export async function streamAgentSse(
     while (separatorIdx !== -1) {
       const frame = buffer.slice(0, separatorIdx);
       buffer = buffer.slice(separatorIdx + 2);
-      const parsed = parseSseFrame(frame);
-      if (parsed) {
-        onEvent(parsed);
-      }
+      dispatch(frame);
       separatorIdx = buffer.indexOf("\n\n");
     }
   }
 
   buffer += decoder.decode();
   if (buffer.trim()) {
-    const parsed = parseSseFrame(buffer);
-    if (parsed) {
-      onEvent(parsed);
-    }
+    dispatch(buffer);
   }
 }

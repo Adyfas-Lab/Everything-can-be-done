@@ -177,6 +177,7 @@ export async function POST(request: Request) {
         "message" in payload ? "message" : "resume";
       let normalizedResume: unknown;
 
+      const decisions: AgentSseEvent[] = [];
       let completion: AgentSseEvent | undefined;
       const send = (ev: AgentSseEvent) => {
         if (ev.event === "plan_updated") finalMetrics.plan = ev.data.steps;
@@ -209,7 +210,6 @@ export async function POST(request: Request) {
       }, 1000);
 
       const closeStream = () => {
-        clearInterval(heartbeat);
         if (closed) return;
         closed = true;
         try {
@@ -469,7 +469,7 @@ export async function POST(request: Request) {
               typeof rawItem === "object" && rawItem !== null
                 ? (rawItem as Partial<DecisionEventPayload>)
                 : {};
-            send({
+            decisions.push({
               event: "decision_required",
               data: {
                 decision_id:
@@ -488,14 +488,6 @@ export async function POST(request: Request) {
             });
           }
         }
-
-        send({
-          event: "phase",
-          data: {
-            state: "done",
-            elapsed_ms: Math.round(performance.now() - startedAtMs),
-          },
-        });
 
         completion = {
           event: "run_completed",
@@ -567,6 +559,7 @@ export async function POST(request: Request) {
           },
         };
       } finally {
+        clearInterval(heartbeat);
         const finalRunId = runId;
         const finalThreadId = threadId;
         const finalState = {
@@ -588,6 +581,17 @@ export async function POST(request: Request) {
           }
         })();
         await finalizePromise;
+        // A click can resume immediately. Release the active run before offering it.
+        if (finalStatus === "interrupted") decisions.forEach(send);
+        if (completion && finalStatus !== "failed" && finalStatus !== "quota_exceeded") {
+          send({
+            event: "phase",
+            data: {
+              state: "done",
+              elapsed_ms: Math.round(performance.now() - startedAtMs),
+            },
+          });
+        }
         if (completion) send(completion);
         closeStream();
       }
