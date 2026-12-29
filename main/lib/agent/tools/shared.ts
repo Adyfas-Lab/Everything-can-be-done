@@ -44,6 +44,14 @@ export const WIDGET_MAPPING_SCHEMA = z
     severity: z.string().optional(),
     left: z.string().optional(),
     right: z.string().optional(),
+    target: z.string().optional(),
+    variance: z.string().optional(),
+    achievement_pct: z.string().optional(),
+    status: z.string().optional(),
+    kind: z.string().optional(),
+    delta: z.string().optional(),
+    start: z.string().optional(),
+    end: z.string().optional(),
     leftLabel: z.string().optional(),
     rightLabel: z.string().optional(),
     summary: z.string().optional(),
@@ -191,7 +199,9 @@ export function validateWidgetMapping(
   }
   if (!mapping) return null;
   const colNames = new Set(ds.columns.map((c) => c.name));
-  const singleKeys = ["label", "value", "x", "detail", "category", "severity", "left", "right"];
+  const singleKeys = ["label", "value", "x", "detail", "category", "severity", "left", "right",
+    "target", "variance", "achievement_pct", "status", "kind", "delta", "start", "end",
+  ];
   for (const key of singleKeys) {
     const val = mapping[key];
     if (typeof val === "string" && !colNames.has(val)) {

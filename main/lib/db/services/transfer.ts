@@ -88,6 +88,11 @@ export async function transferWidgets(
     while (previous !== group.size) {
       previous = group.size;
       for (const l of links) {
+        if (
+          !original.some((c) => c.id === l.sourceComponentId) ||
+          !original.some((c) => c.id === l.targetComponentId)
+        )
+          continue;
         if (!["record_field", "dataset_feed"].includes(l.relationKind))
           continue;
         if (group.has(l.sourceComponentId) || group.has(l.targetComponentId)) {

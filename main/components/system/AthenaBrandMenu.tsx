@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { AccountDialog } from "./AccountDialog";
 import Image from "next/image";
 import Link from "next/link";
-import { ChevronDown, FileText, History, Plus, Shield } from "lucide-react";
+import { ChevronDown, UserRound, History, Plus, Shield } from "lucide-react";
 import { APP_NAME } from "@/lib/brand";
 
 export type AthenaBrandMenuProps = {
   onNewChat?: () => void;
-  onImportData?: () => void;
+  userEmail?: string;
   onToggleAudit?: () => void;
   auditCount?: number;
   auditOpen?: boolean;
@@ -17,13 +18,23 @@ export type AthenaBrandMenuProps = {
 
 export function AthenaBrandMenu({
   onNewChat,
-  onImportData,
+  userEmail,
   onToggleAudit,
   auditCount = 0,
   auditOpen = false,
   userRole = "user",
 }: AthenaBrandMenuProps) {
   const [open, setOpen] = useState(false);
+  const [settings, show] = useState(false);
+  const [name, setName] = useState("");
+  useEffect(() => {
+    if (open)
+      void fetch("/api/me/account")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => setName(d?.name ?? ""))
+        .catch(() => {});
+  }, [open]);
+
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -82,6 +93,7 @@ export function AthenaBrandMenu({
         />
       </button>
 
+      {settings && <AccountDialog close={() => show(false)} />}
       {open && (
         <div
           role="menu"
@@ -102,18 +114,23 @@ export function AthenaBrandMenu({
             </button>
           )}
 
-          {onImportData && (
+          {userEmail && (
             <button
               type="button"
               role="menuitem"
               onClick={() => {
                 setOpen(false);
-                onImportData();
+                show(true);
               }}
               className="flex w-full items-center gap-2 rounded-[6px] px-3 py-2 text-left text-[13px] leading-[18px] font-medium text-[#374151] transition-colors duration-150 hover:bg-[#F3F4F6] hover:text-[#111827]"
             >
-              <FileText className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
-              <span>Impor data</span>
+              <UserRound
+                className="h-4 w-4 text-[#6B7280]"
+                aria-hidden="true"
+              />
+              <span className="truncate">
+                {name || userEmail.split("@")[0]}
+              </span>
             </button>
           )}
 

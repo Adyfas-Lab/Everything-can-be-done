@@ -597,6 +597,8 @@ export type LinkedFromRef = {
 };
 
 export type CanvasFrameDto = {
+  x?: number;
+  y?: number;
   id: string;
   nama: string;
   deskripsi: string | null;

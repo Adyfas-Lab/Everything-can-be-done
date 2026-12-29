@@ -2,7 +2,7 @@
 import { publicText, toolLabel } from "@/lib/tool-presentation";
 
 import { useRef, useState } from "react";
-import type { AnalysisTemplateId, FileJenis } from "@/lib/analysis";
+import type { AnalysisTemplateId } from "@/lib/analysis";
 import {
   Activity,
   Check,
@@ -65,7 +65,7 @@ type SidebarFeaturePanelsProps = {
   onChangeContextScope: (next: ContextScope) => void;
   onSelectTemplate: (templateId: AnalysisTemplateId) => void;
   onSeedDemo: () => Promise<void>;
-  onUploadFile: (file: File, jenis: FileJenis) => Promise<void>;
+  onUploadFile: (file: File) => Promise<void>;
   onSelectQuickPrompt: (prompt: string, sendNow: boolean) => void;
   plan: PlanTask[];
   traces: ToolTraceEntry[];
@@ -96,7 +96,6 @@ export function SidebarFeaturePanels({
   isMutatingWorkspace,
 }: SidebarFeaturePanelsProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [uploadJenis, setUploadJenis] = useState<FileJenis>("penjualan");
   const [isUploading, setIsUploading] = useState(false);
 
   if (activePanel === "none") {
@@ -109,7 +108,7 @@ export function SidebarFeaturePanels({
     if (!file) return;
     setIsUploading(true);
     try {
-      await onUploadFile(file, uploadJenis);
+      await onUploadFile(file);
     } finally {
       setIsUploading(false);
     }
@@ -267,27 +266,6 @@ export function SidebarFeaturePanels({
             </button>
           </div>
 
-          <div className="flex gap-1 rounded-lg bg-surface-sunken p-1">
-            {(
-              [
-                ["penjualan", "Data penjualan"],
-                ["income", "Data income"],
-              ] as const
-            ).map(([jenis, label]) => (
-              <button
-                key={jenis}
-                type="button"
-                onClick={() => setUploadJenis(jenis)}
-                className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors ${
-                  uploadJenis === jenis
-                    ? "bg-surface text-accent-hover"
-                    : "text-ink-secondary hover:text-ink"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
 
           <input
             ref={fileInputRef}
@@ -306,7 +284,7 @@ export function SidebarFeaturePanels({
             <Plus {...iconProps} />
             {isUploading
               ? "Mengunggah file..."
-              : `Pilih CSV / XLSX (${uploadJenis})`}
+              : `Pilih CSV / XLSX`}
           </button>
 
           <div className="max-h-32 space-y-1.5 overflow-y-auto pr-0.5">
@@ -323,7 +301,7 @@ export function SidebarFeaturePanels({
                   <div className="min-w-0">
                     <p className="truncate font-medium text-ink">{file.nama}</p>
                     <p className="mt-0.5 text-xs text-ink-muted">
-                      {file.jenis} · {file.rowCount} baris
+                      {file.rowCount} baris
                     </p>
                   </div>
                   <span className="shrink-0 text-xs text-ink-secondary">

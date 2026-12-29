@@ -315,6 +315,8 @@ async function hydrateWorkspace(
     nama: c.name,
     deskripsi: c.description ?? null,
     urutan: c.position,
+    x: c.offsetX,
+    y: c.offsetY,
     createdAt: toIso(c.createdAt),
     updatedAt: toIso(c.updatedAt),
   }));

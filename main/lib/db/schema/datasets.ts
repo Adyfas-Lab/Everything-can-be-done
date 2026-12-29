@@ -145,6 +145,8 @@ export const canvases = pgTable(
     threadId: uuid("thread_id").references(() => threads.id, {
       onDelete: "cascade",
     }),
+    offsetX: integer("offset_x").notNull().default(0),
+    offsetY: integer("offset_y").notNull().default(0),
     name: text("name").notNull().default("Main"),
     description: text("description"),
     position: integer("position").notNull().default(0),

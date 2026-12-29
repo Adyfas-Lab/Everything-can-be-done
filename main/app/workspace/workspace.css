@@ -2,7 +2,7 @@
    Token warna, font, dan fokus berasal dari app/globals.css. */
 
 .athena-workspace {
-  --sidebar-w: 296px;
+  --sidebar-w: 336px;
   --paper: #fafafa;
   --accent: #0066ff;
   --accent-soft: #eff6ff;
@@ -558,7 +558,7 @@
 
 @media (min-width: 768px) {
   .athena-workspace:not(.sidebar-hidden) .athena-canvas-world {
-    left: calc(50% + 156px);
+    left: calc(50% + 176px);
   }
 }
 
@@ -659,4 +659,10 @@
     :is(.athena-toolbar, .athena-canvas-controls) {
     visibility: hidden;
   }
+}
+
+.athena-selected {
+  outline: 2px solid #4685fc;
+  outline-offset: 3px;
+  border-radius: 10px;
 }

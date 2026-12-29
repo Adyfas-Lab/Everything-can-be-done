@@ -47,6 +47,8 @@ export async function GET(
       .select({
         id: agentRuns.id,
         metrics: agentRuns.metrics,
+        input_tokens: agentRuns.tokensIn,
+        output_tokens: agentRuns.tokensOut,
         startedAt: agentRuns.startedAt,
       })
       .from(agentRuns)
@@ -84,6 +86,12 @@ export async function GET(
           updatedAt: toIso(thread.updatedAt),
         },
         messages: history,
+        tokenRuns: Object.fromEntries(
+          runs.map(({ id, input_tokens, output_tokens }) => [
+            id,
+            { input_tokens, output_tokens },
+          ]),
+        ),
         recordDecision:
           (await getThreadPendingInterrupts(thread.id))[0] ?? null,
         followup: await latestFollowup(db, thread.id, user.id),

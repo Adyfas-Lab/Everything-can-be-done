@@ -6,14 +6,14 @@ export const ALLOWED_CHAT_FILE_EXTENSIONS = [".csv", ".xlsx"] as const;
 
 export type ChatAttachment = {
   name: string;
-  jenis: FileJenis;
+  jenis: FileJenis | "generic";
   rowCount?: number;
   sizeBytes?: number;
 };
 
 export type PendingChatFile = {
   file: File;
-  jenis: FileJenis;
+  jenis: FileJenis | "generic";
 };
 
 export function validateChatFile(file: File): string | null {
@@ -45,7 +45,11 @@ export function normalizeChatAttachments(value: unknown): ChatAttachment[] {
     const raw = item as Record<string, unknown>;
     const name = typeof raw.name === "string" ? raw.name.trim() : "";
     const jenis =
-      raw.jenis === "income" || raw.jenis === "penjualan" ? raw.jenis : null;
+      raw.jenis === "generic" ||
+      raw.jenis === "income" ||
+      raw.jenis === "penjualan"
+        ? raw.jenis
+        : null;
     if (!name || !jenis) continue;
     result.push({
       name,
@@ -63,7 +67,7 @@ export function normalizeChatAttachments(value: unknown): ChatAttachment[] {
 
 export async function uploadChatFile(params: {
   file: File;
-  jenis: FileJenis;
+  jenis: FileJenis | "generic";
   workspaceId: string;
   threadId?: string;
 }): Promise<

@@ -75,7 +75,10 @@ export function WorkspaceSidebar({
     }
   }
 
-  function sendPromptText(prompt: string, files: Array<{ file: File; jenis: "penjualan" | "income" }>) {
+  function sendPromptText(
+    prompt: string,
+    files: Array<{ file: File; jenis: "penjualan" | "income" | "generic" }>,
+  ) {
     const clean = prompt.trim();
     if (!clean) return;
     const attachments = files.map((item) => ({
@@ -128,10 +131,11 @@ export function WorkspaceSidebar({
 
       <aside
         aria-label="Sidebar percakapan"
-        className={`fixed top-4 bottom-4 left-4 z-[60] flex w-[min(88vw,344px)] flex-col overflow-hidden rounded-[20px] border border-white/85 bg-white/85 shadow-[0_12px_36px_rgba(24,35,52,0.10)] backdrop-blur-[18px] transition-all duration-300 ease-out md:w-[344px] ${open
+        className={`fixed top-4 bottom-4 left-4 z-[60] flex w-[min(88vw,344px)] flex-col overflow-hidden rounded-[20px] border border-white/85 bg-white/85 shadow-[0_12px_36px_rgba(24,35,52,0.10)] backdrop-blur-[18px] transition-all duration-300 ease-out md:w-[344px] ${
+          open
             ? "translate-x-0 opacity-100"
             : "pointer-events-none -translate-x-[calc(100%+24px)] opacity-0"
-          } ${className}`}
+        } ${className}`}
       >
         <SidebarHeader
           onNewChat={handleNewChat}

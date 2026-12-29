@@ -1102,6 +1102,7 @@ async function buildRunResult(
 }
 
 export async function invokeAgent(params: {
+  selection?: string[];
   threadId: string;
   workspaceId: string;
   message: string;
@@ -1129,6 +1130,20 @@ export async function invokeAgent(params: {
     params.workspaceId,
     params.threadId,
   );
+  const targets = params.selection?.map((id) => {
+    const comp = snapshot.components.get(id);
+    if (comp) return { widget_id: id, canvas_id: comp.canvasId };
+    if (snapshot.canvases.has(id)) return { canvas_id: id };
+    throw new AppApiError(
+      "VALIDATION_ERROR",
+      "Pilihan sudah berubah. Pilih ulang kanvas atau komponen.",
+      409,
+    );
+  });
+  const selectionContext = targets?.length
+    ? "\nTarget pilihan pengguna untuk perintah ini (ID internal, jangan tampilkan): " +
+      JSON.stringify(targets)
+    : "";
   const budget = new RunBudget(params.budgetConfig);
 
   return runWithTraceContext(
@@ -1182,7 +1197,7 @@ export async function invokeAgent(params: {
                     "Lanjutkan tujuan terakhir sesuai rencana dan hasil yang tersimpan. Periksa kondisi kanvas terkini. Jangan ulangi perubahan yang sudah berhasil. Kerjakan hanya bagian belum selesai.",
                   ),
                 ]
-              : [new HumanMessage(params.message)],
+              : [new HumanMessage(params.message + selectionContext)],
           },
           {
             configurable: { thread_id: params.threadId },

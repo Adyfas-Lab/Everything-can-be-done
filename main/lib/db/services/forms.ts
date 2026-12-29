@@ -17,7 +17,7 @@ import {
   datasetRows,
   datasets,
 } from "@/lib/db/schema";
-import { lockWorkspace } from "@/lib/db/repositories/workspaces";
+import { lockWorkspace, type DbOrTx } from "@/lib/db/repositories/workspaces";
 import { log } from "@/lib/observability/log";
 import { parseSpreadsheetBuffer } from "@/lib/analysis/files";
 import {
@@ -82,6 +82,30 @@ function isInputCompatibleWithColumn(
   };
 }
 
+function threadComponents(db: DbOrTx, workspaceId: string, canvasId: string) {
+  const thread = db
+    .select({ id: canvases.threadId })
+    .from(canvases)
+    .where(
+      and(eq(canvases.id, canvasId), eq(canvases.workspaceId, workspaceId)),
+    );
+  const frames = db
+    .select({ id: canvases.id })
+    .from(canvases)
+    .where(
+      and(eq(canvases.workspaceId, workspaceId), eq(canvases.threadId, thread)),
+    );
+  return db
+    .select()
+    .from(canvasComponents)
+    .where(
+      and(
+        eq(canvasComponents.workspaceId, workspaceId),
+        inArray(canvasComponents.canvasId, frames),
+      ),
+    );
+}
+
 export async function configureRecordFlowService(params: {
   workspaceId: string;
   actorId: string;
@@ -124,15 +148,11 @@ export async function configureRecordFlowService(params: {
   return db.transaction(async (tx) => {
     await lockWorkspace(tx, params.workspaceId, params.actorId);
 
-    const compRows = await tx
-      .select()
-      .from(canvasComponents)
-      .where(
-        and(
-          eq(canvasComponents.workspaceId, params.workspaceId),
-          eq(canvasComponents.canvasId, params.canvasId),
-        ),
-      );
+    const compRows = await threadComponents(
+      tx,
+      params.workspaceId,
+      params.canvasId,
+    );
     const compMap = new Map(compRows.map((c) => [c.id, c]));
 
     const [frame] = await tx
@@ -170,7 +190,11 @@ export async function configureRecordFlowService(params: {
     const uniqueTargets = new Set<string>();
     for (const b of params.bindings) {
       const inputComp = compMap.get(b.input_widget_id);
-      if (!inputComp || inputComp.componentType !== "input_field") {
+      if (
+        !inputComp ||
+        inputComp.canvasId !== params.canvasId ||
+        inputComp.componentType !== "input_field"
+      ) {
         throw new AppApiError(
           "VALIDATION_ERROR",
           `Input widget "${b.input_widget_id}" not found or not an input_field in this canvas.`,
@@ -334,14 +358,18 @@ export async function configureRecordFlowService(params: {
     }
 
     if (params.removeBindingIds?.length) {
-      await tx
-        .delete(canvasLinks)
-        .where(
-          and(
-            eq(canvasLinks.workspaceId, params.workspaceId),
-            inArray(canvasLinks.id, params.removeBindingIds),
+      await tx.delete(canvasLinks).where(
+        and(
+          eq(canvasLinks.workspaceId, params.workspaceId),
+          inArray(canvasLinks.id, params.removeBindingIds),
+          inArray(
+            canvasLinks.sourceComponentId,
+            compRows
+              .filter((c) => c.canvasId === params.canvasId)
+              .map((c) => c.id),
           ),
-        );
+        ),
+      );
     }
 
     const inputIds = Array.from(
@@ -388,6 +416,12 @@ export async function configureRecordFlowService(params: {
             eq(canvasLinks.targetComponentId, b.target_table_widget_id),
             eq(canvasLinks.targetPort, targetPort),
           ),
+        );
+      if (prior && prior.sourceComponentId !== b.input_widget_id)
+        throw new AppApiError(
+          "VALIDATION_ERROR",
+          "Kolom sudah terhubung. Lepas koneksi lama sebelum mengganti bidang.",
+          409,
         );
       if (
         prior?.sourceComponentId === b.input_widget_id &&
@@ -658,15 +692,11 @@ export async function submitFormService(params: {
       );
     }
 
-    const compRows = await tx
-      .select()
-      .from(canvasComponents)
-      .where(
-        and(
-          eq(canvasComponents.workspaceId, params.workspaceId),
-          eq(canvasComponents.canvasId, params.canvasId),
-        ),
-      );
+    const compRows = await threadComponents(
+      tx,
+      params.workspaceId,
+      params.canvasId,
+    );
     const compMap = new Map(compRows.map((c) => [c.id, c]));
 
     const links = await tx
@@ -691,7 +721,12 @@ export async function submitFormService(params: {
 
     for (const inputId of inputIds) {
       const comp = compMap.get(inputId);
-      if (!comp) continue;
+      if (!comp || comp.canvasId !== params.canvasId)
+        throw new AppApiError(
+          "VALIDATION_ERROR",
+          "Periksa bidang formulir.",
+          409,
+        );
       if (readOnlySet.has(inputId)) {
         fieldErrors.push({
           input_component_id: inputId,
@@ -722,7 +757,12 @@ export async function submitFormService(params: {
     const rowsByDataset = new Map<string, DataRow>();
     for (const link of recordLinks) {
       const targetComp = compMap.get(link.targetComponentId);
-      if (!targetComp || !targetComp.datasetId) continue;
+      if (!targetComp?.datasetId)
+        throw new AppApiError(
+          "RECORD_TARGET_INVALID",
+          "Tujuan sudah tidak tersedia.",
+          409,
+        );
       const colName =
         typeof (link.config as Record<string, unknown>)?.target_column ===
         "string"
@@ -736,6 +776,12 @@ export async function submitFormService(params: {
         (link.config as { source_dataset_id?: string }).source_dataset_id ??
         targetComp.datasetId;
       const row = rowsByDataset.get(source) ?? {};
+      if (Object.hasOwn(row, colName))
+        throw new AppApiError(
+          "VALIDATION_ERROR",
+          "Satu kolom menerima dua nilai.",
+          409,
+        );
       row[colName] =
         typeof val === "object" && val !== null ? val.file_id : val;
       rowsByDataset.set(source, row);
@@ -758,6 +804,13 @@ export async function submitFormService(params: {
         .where(
           and(
             eq(datasets.id, datasetId),
+            eq(
+              datasets.threadId,
+              tx
+                .select({ id: canvases.threadId })
+                .from(canvases)
+                .where(eq(canvases.id, params.canvasId)),
+            ),
             eq(datasets.workspaceId, params.workspaceId),
           ),
         )

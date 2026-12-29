@@ -12,7 +12,7 @@ import type { FileJenis } from "@/lib/analysis/types";
 export type PendingChatAttachment = {
   id: string;
   file: File;
-  jenis: FileJenis;
+  jenis: FileJenis | "generic";
 };
 
 export function usePendingAttachments() {
@@ -49,7 +49,7 @@ export function usePendingAttachments() {
       next.push({
         id: `att-${counterRef.current}`,
         file,
-        jenis: "penjualan",
+        jenis: "generic",
       });
       counterRef.current += 1;
     }
@@ -60,14 +60,6 @@ export function usePendingAttachments() {
   function removeAttachment(id: string) {
     updateAttachments(attachmentsRef.current.filter((item) => item.id !== id));
     setError(null);
-  }
-
-  function setAttachmentJenis(id: string, jenis: FileJenis) {
-    updateAttachments(
-      attachmentsRef.current.map((item) =>
-        item.id === id ? { ...item, jenis } : item,
-      ),
-    );
   }
 
   function clearAttachments() {
@@ -81,7 +73,7 @@ export function usePendingAttachments() {
     setError,
     addFiles,
     removeAttachment,
-    setAttachmentJenis,
+
     clearAttachments,
   };
 }
@@ -134,12 +126,10 @@ export function AttachmentChips({
   attachments,
   disabled = false,
   onRemove,
-  onJenisChange,
 }: {
   attachments: PendingChatAttachment[];
   disabled?: boolean;
   onRemove: (id: string) => void;
-  onJenisChange: (id: string, jenis: FileJenis) => void;
 }) {
   if (attachments.length === 0) return null;
 
@@ -162,32 +152,7 @@ export function AttachmentChips({
               {formatFileSize(item.file.size)}
             </div>
           </div>
-          <div className="inline-flex shrink-0 rounded-md border border-[#e5e8ed] bg-white p-0.5 text-[10px]">
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onJenisChange(item.id, "penjualan")}
-              className={`rounded px-1.5 py-0.5 font-medium transition-colors ${
-                item.jenis === "penjualan"
-                  ? "bg-[#eaf2ff] text-[#2868d7]"
-                  : "text-[#8c95a0] hover:text-[#17191c]"
-              }`}
-            >
-              Penjualan
-            </button>
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onJenisChange(item.id, "income")}
-              className={`rounded px-1.5 py-0.5 font-medium transition-colors ${
-                item.jenis === "income"
-                  ? "bg-[#eaf2ff] text-[#2868d7]"
-                  : "text-[#8c95a0] hover:text-[#17191c]"
-              }`}
-            >
-              Income
-            </button>
-          </div>
+
           <button
             type="button"
             disabled={disabled}

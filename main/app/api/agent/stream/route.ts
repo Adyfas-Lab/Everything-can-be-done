@@ -45,7 +45,7 @@ import {
 
 const ChatAttachmentSchema = z.object({
   name: z.string().trim().min(1).max(255),
-  jenis: z.enum(["penjualan", "income"]),
+  jenis: z.enum(["penjualan", "income", "generic"]),
   rowCount: z.number().int().nonnegative().optional(),
   sizeBytes: z.number().int().nonnegative().optional(),
 });
@@ -54,6 +54,7 @@ const InvokeSchema = z.object({
   threadId: z.string().uuid().optional(),
   workspaceId: z.string().min(1).optional(),
   message: z.string().trim().min(1),
+  selection: z.array(z.string().uuid()).max(50).optional(),
   attachments: z.array(ChatAttachmentSchema).max(5).optional(),
 });
 
@@ -432,6 +433,7 @@ export async function POST(request: Request) {
                 threadId: activeThreadId,
                 workspaceId,
                 message: "message" in payload ? payload.message : "",
+                selection: "message" in payload ? payload.selection : undefined,
                 followup:
                   "followup" in payload ? payload.followup.action : undefined,
                 attachments:

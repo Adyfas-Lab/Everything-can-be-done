@@ -57,7 +57,11 @@ export const widgetKnowledge = Object.values(COMPONENT_CATALOG).map((m) => ({
   example: m.goodFor[0],
   binding: m.expectedShape,
   props: Object.entries(m.configProps ?? {}).map(
-    ([k, v]) => k + (v.required ? "!" : "?") + v.type,
+    ([k, v]) =>
+      k +
+      (v.required ? "!" : "?") +
+      v.type +
+      (v.allowedValues?.length ? "(" + v.allowedValues.join("/") + ")" : ""),
   ),
 }));
 export function capabilityPrompt() {
@@ -67,10 +71,12 @@ export function capabilityPrompt() {
       [t.name, t.label, t.category, t.args.join(","), t.example].join(" | "),
     ),
     "Komponen: bentuk data, contoh, hindari, props (! wajib), ukuran desktop. Gunakan mapping kolom yang benar.",
+    "KPI mapping: label, value, target, variance, achievement_pct, status. Variance bridge: label, kind, delta, start, end. Map keys to actual dataset column names. Aggregate before binding a single metric. Action proposals require pending actions. Do not expose internal formulas or identifiers.",
     ...widgetKnowledge.map((w) =>
       [
         w.type,
         w.binding,
+        w.resolvedDataShape,
         w.sourceRequired ? "source required" : "",
         w.goodFor.join(","),
         "hindari " + w.avoidWhen.join(","),

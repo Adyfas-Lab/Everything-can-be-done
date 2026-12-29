@@ -35,6 +35,9 @@ async function test(mode: "keep" | "replace") {
   await q`insert into workspaces(id,owner_id) values (${workspaceId},${actorId})`;
   await q`insert into threads(id,workspace_id) values (${threadId},${workspaceId})`;
   await q`insert into canvases(id,workspace_id,thread_id) values (${canvasId},${workspaceId},${threadId})`;
+  const targetFrame = mode === "keep" ? canvasId : crypto.randomUUID();
+  if (targetFrame !== canvasId)
+    await q`insert into canvases(id,workspace_id,thread_id,offset_x) values (${targetFrame},${workspaceId},${threadId},75)`;
   const cols = (name: string) =>
     JSON.stringify([{ name, type: "number", role: "measure" }]);
   const p = {
@@ -49,7 +52,7 @@ async function test(mode: "keep" | "replace") {
  (${target},${workspaceId},${threadId},'Sum','derived',1,${cols("total")},1,${JSON.stringify(p)})`;
   await q`insert into dataset_rows(workspace_id,dataset_id,row_index,data) values (${workspaceId},${source},0,'{"amount":10}'),(${workspaceId},${target},0,'{"total":10}')`;
   await q`insert into canvas_components(id,workspace_id,canvas_id,title,component_type,dataset_id,position,props) values
- (${table},${workspaceId},${canvasId},'Sales','table',${source},0,'{}'),
+ (${table},${workspaceId},${targetFrame},'Sales','table',${source},0,'{}'),
  (${input},${workspaceId},${canvasId},'Amount','input_field',null,1,'{"input_type":"number"}')`;
   const ctx = { workspaceId, actorId, canvasId };
   const config = {

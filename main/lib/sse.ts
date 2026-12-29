@@ -11,6 +11,7 @@ export type AgentStreamPayload =
       threadId?: string;
       workspaceId: string;
       message: string;
+      selection?: string[];
       attachments?: ChatAttachment[];
     }
   | {

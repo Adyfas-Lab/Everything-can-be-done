@@ -2,18 +2,17 @@
 
 import { useRef, useState } from "react";
 import { FileSpreadsheet } from "lucide-react";
-import type { FileJenis, UploadedFileSummary } from "@/lib/analysis/types";
+import type { UploadedFileSummary } from "@/lib/analysis/types";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED_EXT = [".csv", ".xlsx"];
 
 type UploadDropzoneProps = {
   files: UploadedFileSummary[];
-  onUpload: (file: File, jenis: FileJenis) => Promise<{ ok: boolean; error?: string }>;
+  onUpload: (file: File) => Promise<{ ok: boolean; error?: string }>;
 };
 
 export function UploadDropzone({ files, onUpload }: UploadDropzoneProps) {
-  const [jenis, setJenis] = useState<FileJenis>("penjualan");
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState<number>(0);
   const [uploading, setUploading] = useState(false);
@@ -34,7 +33,7 @@ export function UploadDropzone({ files, onUpload }: UploadDropzoneProps) {
 
     setUploading(true);
     setProgress(35);
-    const res = await onUpload(file, jenis);
+    const res = await onUpload(file);
     setProgress(res.ok ? 100 : 0);
     setUploading(false);
     if (!res.ok) {
@@ -48,30 +47,6 @@ export function UploadDropzone({ files, onUpload }: UploadDropzoneProps) {
         <span className="text-xs font-medium text-ink-secondary">
           Unggah data
         </span>
-        <div className="inline-flex rounded-lg border border-line bg-surface p-0.5 text-xs">
-          <button
-            type="button"
-            onClick={() => setJenis("penjualan")}
-            className={`rounded-md px-2 py-1 font-medium transition-colors ${
-              jenis === "penjualan"
-                ? "bg-accent-soft text-accent-hover"
-                : "text-ink-secondary hover:text-ink"
-            }`}
-          >
-            Penjualan
-          </button>
-          <button
-            type="button"
-            onClick={() => setJenis("income")}
-            className={`rounded-md px-2 py-1 font-medium transition-colors ${
-              jenis === "income"
-                ? "bg-accent-soft text-accent-hover"
-                : "text-ink-secondary hover:text-ink"
-            }`}
-          >
-            Income
-          </button>
-        </div>
       </div>
 
       <div
@@ -118,7 +93,7 @@ export function UploadDropzone({ files, onUpload }: UploadDropzoneProps) {
           aria-hidden="true"
         />
         <p className="text-[13px] font-medium text-ink">
-          Tarik file atau klik untuk unggah {jenis}
+          Tarik file atau klik untuk unggah CSV atau XLSX
         </p>
         <p className="mt-1 text-xs text-ink-muted">CSV / XLSX · Maks 5 MB</p>
       </div>
@@ -147,7 +122,7 @@ export function UploadDropzone({ files, onUpload }: UploadDropzoneProps) {
             >
               <span className="truncate font-medium text-ink">{f.nama}</span>
               <span className="shrink-0 text-ink-muted">
-                {f.jenis} · {f.rowCount} baris
+                {f.rowCount} baris
               </span>
             </div>
           ))}

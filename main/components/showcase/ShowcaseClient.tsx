@@ -12,7 +12,6 @@ import type {
   InputFieldData,
   TemplateKey,
 } from "@/lib/ai-ui/schemas";
-import type { FileJenis } from "@/lib/analysis/types";
 import type { RecentWorkspaceSession } from "@/lib/workspace-sessions";
 
 const SHOWCASE_SESSIONS: RecentWorkspaceSession[] = [
@@ -154,9 +153,8 @@ async function mockFormUpload(file: File) {
   };
 }
 
-async function mockUpload(file: File, jenis: FileJenis) {
+async function mockUpload(file: File) {
   void file;
-  void jenis;
   return { ok: true };
 }
 

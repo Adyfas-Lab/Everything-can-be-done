@@ -1,3 +1,4 @@
+import Decimal from "decimal.js";
 import type { ColumnMeta, DataRow, DataValue } from "@/lib/data/types";
 import type {
   ComparisonWidgetProps,
@@ -34,6 +35,14 @@ export type WidgetDataMapping = {
   severity?: string;
   left?: string;
   right?: string;
+  target?: string;
+  variance?: string;
+  achievement_pct?: string;
+  status?: string;
+  kind?: string;
+  delta?: string;
+  start?: string;
+  end?: string;
   leftLabel?: string;
   rightLabel?: string;
   summary?: string;
@@ -449,10 +458,10 @@ export function resolveBoundWidget(
     const unit = inferMetricUnit(colMap.get(actualCol), mapping, props);
     const items: KpiScorecardItem[] = rows.slice(0, 30).map((r) => {
       const actual = toFiniteNumber(r[actualCol]) ?? 0;
-      const target = toFiniteNumber(r.target);
-      const variance = toFiniteNumber(r.variance);
-      const achievementPct = toFiniteNumber(r.achievement_pct);
-      const rawStatus = String(r.status ?? "");
+      const target = toFiniteNumber(r[mapping.target ?? "target"]);
+      const variance = toFiniteNumber(r[mapping.variance ?? "variance"]);
+      const achievementPct = toFiniteNumber(r[mapping.achievement_pct ?? "achievement_pct"]);
+      const rawStatus = String(r[mapping.status ?? "status"] ?? "");
       const status: KpiScorecardItem["status"] =
         rawStatus === "on_track" || rawStatus === "watch" || rawStatus === "off_track"
           ? rawStatus
@@ -465,8 +474,8 @@ export function resolveBoundWidget(
         metric: String(r[metricCol] ?? "-"),
         actual,
         target,
-        variance: variance ?? (target !== null ? actual - target : null),
-        achievementPct: achievementPct ?? (target && target !== 0 ? (actual / Math.abs(target)) * 100 : null),
+        variance: variance ?? (target !== null ? new Decimal(actual).minus(target).toNumber() : null),
+        achievementPct: achievementPct ?? (target && target !== 0 ? new Decimal(actual).div(new Decimal(target).abs()).times(100).toNumber() : null),
         status,
         unit,
       };
@@ -515,9 +524,9 @@ export function resolveBoundWidget(
 
   if (componentType === "variance_bridge") {
     const labelCol = mapping.label ?? "label";
-    const unit = inferMetricUnit(colMap.get("delta") ?? colMap.get("end"), mapping, props);
+    const unit = inferMetricUnit(colMap.get(mapping.delta ?? "delta") ?? colMap.get(mapping.end ?? "end"), mapping, props);
     const steps: VarianceBridgeStepProp[] = rows.slice(0, 30).map((r) => {
-      const rawKind = String(r.kind ?? "positive");
+      const rawKind = String(r[mapping.kind ?? "kind"] ?? "positive");
       const kind: VarianceBridgeStepProp["kind"] =
         rawKind === "baseline" || rawKind === "positive" || rawKind === "negative" || rawKind === "total"
           ? rawKind
@@ -525,9 +534,9 @@ export function resolveBoundWidget(
       return {
         label: String(r[labelCol] ?? "-"),
         kind,
-        delta: toFiniteNumber(r.delta) ?? 0,
-        start: toFiniteNumber(r.start) ?? 0,
-        end: toFiniteNumber(r.end) ?? 0,
+        delta: toFiniteNumber(r[mapping.delta ?? "delta"]) ?? 0,
+        start: toFiniteNumber(r[mapping.start ?? "start"]) ?? 0,
+        end: toFiniteNumber(r[mapping.end ?? "end"]) ?? 0,
       };
     });
     return {

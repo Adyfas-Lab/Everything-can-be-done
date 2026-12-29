@@ -669,11 +669,11 @@ export const configureRecordFlowTool = tool(
     const sources = new Map<string, string>();
     for (const binding of bindings) {
       const target = snapshot.components.get(binding.target_table_widget_id);
-      if (!target?.datasetId || target.canvasId !== canvas_id)
+      if (!target?.datasetId)
         return JSON.stringify({
           ok: false,
           code: "RECORD_TARGET_INVALID",
-          message: "Pilih komponen analisis pada kanvas formulir.",
+          message: "Pilih komponen analisis dalam percakapan ini.",
         });
       if (sources.has(target.id)) continue;
       const candidates = writableSources(target.datasetId, snapshot.datasets);
@@ -723,7 +723,8 @@ export const configureRecordFlowTool = tool(
         });
       const existing = [...snapshot.components.values()].find(
         (w) =>
-          w.canvasId === canvas_id &&
+          w.canvasId ===
+            snapshot.components.get(b.target_table_widget_id)?.canvasId &&
           w.componentType === "table" &&
           w.datasetId === dataset.id,
       );
@@ -826,7 +827,7 @@ export const configureRecordFlowTool = tool(
   {
     name: "configure_record_flow",
     description:
-      "Structure-only tool that creates or updates a canvas form and binds input_field widgets to original input columns. target_table_widget_id may be a table, chart or KPI of a derived analysis. Its writable source is resolved automatically. Never bind computed fields. Converts raw in place after a user decision. Never writes user rows.",
+      "Structure-only tool that creates or updates a canvas form and binds input_field widgets to original input columns. Targets can be on another canvas in the same thread. canvas_id identifies the input frame. target_table_widget_id may be a table, chart or KPI of a derived analysis. Its writable source is resolved automatically. Never bind computed fields. Converts raw in place after a user decision. Never writes user rows.",
     schema: z.object({
       canvas_id: z.string().uuid(),
       form_id: z.string().uuid().optional(),

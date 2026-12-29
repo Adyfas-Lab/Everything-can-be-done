@@ -144,7 +144,7 @@ export function SidebarMessageList({
                             {att.name}
                           </div>
                           <div className="text-[10px] text-[#8c95a0]">
-                            {att.jenis === "income" ? "Income" : "Penjualan"}
+                            {att.name.split(".").pop()?.toUpperCase()}
                             {typeof att.rowCount === "number"
                               ? ` · ${att.rowCount} baris`
                               : ""}

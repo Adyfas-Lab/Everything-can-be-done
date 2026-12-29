@@ -856,6 +856,8 @@ export function resolveWorkspaceCanvas(
       nama: f.nama,
       deskripsi: f.deskripsi,
       urutan: f.urutan,
+      x: f.x,
+      y: f.y,
       created_at: f.createdAt,
       updated_at: f.updatedAt,
     };

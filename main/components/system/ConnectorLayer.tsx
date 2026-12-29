@@ -2,7 +2,10 @@
 
 import { useEffect, useState, type RefObject } from "react";
 import { getCamera, subscribeCamera } from "@/lib/ai-ui/camera-store";
-import type { CanvasLinkDto, ResolvedCanvasComponent } from "@/lib/ai-ui/schemas";
+import type {
+  CanvasLinkDto,
+  ResolvedCanvasComponent,
+} from "@/lib/ai-ui/schemas";
 
 type ConnectorPath = {
   id: string;
@@ -133,6 +136,11 @@ export function ConnectorLayer({
     const enterTimer = window.setTimeout(measure, 540);
     const ro = new ResizeObserver(measure);
     ro.observe(container);
+    const mo = new MutationObserver(scheduleMeasure);
+    container.querySelectorAll("[data-frame-id]").forEach((el) => {
+      mo.observe(el, { attributes: true, attributeFilter: ["style"] });
+      ro.observe(el);
+    });
     window.addEventListener("resize", measure);
     let lastScale = getCamera().scale;
     const unsubscribe = subscribeCamera(() => {
@@ -146,6 +154,7 @@ export function ConnectorLayer({
       if (rafId !== null) cancelAnimationFrame(rafId);
       window.clearTimeout(enterTimer);
       ro.disconnect();
+      mo.disconnect();
       window.removeEventListener("resize", measure);
     };
   }, [containerRef, links, components]);
@@ -158,7 +167,7 @@ export function ConnectorLayer({
     <>
       <svg
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-10 hidden h-full w-full overflow-visible md:block"
+        className="pointer-events-none absolute inset-0 z-30 hidden h-full w-full overflow-visible md:block"
       >
         <defs>
           <marker
@@ -206,10 +215,14 @@ export function ConnectorLayer({
                 className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs text-ink"
               >
                 <span className="font-medium">{srcName}</span>{" "}
-                <span className="text-ink-secondary">({link.source_port})</span>{" "}
+                <span className="text-ink-secondary"></span>{" "}
                 <span className="text-accent-hover">ke</span>{" "}
                 <span className="font-medium">{tgtName}</span>{" "}
-                <span className="text-ink-secondary">({link.target_port})</span>
+                <span className="text-ink-secondary">
+                  {link.target_port
+                    .replace(/^column:/, "")
+                    .replaceAll("_", " ")}
+                </span>
               </li>
             );
           })}

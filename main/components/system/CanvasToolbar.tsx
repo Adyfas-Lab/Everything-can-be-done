@@ -10,7 +10,12 @@ import {
   RefreshCw,
   Undo2,
 } from "lucide-react";
-import { fitCanvas, zoomBy } from "@/lib/ai-ui/camera-store";
+import {
+  fitCanvas,
+  zoomBy,
+  setCamera,
+  clampCameraScale,
+} from "@/lib/ai-ui/camera-store";
 import { useWorkspace } from "./WorkspaceContext";
 import { useCanvasCamera } from "./useCanvasCamera";
 
@@ -23,6 +28,7 @@ const iconProps = {
 export function CanvasToolbar() {
   const { scale } = useCanvasCamera();
   const {
+    sidebarOpen,
     canUndoLayout,
     canRedoLayout,
     undoLayout,
@@ -119,8 +125,39 @@ export function CanvasToolbar() {
         <button
           type="button"
           onClick={() => {
-            fitCanvas();
-            showToast("Tampilan kanvas direset");
+            const frames = Array.from(
+              document.querySelectorAll("[data-frame-id]"),
+              (el) => el.getBoundingClientRect(),
+            );
+            if (!frames.length) {
+              fitCanvas();
+              return;
+            }
+            const left = Math.min(...frames.map((f) => f.left)),
+              right = Math.max(...frames.map((f) => f.right)),
+              top = Math.min(...frames.map((f) => f.top)),
+              bottom = Math.max(...frames.map((f) => f.bottom));
+            const shift = sidebarOpen && innerWidth >= 768 ? 176 : 0;
+            const world = document
+              .querySelector(".athena-canvas-world")!
+              .getBoundingClientRect();
+            const next = clampCameraScale(
+              Math.min(
+                1,
+                ((innerWidth - 2 * shift - 40) * scale) / (right - left),
+                ((innerHeight - 180) * scale) / (bottom - top),
+              ),
+            );
+            setCamera({
+              scale: next,
+              tx:
+                (((world.left + world.right - left - right) / 2) * next) /
+                scale,
+              ty:
+                (((world.top + world.bottom - top - bottom) / 2) * next) /
+                scale,
+            });
+            showToast("Tampilan disesuaikan");
           }}
           title="Paskan tampilan ke awal"
         >

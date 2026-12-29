@@ -9,8 +9,8 @@ import {
   slugifyProjectName,
   type RecentWorkspaceSession,
 } from "@/lib/workspace-sessions";
-import { LogOut, MessageSquare, Search, X } from "lucide-react";
-import { logoutAction } from "@/app/auth/actions";
+import { Plus, MessageSquare, Search, X } from "lucide-react";
+
 import { AthenaBrandMenu } from "@/components/system/AthenaBrandMenu";
 
 import { WelcomeComposer } from "./WelcomeComposer";
@@ -49,7 +49,13 @@ export function WorkspaceWelcome({
   accountActive = true,
 }: WorkspaceWelcomeProps) {
   const router = useRouter();
-  const [usage, setUsage] = useState<number | null>(null);
+  const [draft, setDraft] = useState(0);
+  const newChat = () => {
+    setDraft((n) => n + 1);
+    requestAnimationFrame(() =>
+      document.getElementById("welcome-prompt")?.focus(),
+    );
+  };
   const [sessions, setSessions] = useState<RecentWorkspaceSession[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
@@ -59,13 +65,6 @@ export function WorkspaceWelcome({
 
   useEffect(() => {
     let active = true;
-    fetch("/api/me/usage", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body) => {
-        if (active && typeof body?.remaining?.daily_tokens === "number")
-          setUsage(body.remaining.daily_tokens);
-      })
-      .catch(() => {});
     fetch(`/api/threads?workspaceId=${encodeURIComponent(workspaceId)}`, {
       cache: "no-store",
     })
@@ -187,37 +186,23 @@ export function WorkspaceWelcome({
       <header className="z-30 flex h-[56px] w-full shrink-0 items-center justify-between gap-4 px-4 pt-2">
         <AthenaBrandMenu
           userRole={userRole}
-          onNewChat={() => document.getElementById("welcome-prompt")?.focus()}
-          onImportData={
-            accountActive && !submitting
-              ? () => document.getElementById("welcome-upload")?.click()
-              : undefined
-          }
+          userEmail={userEmail}
+          onNewChat={newChat}
         />
 
         <div className="flex shrink-0 items-center gap-2">
-          {usage !== null && (
-            <span
-              role="status"
-              className="hidden h-8 items-center rounded-[10px] border border-[#E5E7EB] bg-white px-3 py-1 text-[12px] leading-4 font-medium text-[#374151] tabular-nums shadow-[0_2px_8px_rgba(0,0,0,0.05)] sm:inline-flex"
-            >
-              {usage.toLocaleString("id-ID")} token tersisa
-            </span>
-          )}
-
-          <form action={logoutAction} title={userEmail}>
-            <button
-              type="submit"
-              className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-[#E5E7EB] bg-white px-3 py-1 text-[12px] leading-4 font-medium text-[#111827] shadow-[0_2px_8px_rgba(0,0,0,0.05)] transition-colors duration-150 ease-out hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF]"
-            >
-              <LogOut
-                className="h-[15px] w-[15px] text-[#6B7280]"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              <span>Keluar</span>
-            </button>
-          </form>
+          <button
+            type="button"
+            onClick={newChat}
+            className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-[#E5E7EB] bg-white px-3 py-1 text-[12px] leading-4 font-medium text-[#111827] shadow-[0_2px_8px_rgba(0,0,0,0.05)] transition-colors duration-150 ease-out hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF]"
+          >
+            <Plus
+              className="h-[15px] w-[15px] text-[#6B7280]"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <span>New Chat</span>
+          </button>
         </div>
       </header>
 
@@ -242,6 +227,7 @@ export function WorkspaceWelcome({
             )}
 
             <WelcomeComposer
+              key={draft}
               onSubmit={handleSubmit}
               disabled={submitting || !accountActive}
             />

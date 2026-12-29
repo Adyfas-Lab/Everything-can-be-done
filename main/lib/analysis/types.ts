@@ -359,6 +359,8 @@ export type UploadedFileSummary = Omit<UploadedFileRecord, "rawRows">;
 export type CanvasSize = "penuh" | "setengah" | "sepertiga";
 
 export type CanvasFrameRecord = {
+  x?: number;
+  y?: number;
   id: string;
   nama: string;
   deskripsi: string | null;

@@ -17,7 +17,7 @@ import {
 } from "@/lib/ai-ui/camera-store";
 import { useWorkspace } from "./WorkspaceContext";
 
-const SIDEBAR_SHIFT_PX = 156;
+const SIDEBAR_SHIFT_PX = 176;
 const DOT_GRID_SPACING = 20;
 
 function isEditableTarget(target: EventTarget | null): boolean {

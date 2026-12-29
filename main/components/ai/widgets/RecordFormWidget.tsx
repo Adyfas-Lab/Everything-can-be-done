@@ -1,4 +1,5 @@
 "use client";
+import { DragPort } from "@/components/system/DragPort";
 
 import { useId, useState, type FormEvent } from "react";
 import {
@@ -172,10 +173,7 @@ function FormFieldRow({
     hintParts.push("Nilai diterima otomatis dari link input lain.");
   }
   const describedBy =
-    [
-      hintParts.length > 0 ? hintId : null,
-      error ? errorId : null,
-    ]
+    [hintParts.length > 0 ? hintId : null, error ? errorId : null]
       .filter(Boolean)
       .join(" ") || undefined;
 
@@ -266,9 +264,7 @@ function FormFieldRow({
           aria-invalid={Boolean(error)}
           aria-describedby={describedBy}
           onChange={(event) =>
-            onValueChange(
-              event.target.value === "" ? null : event.target.value,
-            )
+            onValueChange(event.target.value === "" ? null : event.target.value)
           }
           className="block min-h-[44px] w-full rounded-xl border border-line-strong bg-surface px-3 text-sm text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:bg-surface-sunken disabled:opacity-60"
         >
@@ -293,14 +289,10 @@ function FormFieldRow({
             value={toTextValue(value)}
             required={data?.required}
             min={
-              inputType === "number" && data?.min != null
-                ? data.min
-                : undefined
+              inputType === "number" && data?.min != null ? data.min : undefined
             }
             max={
-              inputType === "number" && data?.max != null
-                ? data.max
-                : undefined
+              inputType === "number" && data?.max != null ? data.max : undefined
             }
             step={
               inputType === "number" && data?.step != null
@@ -344,7 +336,11 @@ function FormFieldRow({
       )}
 
       {error && (
-        <p id={errorId} role="alert" className="text-xs font-medium text-danger">
+        <p
+          id={errorId}
+          role="alert"
+          className="text-xs font-medium text-danger"
+        >
           {error}
         </p>
       )}
@@ -535,31 +531,33 @@ export function RecordFormWidget({
 
           {!hasFields ? (
             <div className="rounded-lg border border-dashed border-line-strong bg-surface-warm px-4 py-6 text-center text-xs leading-relaxed text-ink-secondary">
-              Form belum memiliki field. Minta Athena mengatur field form terlebih
-              dahulu.
+              Form belum memiliki field. Minta Athena mengatur field form
+              terlebih dahulu.
             </div>
           ) : (
             <div className="space-y-4">
               {fields.map((field) => (
-                <FormFieldRow
-                  key={field.id}
-                  field={field}
-                  value={values[field.id] ?? null}
-                  error={fieldErrors[field.id]}
-                  disabled={busy || readOnly}
-                  uploading={uploadingFieldId === field.id}
-                  onValueChange={(value) => {
-                    setValues((prev) => ({ ...prev, [field.id]: value }));
-                    setFieldErrors((prev) => {
-                      if (!prev[field.id]) return prev;
-                      const next = { ...prev };
-                      delete next[field.id];
-                      return next;
-                    });
-                    if (successMessage) setSuccessMessage(null);
-                  }}
-                  onUpload={(file) => void handleUpload(field, file)}
-                />
+                <div key={field.id} data-component-id={field.id}>
+                  <DragPort id={field.id} />
+                  <FormFieldRow
+                    field={field}
+                    value={values[field.id] ?? null}
+                    error={fieldErrors[field.id]}
+                    disabled={busy || readOnly}
+                    uploading={uploadingFieldId === field.id}
+                    onValueChange={(value) => {
+                      setValues((prev) => ({ ...prev, [field.id]: value }));
+                      setFieldErrors((prev) => {
+                        if (!prev[field.id]) return prev;
+                        const next = { ...prev };
+                        delete next[field.id];
+                        return next;
+                      });
+                      if (successMessage) setSuccessMessage(null);
+                    }}
+                    onUpload={(file) => void handleUpload(field, file)}
+                  />
+                </div>
               ))}
             </div>
           )}
@@ -571,7 +569,11 @@ export function RecordFormWidget({
             <button
               type="submit"
               disabled={
-                busy || readOnly || !onSubmit || !hasFields || uploadingFieldId !== null
+                busy ||
+                readOnly ||
+                !onSubmit ||
+                !hasFields ||
+                uploadingFieldId !== null
               }
               className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-xl bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
             >

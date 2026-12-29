@@ -38,7 +38,6 @@ export function WelcomeComposer({
     error: attachmentError,
     addFiles,
     removeAttachment,
-    setAttachmentJenis,
     clearAttachments,
   } = usePendingAttachments();
 
@@ -90,7 +89,6 @@ export function WelcomeComposer({
         attachments={attachments}
         disabled={disabled}
         onRemove={removeAttachment}
-        onJenisChange={setAttachmentJenis}
       />
       <textarea
         ref={textareaRef}

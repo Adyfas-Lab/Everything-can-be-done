@@ -68,7 +68,7 @@ export async function addRunUsageTokens(
       tokensIn: sql`${agentRuns.tokensIn} + ${inDelta}`,
       tokensOut: sql`${agentRuns.tokensOut} + ${outDelta}`,
     })
-    .where(eq(agentRuns.id, runId));
+    .where(and(eq(agentRuns.id, runId), eq(agentRuns.status, "running")));
 }
 
 export async function finishAgentRun(

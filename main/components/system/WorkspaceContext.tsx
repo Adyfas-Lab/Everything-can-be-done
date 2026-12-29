@@ -56,11 +56,13 @@ export type UsageSummaryState = {
   isActive: boolean;
 };
 
-type LayoutHistoryEntry = {
-  canvasId: string;
-  prevOrder: string[];
-  nextOrder: string[];
-};
+type LayoutHistoryEntry =
+  | { canvasId: string; before: Point; after: Point }
+  | {
+      canvasId: string;
+      prevOrder: string[];
+      nextOrder: string[];
+    };
 
 type Point = { x: number; y: number };
 
@@ -79,6 +81,14 @@ export type WorkspaceContextValue = {
   phaseState: "thinking" | "working" | "done";
   phaseLabel?: string | null;
   phaseElapsedMs?: number;
+  tokenRuns?: TokenRuns;
+  selection?: string[];
+  selectTargets?: (ids: string[]) => void;
+  moveFrame?: (
+    canvasId: string,
+    before: Point,
+    after: Point,
+  ) => Promise<boolean>;
   syncStatus: SyncStatus;
   agentError: string | null;
   canvasLoading: boolean;
@@ -145,6 +155,7 @@ export type WorkspaceContextValue = {
     options?: {
       attachments?: ChatAttachment[];
       uploads?: PendingChatFile[];
+      selection?: string[];
     },
   ) => Promise<void>;
   answerQuestion: (answer: string) => Promise<void>;
@@ -184,6 +195,7 @@ type RunPayload =
   | { kind: "followup"; followup: Followup }
   | {
       kind: "message";
+      selection?: string[];
       workspaceId: string;
       message: string;
       attachments?: ChatAttachment[];
@@ -209,7 +221,9 @@ function applyOrderLocally(
   });
 }
 
-export const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
+export const WorkspaceContext = createContext<WorkspaceContextValue | null>(
+  null,
+);
 
 function currentTimeLabel(): string {
   return new Date().toLocaleTimeString("en-GB", {
@@ -229,6 +243,10 @@ function timeLabelFromIso(iso: string): string {
   });
 }
 
+type TokenRuns = Record<
+  string,
+  { input_tokens: number; output_tokens: number }
+>;
 export function WorkspaceProvider({
   workspaceId = "default",
   threadId,
@@ -274,6 +292,8 @@ export function WorkspaceProvider({
   );
   const [phaseLabel, setPhaseLabel] = useState<string | null>(null);
   const [phaseElapsedMs, setPhaseElapsedMs] = useState<number>(0);
+  const [selection, selectTargets] = useState<string[]>([]);
+  const [tokens, setTokens] = useState<Record<string, TokenRuns>>({});
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("memuat");
   const [agentError, setAgentError] = useState<string | null>(null);
   const [canvasLoading, setCanvasLoading] = useState(true);
@@ -282,7 +302,9 @@ export function WorkspaceProvider({
   const [activeTemplateKey, setActiveTemplateKey] =
     useState<TemplateKey>("executive_summary");
   const [viewMode, setViewMode] = useState<CanvasViewMode>("tree");
-  const [usageSummary, setUsageSummary] = useState<UsageSummaryState | null>(null);
+  const [usageSummary, setUsageSummary] = useState<UsageSummaryState | null>(
+    null,
+  );
   const [resolvedActive, setResolvedActive] = useState<boolean>(accountActive);
 
   const [activeTool, setActiveTool] = useState<CanvasTool>("select");
@@ -307,7 +329,9 @@ export function WorkspaceProvider({
   const streamSeqRef = useRef(0);
   const historySeqRef = useRef(0);
   const backendThreadIdsRef = useRef<Record<string, string>>({});
-  const snapshotCacheRef = useRef<Map<string, WorkspaceSnapshotData>>(new Map());
+  const snapshotCacheRef = useRef<Map<string, WorkspaceSnapshotData>>(
+    new Map(),
+  );
   const pendingUploadRefreshRef = useRef(false);
   const canvasDirtyRef = useRef(false);
   const activeThreadIdRef = useRef(activeThreadId);
@@ -377,13 +401,9 @@ export function WorkspaceProvider({
       const seq = snapshotSeqRef.current + 1;
       snapshotSeqRef.current = seq;
       const cached = snapshotCacheRef.current.get(threadKey);
-      if (cached) {
-        setSnapshot(cached);
-        setCanvasLoading(false);
-        setSyncStatus("tersinkron");
-      } else {
-        setCanvasLoading(true);
-      }
+      if (cached) setSnapshot(cached);
+      setCanvasLoading(true);
+      setSyncStatus("memuat");
       setCanvasError(null);
       try {
         const url = `/api/workspace?workspaceId=${encodeURIComponent(
@@ -399,7 +419,9 @@ export function WorkspaceProvider({
           const errBody = (await res.json().catch(() => ({}))) as {
             error?: string;
           };
-          throw new Error(errBody.error ?? "Gagal mengambil snapshot workspace.");
+          throw new Error(
+            errBody.error ?? "Gagal mengambil snapshot workspace.",
+          );
         }
         const data = (await res.json()) as WorkspaceSnapshotData;
         if (seq !== snapshotSeqRef.current) return;
@@ -475,6 +497,7 @@ export function WorkspaceProvider({
         );
         if (!res.ok) throw new Error("Riwayat tidak tersedia");
         const body = (await res.json()) as {
+          tokenRuns?: TokenRuns;
           recordDecision?:
             | (QuestionInterruptData & ApprovalInterruptData)
             | null;
@@ -494,6 +517,7 @@ export function WorkspaceProvider({
           activeThreadIdRef.current !== targetId
         )
           return;
+        setTokens((t) => ({ ...t, [targetId]: body.tokenRuns ?? {} }));
         const pending = body.recordDecision;
         setPendingApproval(pending?.kind === "approval" ? pending : null);
         setPendingQuestion(
@@ -641,6 +665,7 @@ export function WorkspaceProvider({
           ? {
               workspaceId: payload.workspaceId,
               message: payload.message,
+              selection: payload.selection,
               ...(backendId ? { threadId: backendId } : {}),
               ...(payload.attachments && payload.attachments.length > 0
                 ? { attachments: payload.attachments }
@@ -715,7 +740,12 @@ export function WorkspaceProvider({
         await streamAgentSse(ssePayload, (ev) => {
           if (streamSeq !== streamSeqRef.current) return;
           if (ev.event === "run_completed") {
-            const { followup, run_id } = ev.data;
+            const { followup, run_id, usage } = ev.data;
+            if (run_id && usage)
+              setTokens((t) => ({
+                ...t,
+                [targetThreadId]: { ...t[targetThreadId], [run_id]: usage },
+              }));
             if (run_id && followup)
               setCards((prev) => ({
                 ...prev,
@@ -825,9 +855,17 @@ export function WorkspaceProvider({
             }
           } else if (ev.event === "canvas_updated") {
             canvasDirtyRef.current = true;
+            setSyncStatus("memuat");
+            setCanvasLoading(true);
             setUndoStack([]);
             setRedoStack([]);
-          } else if (ev.event === "usage_updated" && ev.data.quota) {
+          } else if (ev.event === "usage_updated") {
+            const { run_id, run_total } = ev.data;
+            setTokens((t) => ({
+              ...t,
+              [targetThreadId]: { ...t[targetThreadId], [run_id]: run_total },
+            }));
+            if (!ev.data.quota) return;
             const q = ev.data.quota;
             setUsageSummary((prev) => ({
               dailyTokensRemaining: q.remaining_daily_tokens,
@@ -913,6 +951,10 @@ export function WorkspaceProvider({
         setAgentStatus("error");
       } finally {
         if (streamSeq === streamSeqRef.current) {
+          if (canvasDirtyRef.current) {
+            canvasDirtyRef.current = false;
+            void fetchSnapshot(targetThreadId);
+          }
           setPhaseLabel(null);
           setPhaseElapsedMs(0);
           setPhaseState("done");
@@ -936,6 +978,7 @@ export function WorkspaceProvider({
       options?: {
         attachments?: ChatAttachment[];
         uploads?: PendingChatFile[];
+        selection?: string[];
       },
     ) => {
       if (!resolvedActive) return;
@@ -996,6 +1039,7 @@ export function WorkspaceProvider({
 
       await runStream(targetThreadId, {
         kind: "message",
+        selection: options?.selection,
         workspaceId,
         message,
         ...(attachments.length > 0 ? { attachments } : {}),
@@ -1070,33 +1114,71 @@ export function WorkspaceProvider({
     async (payload: Record<string, unknown>) => {
       const threadKey = activeThreadIdRef.current;
       const threadId = backendThreadIdsRef.current[threadKey] ?? threadKey;
-      const res = await fetch("/api/workspace", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspaceId, threadId, ...payload }),
-      });
-      const body = (await res.json()) as WorkspaceSnapshotData & {
-        error?: string;
-        code?: string;
-        details?: unknown;
-        submission?: { replayed?: boolean; result?: unknown };
-      };
-      if (!res.ok) {
-        const err = new Error(
-          body.error ?? "Gagal memperbarui workspace.",
-        ) as Error & { code?: string; details?: unknown };
-        err.code = body.code;
-        err.details = body.details;
-        throw err;
+      const seq = ++snapshotSeqRef.current;
+      setSyncStatus("memuat");
+      try {
+        const res = await fetch("/api/workspace", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ workspaceId, threadId, ...payload }),
+        });
+        const body = (await res.json()) as WorkspaceSnapshotData & {
+          error?: string;
+          code?: string;
+          details?: unknown;
+          submission?: { replayed?: boolean; result?: unknown };
+        };
+        if (!res.ok) {
+          const err = new Error(
+            body.error ?? "Gagal memperbarui workspace.",
+          ) as Error & { code?: string; details?: unknown };
+          err.code = body.code;
+          err.details = body.details;
+          throw err;
+        }
+        if (
+          threadKey !== activeThreadIdRef.current ||
+          snapshotSeqRef.current !== seq
+        )
+          return body;
+        setCanvasLoading(false);
+        snapshotCacheRef.current.set(threadKey, body);
+        setSnapshot(body);
+        setSyncStatus("tersinkron");
+        return body;
+      } catch (error) {
+        if (seq === snapshotSeqRef.current) {
+          setSyncStatus("gagal");
+          setCanvasLoading(false);
+        }
+        throw error;
       }
-      snapshotCacheRef.current.set(threadKey, body);
-      setSnapshot(body);
-      setSyncStatus("tersinkron");
-      return body;
     },
     [workspaceId],
   );
 
+  const savePoint = useCallback(
+    async (canvasId: string, point: Point) => {
+      setSyncStatus("memuat");
+      try {
+        await postWorkspaceAction({ action: "move_frame", canvasId, ...point });
+        return true;
+      } catch {
+        setSyncStatus("gagal");
+        showToast("Posisi gagal disimpan");
+        return false;
+      }
+    },
+    [postWorkspaceAction, showToast],
+  );
+  async function moveFrame(canvasId: string, before: Point, after: Point) {
+    if (await savePoint(canvasId, after)) {
+      setUndoStack((prev) => [...prev, { canvasId, before, after }]);
+      setRedoStack([]);
+      return true;
+    }
+    return false;
+  }
   const persistOrder = useCallback(
     async (
       canvasId: string,
@@ -1156,6 +1238,13 @@ export function WorkspaceProvider({
   const undoLayout = useCallback(async () => {
     if (!snapshot || undoStack.length === 0) return;
     const entry = undoStack[undoStack.length - 1];
+    if ("before" in entry) {
+      if (await savePoint(entry.canvasId, entry.before)) {
+        setUndoStack((p) => p.slice(0, -1));
+        setRedoStack((p) => [...p, entry]);
+      }
+      return;
+    }
     const rollbackSnapshot = snapshot;
     setSnapshot({
       ...snapshot,
@@ -1165,17 +1254,28 @@ export function WorkspaceProvider({
         entry.prevOrder,
       ),
     });
-    const ok = await persistOrder(entry.canvasId, entry.prevOrder, rollbackSnapshot);
+    const ok = await persistOrder(
+      entry.canvasId,
+      entry.prevOrder,
+      rollbackSnapshot,
+    );
     if (ok) {
       setUndoStack((prev) => prev.slice(0, -1));
       setRedoStack((prev) => [...prev, entry]);
       showToast("Urutan layout dibatalkan");
     }
-  }, [persistOrder, showToast, snapshot, undoStack]);
+  }, [savePoint, persistOrder, showToast, snapshot, undoStack]);
 
   const redoLayout = useCallback(async () => {
     if (!snapshot || redoStack.length === 0) return;
     const entry = redoStack[redoStack.length - 1];
+    if ("before" in entry) {
+      if (await savePoint(entry.canvasId, entry.after)) {
+        setRedoStack((p) => p.slice(0, -1));
+        setUndoStack((p) => [...p, entry]);
+      }
+      return;
+    }
     const rollbackSnapshot = snapshot;
     setSnapshot({
       ...snapshot,
@@ -1185,13 +1285,17 @@ export function WorkspaceProvider({
         entry.nextOrder,
       ),
     });
-    const ok = await persistOrder(entry.canvasId, entry.nextOrder, rollbackSnapshot);
+    const ok = await persistOrder(
+      entry.canvasId,
+      entry.nextOrder,
+      rollbackSnapshot,
+    );
     if (ok) {
       setRedoStack((prev) => prev.slice(0, -1));
       setUndoStack((prev) => [...prev, entry]);
       showToast("Urutan layout diterapkan kembali");
     }
-  }, [persistOrder, redoStack, showToast, snapshot]);
+  }, [savePoint, persistOrder, redoStack, showToast, snapshot]);
 
   const setInputValue = useCallback(
     async (componentId: string, value: InputFieldValue) => {
@@ -1272,12 +1376,9 @@ export function WorkspaceProvider({
     [postWorkspaceAction, showToast],
   );
 
-  const switchTemplate = useCallback(
-    async (key: TemplateKey) => {
-      setActiveTemplateKey(key);
-    },
-    [],
-  );
+  const switchTemplate = useCallback(async (key: TemplateKey) => {
+    setActiveTemplateKey(key);
+  }, []);
 
   const decideAction: ActionDecisionHandler = useCallback(
     async (actionId, decision, parameterFinal, catatan) => {
@@ -1311,9 +1412,7 @@ export function WorkspaceProvider({
         });
         showToast("Perubahan berhasil dibatalkan");
       } catch (err) {
-        showToast(
-          err instanceof Error ? err.message : "Gagal melakukan undo.",
-        );
+        showToast(err instanceof Error ? err.message : "Gagal melakukan undo.");
       }
     },
     [postWorkspaceAction, showToast],
@@ -1330,12 +1429,16 @@ export function WorkspaceProvider({
         {
           id: nextId("msg"),
           role: "assistant",
-          content: "Sesi analisis baru siap. Tulis instruksi Anda untuk memulai.",
+          content:
+            "Sesi analisis baru siap. Tulis instruksi Anda untuk memulai.",
           timestamp: timeLabel,
         },
       ],
     };
     setThreads((prev) => [newThread, ...prev]);
+    selectTargets([]);
+    setUndoStack([]);
+    setRedoStack([]);
     setActiveThreadId(newThread.id);
     activeThreadIdRef.current = newThread.id;
     setPlanSteps([]);
@@ -1355,6 +1458,9 @@ export function WorkspaceProvider({
         return;
       ++streamSeqRef.current;
       setAgentStatus("siap");
+      selectTargets([]);
+      setUndoStack([]);
+      setRedoStack([]);
       setActiveThreadId(nextThreadId);
       activeThreadIdRef.current = nextThreadId;
       if (
@@ -1461,6 +1567,10 @@ export function WorkspaceProvider({
         phaseState,
         phaseLabel,
         phaseElapsedMs,
+        selection,
+        selectTargets,
+        moveFrame,
+        tokenRuns: tokens[activeThreadId] ?? {},
         syncStatus,
         agentError,
         canvasLoading,

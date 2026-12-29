@@ -1,3 +1,5 @@
+import { canvases } from "@/lib/db/schema";
+import { and, eq } from "drizzle-orm";
 import { resolveFollowup } from "@/lib/db/repositories/runs";
 import { z } from "zod";
 import { apiErrorToResponse, AppApiError, jsonError } from "@/lib/api-error";
@@ -14,7 +16,10 @@ import {
   saveLayoutService,
   setInputValueService,
 } from "@/lib/db/services/canvas";
-import { importRecordsService, submitFormService } from "@/lib/db/services/forms";
+import {
+  importRecordsService,
+  submitFormService,
+} from "@/lib/db/services/forms";
 import { loadWorkspaceSnapshot } from "@/lib/db/services/workspace";
 
 const MAX_WORKSPACE_POST_BYTES = 64 * 1024;
@@ -133,6 +138,12 @@ const WorkspacePostSchema = z.discriminatedUnion("action", [
   DecideActionSchema,
   UndoAuditSchema,
   SaveLayoutSchema,
+  SaveLayoutSchema.omit({ order: true }).extend({
+    action: z.literal("move_frame"),
+    threadId: z.string().uuid(),
+    x: z.number().int().min(-100000).max(100000),
+    y: z.number().int().min(-100000).max(100000),
+  }),
   SetInputValueSchema,
   SubmitFormSchema,
   ImportRecordsSchema,
@@ -153,11 +164,7 @@ export async function POST(request: Request) {
   }
 
   if (Buffer.byteLength(rawBody, "utf8") > MAX_WORKSPACE_POST_BYTES) {
-    return jsonError(
-      "VALIDATION_ERROR",
-      "Payload exceeds maximum 64 KB.",
-      413,
-    );
+    return jsonError("VALIDATION_ERROR", "Payload exceeds maximum 64 KB.", 413);
   }
 
   let body: unknown;
@@ -213,6 +220,33 @@ export async function POST(request: Request) {
       );
     }
 
+    if (parsed.data.action === "move_frame") {
+      const { canvasId, x, y } = parsed.data;
+      if (!threadScope)
+        return jsonError(
+          "VALIDATION_ERROR",
+          "Percakapan tidak ditemukan.",
+          404,
+        );
+      const [frame] = await getDb()
+        .update(canvases)
+        .set({ offsetX: x, offsetY: y, updatedAt: new Date() })
+        .where(
+          and(
+            eq(canvases.workspaceId, context.workspaceId),
+            eq(canvases.threadId, threadScope),
+            eq(canvases.id, canvasId),
+          ),
+        )
+        .returning({ id: canvases.id });
+      if (!frame)
+        return jsonError("CANVAS_NOT_FOUND", "Kanvas tidak ditemukan.", 404);
+      return Response.json(
+        await loadWorkspaceSnapshot(context.workspaceId, {
+          threadId: threadScope,
+        }),
+      );
+    }
     if (parsed.data.action === "save_layout") {
       await saveLayoutService({
         workspaceId: context.workspaceId,

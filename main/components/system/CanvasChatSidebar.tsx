@@ -1,5 +1,6 @@
 "use client";
 
+import { compactTokens, formatUsage } from "@/lib/token-label";
 import { useRouter } from "next/navigation";
 import { PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import { SidebarComposer } from "@/components/Sidebar/SidebarComposer";
@@ -41,16 +42,27 @@ export function CanvasChatSidebar({
     pendingQuestion,
     pendingApproval,
     accountActive,
-    userEmail,
-    usageSummary,
+    tokenRuns = {},
+    selection = [],
+    selectTargets,
+    snapshot,
   } = useWorkspace();
+  const values = Object.values(tokenRuns);
+  const input = values.reduce((a, b) => a + b.input_tokens, 0),
+    output = values.reduce((a, b) => a + b.output_tokens, 0);
   const isRunning = agentStatus === "berjalan";
 
+  const targets = selection.flatMap((id) => {
+    const name =
+      snapshot?.canvases.find((f) => f.id === id)?.nama ??
+      snapshot?.components.find((w) => w.id === id)?.title;
+    return name ? [{ id, name }] : [];
+  });
   function handleSend(message: string, files: PendingChatFile[]) {
-    void sendMessage(
-      message,
-      files.length > 0 ? { uploads: files } : undefined,
-    );
+    void sendMessage(message, {
+      uploads: files,
+      selection: targets.map((t) => t.id),
+    });
   }
 
   const hasExtras =
@@ -78,7 +90,7 @@ export function CanvasChatSidebar({
       <aside
         inert={!sidebarOpen}
         aria-label="Sidebar percakapan"
-        className={`fixed top-[68px] bottom-4 left-4 z-40 flex w-[min(90vw,296px)] flex-col justify-between overflow-hidden rounded-[10px] border border-[#E5E7EB] bg-white shadow-[0_4px_12px_rgba(0,0,0,0.06)] transition-all duration-200 ease-out md:w-[296px] ${
+        className={`fixed top-[68px] bottom-4 left-4 z-40 flex w-[min(90vw,336px)] flex-col justify-between overflow-hidden rounded-[10px] border border-[#E5E7EB] bg-white shadow-[0_4px_12px_rgba(0,0,0,0.06)] transition-all duration-200 ease-out md:w-[336px] ${
           sidebarOpen
             ? "translate-x-0 opacity-100"
             : "pointer-events-none -translate-x-[calc(100%+24px)] opacity-0"
@@ -185,13 +197,26 @@ export function CanvasChatSidebar({
             </div>
           )}
         </SidebarMessageList>
+        {targets.length > 0 && (
+          <div className="flex max-h-28 shrink-0 flex-wrap gap-1 overflow-auto px-3 pt-2">
+            {targets.map((t) => (
+              <button
+                key={t.id}
+                className="max-w-full truncate rounded-md bg-blue-50 px-2 py-1 text-xs text-blue-700"
+                title={"Lepas " + t.name}
+                onClick={() =>
+                  selectTargets?.(selection.filter((id) => id !== t.id))
+                }
+              >
+                {t.name} ×
+              </button>
+            ))}
+          </div>
+        )}
         <SidebarComposer
           uploadId="sidebar-upload"
-          usageLabel={
-            usageSummary
-              ? `${usageSummary.dailyRunsUsed}/${usageSummary.dailyRunsLimit} run`
-              : userEmail
-          }
+          usageLabel={compactTokens(input + output) + " token"}
+          usageTitle={formatUsage(input, output)}
           onSend={handleSend}
           disabled={
             isRunning ||

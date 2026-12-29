@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 export type SessionUser = {
   id: string;
   email: string;
+  name?: string;
 };
 
 export async function getSessionUser(): Promise<SessionUser | null> {
@@ -14,6 +15,11 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   }
   return {
     id: data.user.id,
+    name: [
+      data.user.user_metadata?.full_name,
+      data.user.user_metadata?.name,
+      data.user.email?.split("@")[0],
+    ].find((x) => typeof x === "string" && x.trim()),
     email: data.user.email ?? "",
   };
 }

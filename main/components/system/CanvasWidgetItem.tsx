@@ -1,5 +1,6 @@
 "use client";
 
+import { DragPort } from "./DragPort";
 import { memo, useMemo, type CSSProperties } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import {
@@ -16,9 +17,7 @@ import type {
   ResolvedCanvasComponent,
 } from "@/lib/ai-ui/schemas";
 
-export type CanvasFileUploadHandler = (
-  file: File,
-) => Promise<
+export type CanvasFileUploadHandler = (file: File) => Promise<
   | {
       ok: true;
       ref: {
@@ -132,6 +131,7 @@ export const CanvasWidgetItem = memo(function CanvasWidgetItem({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {comp.component_type === "input_field" && <DragPort id={comp.id} />}
           <button
             type="button"
             disabled={!canMoveUp}

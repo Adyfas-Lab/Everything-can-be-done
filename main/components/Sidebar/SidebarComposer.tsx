@@ -13,6 +13,7 @@ type SidebarComposerProps = {
   onSend: (prompt: string, files: PendingChatFile[]) => void;
   uploadId?: string;
   usageLabel?: string;
+  usageTitle?: string;
   disabled?: boolean;
   disabledReason?: string;
 };
@@ -21,6 +22,7 @@ export function SidebarComposer({
   onSend,
   uploadId,
   usageLabel,
+  usageTitle,
   disabled = false,
   disabledReason,
 }: SidebarComposerProps) {
@@ -31,7 +33,6 @@ export function SidebarComposer({
     error: attachmentError,
     addFiles,
     removeAttachment,
-    setAttachmentJenis,
     clearAttachments,
   } = usePendingAttachments();
 
@@ -74,7 +75,6 @@ export function SidebarComposer({
           attachments={attachments}
           disabled={disabled}
           onRemove={removeAttachment}
-          onJenisChange={setAttachmentJenis}
         />
         <textarea
           ref={textareaRef}
@@ -107,7 +107,7 @@ export function SidebarComposer({
           />
           {usageLabel && (
             <span
-              title={usageLabel}
+              title={usageTitle ?? usageLabel}
               className="mr-2 ml-auto min-w-0 truncate text-xs text-ink-secondary tabular-nums"
             >
               {usageLabel}
