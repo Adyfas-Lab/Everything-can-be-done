@@ -376,6 +376,14 @@ async function streamModelTurn(params: {
 async function agentNode(state: AgentStateType): Promise<Partial<AgentStateType>> {
   incrementRunStep();
   const last = state.messages.at(-1);
+  if (last?.name === "request_decision" && typeof last.content === "string") {
+    const { decisionResult } = JSON.parse(last.content);
+    if (decisionResult) {
+      const teks = publicText(decisionResult);
+      emitAgentEvent({ event: "message_delta", data: { teks } });
+      return { messages: [new AIMessage(teks)] };
+    }
+  }
   if (
     last?.name === "configure_record_flow" &&
     typeof last.content === "string"
@@ -1253,14 +1261,7 @@ export async function resumeAgent(params: {
             threadId: params.threadId,
             runId,
             role: "decision",
-            content:
-              typeof params.resume === "string"
-                ? params.resume
-                : (
-                      params.resume as { decision_id?: string }
-                    )?.decision_id?.startsWith("records:")
-                  ? String((params.resume as { answer: string }).answer)
-                  : JSON.stringify(params.resume),
+            content: decisionText(params.resume, snapshot),
           }),
         );
         log.info("run.start", { mode: "resume" });
@@ -1293,4 +1294,24 @@ export async function resumeAgent(params: {
       }
     },
   );
+}
+
+function decisionText(value: unknown, snapshot: RunSnapshot) {
+  const { decision, answer } = (value ?? {}) as {
+    decision?: string;
+    answer?: unknown;
+  };
+  if (decision)
+    return decision === "setuju" || decision === "approve"
+      ? "Saya setuju."
+      : decision === "ubah"
+        ? "Saya mengubah usulan."
+        : "Saya membatalkan usulan.";
+  if (typeof answer === "string")
+    return snapshot.datasets.get(answer)?.name ?? answer;
+  return typeof value === "string"
+    ? value
+    : typeof answer === "number"
+      ? String(answer)
+      : "Keputusan dikirim.";
 }

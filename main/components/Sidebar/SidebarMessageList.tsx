@@ -1,4 +1,5 @@
 "use client";
+import { PlanPanel } from "@/components/system/PlanPanel";
 
 import { useEffect, useRef, useState } from "react";
 import { APP_NAME } from "@/lib/brand";
@@ -7,6 +8,8 @@ import { ChevronDown, FileSpreadsheet, Sparkles, Trash2 } from "lucide-react";
 import { AgentStatusIndicator } from "@/components/system/AgentStatusIndicator";
 
 type SidebarMessageListProps = {
+  children?: React.ReactNode;
+  interactionKey?: string;
   threads: SidebarThread[];
   activeThread: SidebarThread;
   onSelectThread: (threadId: string) => void;
@@ -23,6 +26,8 @@ export function SidebarMessageList({
   activeThread,
   onSelectThread,
   onDeleteThread,
+  children,
+  interactionKey,
   autoScroll = true,
   agentRunning = false,
   phaseState = "thinking",
@@ -34,11 +39,15 @@ export function SidebarMessageList({
 
   useEffect(() => {
     if (!autoScroll) return;
-    bottomAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    bottomAnchorRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "end",
+    });
   }, [
     autoScroll,
     activeThread.id,
     activeThread.messages.length,
+    interactionKey,
     agentRunning,
     phaseLabel,
   ]);
@@ -58,8 +67,9 @@ export function SidebarMessageList({
             RECENT CONVERSATIONS ({threads.length})
           </span>
           <ChevronDown
-            className={`h-3 w-3 text-[#929aa5] transition-transform ${recentOpen ? "rotate-0" : "-rotate-90"
-              }`}
+            className={`h-3 w-3 text-[#929aa5] transition-transform ${
+              recentOpen ? "rotate-0" : "-rotate-90"
+            }`}
           />
         </button>
 
@@ -70,10 +80,11 @@ export function SidebarMessageList({
               return (
                 <div
                   key={thread.id}
-                  className={`group flex items-center justify-between rounded-[9px] px-2.5 py-2 text-[11px] transition ${isActive
+                  className={`group flex items-center justify-between rounded-[9px] px-2.5 py-2 text-[11px] transition ${
+                    isActive
                       ? "bg-[#edf4ff] font-bold text-[#315f9d]"
                       : "text-[#69727d] hover:bg-[#f5f7fa]"
-                    }`}
+                  }`}
                 >
                   <button
                     type="button"
@@ -108,6 +119,7 @@ export function SidebarMessageList({
 
       <div className="space-y-3">
         {activeThread.messages.map((msg) => {
+          if (msg.plan) return <PlanPanel key={msg.id} steps={msg.plan} />;
           if (msg.role === "user") {
             return (
               <div
@@ -148,8 +160,9 @@ export function SidebarMessageList({
           return (
             <div
               key={msg.id}
-              className={`text-[11px] leading-[1.7] ${msg.isError ? "text-rose-600" : "text-[#606b77]"
-                }`}
+              className={`text-[11px] leading-[1.7] ${
+                msg.isError ? "text-rose-600" : "text-[#606b77]"
+              }`}
             >
               <div className="mb-1.5 flex items-center gap-1.5 font-extrabold text-[#4285f4]">
                 <Sparkles className="h-3 w-3" />
@@ -159,6 +172,7 @@ export function SidebarMessageList({
             </div>
           );
         })}
+        {children}
         {agentRunning && (
           <AgentStatusIndicator
             state={phaseState}

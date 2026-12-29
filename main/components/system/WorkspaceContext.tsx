@@ -465,29 +465,34 @@ export function WorkspaceProvider({
       const res = await fetch(`/api/threads/${encodeURIComponent(backendId)}`);
       if (!res.ok) return;
       const body = (await res.json()) as {
-        recordDecision?: QuestionInterruptData;
+        recordDecision?: QuestionInterruptData & ApprovalInterruptData;
         followup?: Followup | null;
         messages?: Array<{
           id: string;
           role: string;
           content: string;
+          plan?: PlanTask[];
           attachments?: unknown[];
           createdAt: string;
         }>;
       };
-      if (body.recordDecision && activeThreadIdRef.current === targetId)
-        setPendingQuestion(body.recordDecision);
+      if (body.recordDecision && activeThreadIdRef.current === targetId) {
+        if (body.recordDecision.kind === "approval")
+          setPendingApproval(body.recordDecision);
+        else setPendingQuestion(body.recordDecision);
+      }
       setCards((prev) => ({ ...prev, [targetId]: body.followup ?? null }));
       const rows = Array.isArray(body.messages) ? body.messages : [];
       if (rows.length === 0) return;
       const mapped: ChatMessage[] = rows.map((row) => ({
         id: row.id,
         role:
-          row.role === "user"
+          row.role === "user" || row.role === "decision"
             ? "user"
             : row.role === "assistant"
               ? "assistant"
               : "system",
+        plan: row.plan,
         content: row.content,
         timestamp: timeLabelFromIso(row.createdAt),
         ...(() => {
@@ -617,6 +622,7 @@ export function WorkspaceProvider({
       setTraces([]);
       canvasDirtyRef.current = false;
 
+      let planId = nextId("plan");
       let interrupted = false;
       let streamedAssistantId: string | null = null;
 
@@ -674,13 +680,49 @@ export function WorkspaceProvider({
                 [targetThreadId]: { runId: run_id, action: followup },
               }));
           } else if (ev.event === "run_started") {
+            planId = "plan-" + ev.data.run_id;
+            setPendingApproval(null);
+            setPlanSteps([]);
+            if (payload.kind === "resume") {
+              const choice = payload.resume as { decision?: string };
+              if (choice.decision)
+                appendMessage(
+                  targetThreadId,
+                  "user",
+                  choice.decision === "setuju"
+                    ? "Saya setuju."
+                    : choice.decision === "ubah"
+                      ? "Saya mengubah usulan."
+                      : "Saya membatalkan usulan.",
+                );
+            }
             setPendingQuestion(null);
             setCards((prev) => ({ ...prev, [targetThreadId]: null }));
             if (ev.data.thread_id) {
               backendThreadIdsRef.current[targetThreadId] = ev.data.thread_id;
             }
           } else if (ev.event === "plan_updated") {
-            setPlanSteps(ev.data.steps);
+            const steps = ev.data.steps;
+            setPlanSteps(steps);
+            const timestamp = currentTimeLabel();
+            setThreads((prev) =>
+              prev.map((thread) => {
+                if (thread.id !== targetThreadId) return thread;
+                const item: ChatMessage = {
+                  id: planId,
+                  role: "assistant",
+                  content: "",
+                  timestamp,
+                  plan: steps,
+                };
+                return {
+                  ...thread,
+                  messages: thread.messages.some((m) => m.id === planId)
+                    ? thread.messages.map((m) => (m.id === planId ? item : m))
+                    : [...thread.messages, item],
+                };
+              }),
+            );
           } else if (ev.event === "phase") {
             if (typeof ev.data.elapsed_ms === "number") {
               setPhaseElapsedMs(ev.data.elapsed_ms);
@@ -840,9 +882,7 @@ export function WorkspaceProvider({
         false,
         optimisticAttachments.length > 0 ? optimisticAttachments : undefined,
       );
-      setPendingQuestion((prev) =>
-        prev?.decision_id?.startsWith("records:") ? prev : null,
-      );
+      setPendingQuestion(null);
       setPendingApproval(null);
 
       let attachments = presetAttachments;
@@ -900,9 +940,14 @@ export function WorkspaceProvider({
   const answerQuestion = useCallback(
     async (answer: string) => {
       const targetThreadId = activeThread.id;
-      const decisionId = pendingQuestion?.decision_id ?? pendingQuestion?.question_id;
-      if (!decisionId?.startsWith("records:")) setPendingQuestion(null);
-      appendMessage(targetThreadId, "user", answer);
+      const decisionId =
+        pendingQuestion?.decision_id ?? pendingQuestion?.question_id;
+      appendMessage(
+        targetThreadId,
+        "user",
+        pendingQuestion?.options?.find((o) => o.value === answer)?.label ??
+          answer,
+      );
       await runStream(targetThreadId, {
         kind: "resume",
         resume: {
@@ -912,7 +957,7 @@ export function WorkspaceProvider({
         },
       });
     },
-    [activeThread.id, appendMessage, pendingQuestion?.decision_id, pendingQuestion?.question_id, runStream],
+    [activeThread.id, appendMessage, pendingQuestion, runStream],
   );
 
   const decideApprovalInterrupt = useCallback(
@@ -925,12 +970,7 @@ export function WorkspaceProvider({
       const actionId = pendingApproval?.action_id;
       if (!decisionId && !actionId) return;
       const targetThreadId = activeThread.id;
-      setPendingApproval(null);
-      appendMessage(
-        targetThreadId,
-        "system",
-        `Keputusan dikirim: ${payload.decision}`,
-      );
+
       await runStream(targetThreadId, {
         kind: "resume",
         resume: {
@@ -941,7 +981,12 @@ export function WorkspaceProvider({
         },
       });
     },
-    [activeThread.id, appendMessage, pendingApproval?.action_id, pendingApproval?.decision_id, runStream],
+    [
+      activeThread.id,
+      pendingApproval?.action_id,
+      pendingApproval?.decision_id,
+      runStream,
+    ],
   );
 
   const postWorkspaceAction = useCallback(

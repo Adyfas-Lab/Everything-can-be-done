@@ -45,18 +45,13 @@ export function ApprovalCard({
   const reason = approval.reason || approval.alasan;
 
   return (
-    <div className="rounded-xl border border-warning/25 bg-warning-soft p-3">
+    <div className="space-y-1 py-2 wrap-anywhere">
       <div className="text-xs font-medium text-warning">
         Persetujuan diperlukan
       </div>
       <p className="mt-1 text-[13px] leading-snug font-medium text-ink">
         {title}
       </p>
-      {approval.target && approval.question && (
-        <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-          Target: {approval.target}
-        </p>
-      )}
       {reason && (
         <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
           {reason}
@@ -107,7 +102,9 @@ export function ApprovalCard({
             onClick={() => onDecide({ decision: "setuju" })}
             className="h-8 rounded-lg bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
           >
-            Setuju
+            {approval.target?.startsWith("delete_canvas:")
+              ? "Hapus kanvas"
+              : "Setuju"}
           </button>
           {firstEntry && (
             <button
@@ -125,7 +122,7 @@ export function ApprovalCard({
             onClick={() => onDecide({ decision: "tolak" })}
             className="h-8 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-danger transition-colors hover:bg-danger-soft disabled:opacity-50"
           >
-            Tolak
+            Batalkan
           </button>
         </div>
       )}

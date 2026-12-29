@@ -59,6 +59,21 @@ export function normalizeResumePayload(
     );
   }
 
+  const approval = pendingInterrupts.find(
+    (item) => (item as { kind?: string })?.kind === "approval",
+  ) as { decision_id?: string; target?: string; scope?: string } | undefined;
+  if (approval || payload.kind === "approval") {
+    if (
+      !approval ||
+      payload.kind !== "approval" ||
+      approval.decision_id !== payload.decision_id
+    )
+      throw new AppApiError(
+        "VALIDATION_ERROR",
+        "Persetujuan tidak sesuai permintaan aktif.",
+        409,
+      );
+  }
   if (payload.kind === "decision") {
     if (payload.decision_id) {
       const matched = pendingInterrupts.some((item) => {
@@ -74,7 +89,8 @@ export function normalizeResumePayload(
       }
     }
     return {
-      ...(payload.decision_id?.startsWith("records:")
+      ...(payload.decision_id?.startsWith("records:") ||
+      payload.decision_id?.startsWith("source:")
         ? { decision_id: payload.decision_id }
         : {}),
       answer: payload.answer,
@@ -105,12 +121,19 @@ export function normalizeResumePayload(
   const approved =
     payload.decision === "approve" || payload.decision === "setuju";
   return {
+    ...(approval?.decision_id
+      ? {
+          decision_id: approval.decision_id,
+          target: approval.target,
+          scope: approval.scope,
+        }
+      : {}),
     decision: payload.decision,
     approved,
     ...(payload.parameter_final !== undefined
       ? { parameter_final: payload.parameter_final }
       : {}),
-    ...(payload.note ?? payload.catatan
+    ...((payload.note ?? payload.catatan)
       ? { note: payload.note ?? payload.catatan }
       : {}),
   };

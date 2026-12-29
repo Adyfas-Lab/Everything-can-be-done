@@ -111,15 +111,20 @@ export async function POST(request: Request) {
 
         const pendingInterrupts = await getThreadPendingInterrupts(threadId);
         if (
-          pendingInterrupts.some((p) =>
-            (p as { decision_id?: string })?.decision_id?.startsWith(
-              "records:",
-            ),
+          pendingInterrupts.some(
+            (p) =>
+              (p as { kind?: string })?.kind === "approval" ||
+              (p as { decision_id?: string })?.decision_id?.startsWith(
+                "source:",
+              ) ||
+              (p as { decision_id?: string })?.decision_id?.startsWith(
+                "records:",
+              ),
           )
         )
           throw new AppApiError(
             "APPROVAL_REQUIRED",
-            "Pilih Pertahankan atau Ganti pada kartu keputusan.",
+            "Gunakan tombol keputusan yang tersedia di percakapan.",
             409,
           );
         if (pendingInterrupts.length > 0) {

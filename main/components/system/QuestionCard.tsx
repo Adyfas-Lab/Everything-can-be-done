@@ -43,7 +43,7 @@ export function QuestionCard({
   const reason = question.reason || question.alasan;
 
   return (
-    <div className="rounded-xl border border-accent/25 bg-accent-soft p-3">
+    <div className="space-y-1 py-2 wrap-anywhere">
       <div className="text-xs font-medium text-accent-hover">
         Klarifikasi diperlukan
       </div>
@@ -68,7 +68,13 @@ export function QuestionCard({
               key={choice.label}
               type="button"
               disabled={disabled}
-              onClick={() => onAnswer(choice.label)}
+              onClick={() =>
+                onAnswer(
+                  question.decision_id?.startsWith("source:")
+                    ? String(choice.value)
+                    : choice.label,
+                )
+              }
               className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors hover:border-accent/40 hover:bg-surface-warm disabled:opacity-50 ${
                 choice.recommended
                   ? "border-accent/50 bg-surface text-accent-hover"
@@ -81,37 +87,38 @@ export function QuestionCard({
         </div>
       )}
 
-      {!question.decision_id?.startsWith("records:") && (
-        <div className="mt-3 flex items-center gap-1.5">
-          <input
-            type="text"
-            value={customInput}
-            disabled={disabled}
-            onChange={(e) => setCustomInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && customInput.trim()) {
-                e.preventDefault();
+      {!question.decision_id?.startsWith("records:") &&
+        !question.decision_id?.startsWith("source:") && (
+          <div className="mt-3 flex items-center gap-1.5">
+            <input
+              type="text"
+              value={customInput}
+              disabled={disabled}
+              onChange={(e) => setCustomInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && customInput.trim()) {
+                  e.preventDefault();
+                  void onAnswer(customInput.trim());
+                  setCustomInput("");
+                }
+              }}
+              placeholder="Atau tulis jawaban..."
+              className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 text-[13px] text-ink placeholder:text-ink-muted outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
+            />
+            <button
+              type="button"
+              disabled={disabled || !customInput.trim()}
+              onClick={() => {
+                if (!customInput.trim()) return;
                 void onAnswer(customInput.trim());
                 setCustomInput("");
-              }
-            }}
-            placeholder="Atau tulis jawaban..."
-            className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 text-[13px] text-ink placeholder:text-ink-muted outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
-          />
-          <button
-            type="button"
-            disabled={disabled || !customInput.trim()}
-            onClick={() => {
-              if (!customInput.trim()) return;
-              void onAnswer(customInput.trim());
-              setCustomInput("");
-            }}
-            className="h-8 rounded-lg bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-40"
-          >
-            Kirim
-          </button>
-        </div>
-      )}
+              }}
+              className="h-8 rounded-lg bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-40"
+            >
+              Kirim
+            </button>
+          </div>
+        )}
     </div>
   );
 }

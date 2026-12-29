@@ -1,3 +1,6 @@
+import { transferWidgets } from "@/lib/db/services/transfer";
+import { writableSources } from "@/lib/data/record-source";
+import { interrupt } from "@langchain/langgraph";
 import { askForRecords } from "../record-choice";
 import { loadRunSnapshot } from "../snapshot";
 import { getDb } from "@/lib/db/client";
@@ -115,6 +118,12 @@ export const deleteCanvasTool = tool(
       workspaceId,
       actorId,
       canvasId: canvas_id,
+      threadId: snapshot.threadId,
+      expectedName: snapshot.canvases.get(canvas_id)?.name,
+      expectedIds: [...snapshot.components.values()]
+        .filter((c) => c.canvasId === canvas_id)
+        .map((c) => c.id)
+        .sort(),
     });
     snapshot.canvases.delete(canvas_id);
     for (const [compId, comp] of snapshot.components.entries()) {
@@ -358,8 +367,36 @@ export const deleteWidgetTool = tool(
 );
 
 export const moveWidgetTool = tool(
-  async ({ widget_id, after_id, to_position }) => {
+  async ({ widget_id, after_id, to_position, target_canvas_id }) => {
     const { workspaceId, actorId, snapshot } = requireContext();
+    if (target_canvas_id) {
+      const res = await transferWidgets(
+        workspaceId,
+        actorId,
+        snapshot.threadId,
+        widget_id,
+        target_canvas_id,
+      );
+      emitAgentEvent({
+        event: "canvas_updated",
+        data: {
+          op: "widget_moved",
+          canvas_id: target_canvas_id,
+          widget: { id: widget_id, position: res.urutan },
+        },
+      });
+      const fresh = await loadRunSnapshot(
+        getDb(),
+        workspaceId,
+        snapshot.threadId,
+      );
+      Object.assign(snapshot, {
+        forms: fresh.forms,
+        components: fresh.components,
+        links: fresh.links,
+      });
+      return JSON.stringify({ ok: true, ...res });
+    }
     const res = await moveComponentService({
       workspaceId,
       actorId,
@@ -381,10 +418,12 @@ export const moveWidgetTool = tool(
   },
   {
     name: "move_widget",
-    description: "Reorder a widget within its canvas frame.",
+    description:
+      "Reorder within a frame or move to target_canvas_id in this thread. Moves linked form, inputs and record table together. Never recreate them.",
     schema: z.object({
       widget_id: z.string().uuid(),
       after_id: z.string().uuid().nullable().optional(),
+      target_canvas_id: z.string().uuid().optional(),
       to_position: z.number().int().min(0).optional(),
     }),
   },
@@ -627,9 +666,73 @@ export const configureRecordFlowTool = tool(
     remove_binding_ids,
   }) => {
     const { workspaceId, actorId, snapshot } = requireContext();
-    const ids = bindings.map(
-      (b) => snapshot.components.get(b.target_table_widget_id)?.datasetId ?? "",
-    );
+    const sources = new Map<string, string>();
+    for (const binding of bindings) {
+      const target = snapshot.components.get(binding.target_table_widget_id);
+      if (!target?.datasetId || target.canvasId !== canvas_id)
+        return JSON.stringify({
+          ok: false,
+          code: "RECORD_TARGET_INVALID",
+          message: "Pilih komponen analisis pada kanvas formulir.",
+        });
+      if (sources.has(target.id)) continue;
+      const candidates = writableSources(target.datasetId, snapshot.datasets);
+      if (!candidates.length)
+        return JSON.stringify({
+          ok: false,
+          code: "RECORD_TARGET_INVALID",
+          message: "Sumber asli tidak ditemukan dalam percakapan ini.",
+        });
+      let source = candidates[0];
+      if (candidates.length > 1) {
+        const decision_id = "source:" + target.id + ":" + candidates.join(",");
+        const answer = interrupt({
+          kind: "question",
+          decision_id,
+          question: "Ke tabel mana data baru harus disimpan?",
+          reason: "Analisis ini menggunakan beberapa sumber.",
+          options: candidates.map((id) => ({
+            label: snapshot.datasets.get(id)!.name,
+            value: id,
+          })),
+        }) as { answer?: string; decision_id?: string };
+        if (
+          answer.decision_id !== decision_id ||
+          !answer.answer ||
+          !candidates.includes(answer.answer)
+        )
+          return JSON.stringify({
+            ok: false,
+            code: "VALIDATION_ERROR",
+            message: "Pilih sumber yang tersedia.",
+          });
+        source = answer.answer;
+      }
+      sources.set(target.id, source);
+    }
+    for (const b of bindings) {
+      const dataset = snapshot.datasets.get(
+        sources.get(b.target_table_widget_id)!,
+      )!;
+      if (!dataset.columns.some((c) => c.name === b.target_column))
+        return JSON.stringify({
+          ok: false,
+          code: "COLUMN_NOT_FOUND",
+          message: "Pilih kolom masukan asli.",
+          columns: dataset.columns.map((c) => c.name),
+        });
+      const existing = [...snapshot.components.values()].find(
+        (w) =>
+          w.canvasId === canvas_id &&
+          w.componentType === "table" &&
+          w.datasetId === dataset.id,
+      );
+      if (existing) {
+        b.target_table_widget_id = existing.id;
+        sources.set(existing.id, dataset.id);
+      }
+    }
+    const ids = [...sources.values()];
     const choices = askForRecords(snapshot, ids);
     const knownForm = [...snapshot.forms.values()].find(
       (f) =>
@@ -656,7 +759,10 @@ export const configureRecordFlowTool = tool(
         title,
         description,
         submitLabel: submit_label,
-        bindings,
+        bindings: bindings.map((b) => ({
+          ...b,
+          sourceId: sources.get(b.target_table_widget_id),
+        })),
         removeBindingIds: remove_binding_ids,
       });
 
@@ -720,7 +826,7 @@ export const configureRecordFlowTool = tool(
   {
     name: "configure_record_flow",
     description:
-      "Structure-only tool that creates or updates a canvas form and binds input_field widgets to columns of existing raw or records tables. Converts raw in place after a user decision. Never writes user rows.",
+      "Structure-only tool that creates or updates a canvas form and binds input_field widgets to original input columns. target_table_widget_id may be a table, chart or KPI of a derived analysis. Its writable source is resolved automatically. Never bind computed fields. Converts raw in place after a user decision. Never writes user rows.",
     schema: z.object({
       canvas_id: z.string().uuid(),
       form_id: z.string().uuid().optional(),
