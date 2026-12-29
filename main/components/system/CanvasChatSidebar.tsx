@@ -1,9 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Menu } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import { SidebarComposer } from "@/components/Sidebar/SidebarComposer";
-import { SidebarHeader } from "@/components/Sidebar/SidebarHeader";
+
 import { SidebarMessageList } from "@/components/Sidebar/SidebarMessageList";
 import type { PendingChatFile } from "@/lib/chat-attachments";
 import { ApprovalCard } from "./ApprovalCard";
@@ -47,14 +47,14 @@ export function CanvasChatSidebar({
   const isRunning = agentStatus === "berjalan";
 
   function handleSend(message: string, files: PendingChatFile[]) {
-    void sendMessage(message, files.length > 0 ? { uploads: files } : undefined);
+    void sendMessage(
+      message,
+      files.length > 0 ? { uploads: files } : undefined,
+    );
   }
 
   const hasExtras =
-    !accountActive ||
-
-    Boolean(pendingQuestion) ||
-    Boolean(pendingApproval);
+    !accountActive || Boolean(pendingQuestion) || Boolean(pendingApproval);
 
   return (
     <>
@@ -62,26 +62,59 @@ export function CanvasChatSidebar({
         <button
           type="button"
           onClick={() => setSidebarOpen(true)}
-          aria-label="Buka sidebar"
-          className="fixed top-4 left-4 z-[60] flex items-center gap-2 rounded-[12px] border border-[#e5e8ed] bg-white/95 px-3.5 py-2 text-xs font-semibold text-[#17191c] shadow-[0_8px_24px_rgba(24,35,52,0.08)] transition hover:bg-white"
+          aria-label="Buka percakapan"
+          title="Buka percakapan"
+          className="fixed top-[68px] left-4 z-40 inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-[#E5E7EB] bg-white px-3 text-[12px] font-medium text-[#111827] shadow-[0_2px_8px_rgba(0,0,0,0.05)] transition-colors duration-150 hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF]"
         >
-          <Menu className="h-3.5 w-3.5 text-[#4d5865]" aria-hidden="true" />
-          <span>Sidebar</span>
+          <PanelLeftOpen
+            className="h-4 w-4 text-[#6B7280]"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+          <span>Chat</span>
         </button>
       )}
 
       <aside
+        inert={!sidebarOpen}
         aria-label="Sidebar percakapan"
-        className={`fixed top-4 bottom-4 left-4 z-[60] flex w-[min(90vw,344px)] flex-col overflow-hidden rounded-[20px] border border-white/85 bg-white/90 shadow-[0_12px_36px_rgba(24,35,52,0.10)] backdrop-blur-[18px] transition-all duration-300 ease-out md:w-[344px] ${
+        className={`fixed top-[68px] bottom-4 left-4 z-40 flex w-[min(90vw,296px)] flex-col justify-between overflow-hidden rounded-[10px] border border-[#E5E7EB] bg-white shadow-[0_4px_12px_rgba(0,0,0,0.06)] transition-all duration-200 ease-out md:w-[296px] ${
           sidebarOpen
             ? "translate-x-0 opacity-100"
             : "pointer-events-none -translate-x-[calc(100%+24px)] opacity-0"
         }`}
       >
-        <SidebarHeader
-          onNewChat={onNewChat ?? (() => router.push("/workspace"))}
-          onCollapse={() => setSidebarOpen(false)}
-        />
+        {/* Sidebar Header with Toggle */}
+        <div className="flex flex-none items-center justify-between gap-2 px-3 pt-3 pb-2">
+          <span
+            title={activeThread.title || "Analisis bisnis"}
+            className="min-w-0 flex-1 truncate px-1 text-[12px] leading-[14px] font-medium tracking-wider text-[#6B7280] uppercase"
+          >
+            {activeThread.title || "Analisis bisnis"}
+          </span>
+          <button
+            type="button"
+            aria-label="Chat baru"
+            title="Chat baru"
+            className="rounded-md p-1 text-ink-secondary hover:bg-surface-hover"
+            onClick={onNewChat ?? (() => router.push("/workspace"))}
+          >
+            <Plus size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Tutup percakapan"
+            title="Tutup percakapan"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border border-[#E5E7EB] bg-white text-[#6B7280] transition-colors duration-150 ease-out hover:bg-[#F3F4F6] hover:text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF]"
+          >
+            <PanelLeftClose
+              className="h-[15px] w-[15px]"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+          </button>
+        </div>
 
         <SidebarMessageList
           threads={threads}
@@ -152,18 +185,13 @@ export function CanvasChatSidebar({
             </div>
           )}
         </SidebarMessageList>
-        <div className="flex items-center justify-between gap-2 border-t border-line bg-white/80 px-3 py-1.5 text-[11px] text-ink-secondary">
-          <span className="truncate">
-            {!accountActive ? "Akun nonaktif" : "Siap membantu analisis"}
-          </span>
-          <span className="truncate tabular-nums" title={userEmail}>
-            {usageSummary
-              ? `${usageSummary.dailyRunsUsed}/${usageSummary.dailyRunsLimit} run`
-              : userEmail}
-          </span>
-        </div>
-
         <SidebarComposer
+          uploadId="sidebar-upload"
+          usageLabel={
+            usageSummary
+              ? `${usageSummary.dailyRunsUsed}/${usageSummary.dailyRunsLimit} run`
+              : userEmail
+          }
           onSend={handleSend}
           disabled={
             isRunning ||

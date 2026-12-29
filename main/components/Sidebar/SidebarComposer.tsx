@@ -11,12 +11,16 @@ import {
 
 type SidebarComposerProps = {
   onSend: (prompt: string, files: PendingChatFile[]) => void;
+  uploadId?: string;
+  usageLabel?: string;
   disabled?: boolean;
   disabledReason?: string;
 };
 
 export function SidebarComposer({
   onSend,
+  uploadId,
+  usageLabel,
   disabled = false,
   disabledReason,
 }: SidebarComposerProps) {
@@ -62,7 +66,7 @@ export function SidebarComposer({
 
   return (
     <div className="flex-none bg-white/70 p-3">
-      <div className="rounded-[13px] border border-[#e1e6ed] bg-white p-3 shadow-[0_3px_10px_rgba(20,30,45,0.04)]">
+      <div className="rounded-lg border border-[#E5E7EB] bg-white p-3 focus-within:border-[#0066FF]">
         <label htmlFor="sidebar-prompt" className="sr-only">
           Pesan untuk Athena
         </label>
@@ -86,7 +90,7 @@ export function SidebarComposer({
           }}
           placeholder={disabledReason ?? "Tulis pesan..."}
           rows={1}
-          className="max-h-[160px] min-h-[36px] w-full resize-none overflow-y-hidden border-0 bg-transparent text-[11px] leading-relaxed text-[#17191c] placeholder-[#8c95a0] outline-none disabled:cursor-not-allowed disabled:opacity-60"
+          className="max-h-[160px] min-h-[54px] w-full resize-none overflow-y-hidden border-0 bg-transparent text-[13px] leading-relaxed text-[#17191c] placeholder-[#8c95a0] outline-none disabled:cursor-not-allowed disabled:opacity-60"
         />
 
         {attachmentError && (
@@ -97,15 +101,24 @@ export function SidebarComposer({
 
         <div className="mt-1.5 flex items-center justify-between">
           <AttachmentTrigger
+            id={uploadId}
             onFiles={addFiles}
             disabled={disabled}
           />
+          {usageLabel && (
+            <span
+              title={usageLabel}
+              className="mr-2 ml-auto min-w-0 truncate text-xs text-ink-secondary tabular-nums"
+            >
+              {usageLabel}
+            </span>
+          )}
           <button
             type="button"
             disabled={disabled || (!prompt.trim() && attachments.length === 0)}
             onClick={submit}
             aria-label="Kirim pesan"
-            className="grid h-[31px] w-[31px] place-items-center rounded-[9px] bg-[#2868d7] text-white transition hover:bg-[#1f56b8] disabled:cursor-not-allowed disabled:opacity-45"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[#0066FF] text-white transition hover:bg-[#1f56b8] disabled:cursor-not-allowed disabled:opacity-45"
           >
             <ArrowUp className="h-4 w-4" aria-hidden="true" />
           </button>
