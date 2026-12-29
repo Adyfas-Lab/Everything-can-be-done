@@ -201,12 +201,16 @@ describe("Issue 23", () => {
             }),
           )
         ).text();
-      const read = async () =>
-        (
-          await GET(new Request("http://localhost/api/threads/" + threadId), {
+      const read = async () => {
+        const response = await GET(
+          new Request("http://localhost/api/threads/" + threadId),
+          {
             params: Promise.resolve({ threadId }),
-          })
-        ).json();
+          },
+        );
+        expect(response.headers.get("cache-control")).toContain("no-store");
+        return response.json();
+      };
       context.calls.push(
         {
           name: "update_plan",
@@ -290,7 +294,19 @@ describe("Issue 23", () => {
         expect(await post({ resume })).toContain(
           decision === "tolak" ? "dibatalkan" : "telah dihapus",
         );
-        expect(await post({ resume })).not.toContain("event: run_started");
+        expect((await read()).recordDecision).toBeNull();
+        const message = "Ada berapa komponen di sistemmu?";
+        expect(await post({ message })).toContain("event: run_started");
+        const replay = await post({ resume: { ...resume, decision: "tolak" } });
+        expect(replay).not.toContain("event: run_started");
+        expect(replay).toContain("THREAD_NOT_INTERRUPTED");
+        const refreshed = await read();
+        expect(refreshed.recordDecision).toBeNull();
+        expect(
+          refreshed.messages
+            .filter((m: { role: string }) => m.role === "user")
+            .at(-1).content,
+        ).toBe(message);
         const end = await loadRunSnapshot(db, workspaceId, threadId);
         expect(end.canvases.has(canvasId)).toBe(decision === "tolak");
         expect(end.canvases.has(other)).toBe(true);

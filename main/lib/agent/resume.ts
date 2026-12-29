@@ -54,7 +54,7 @@ export function normalizeResumePayload(
   if (pendingInterrupts.length === 0) {
     throw new AppApiError(
       "THREAD_NOT_INTERRUPTED",
-      "This conversation is not waiting for input or approval.",
+      "Permintaan ini sudah tidak aktif. Anda bisa melanjutkan percakapan.",
       409,
     );
   }
@@ -69,7 +69,7 @@ export function normalizeResumePayload(
       approval.decision_id !== payload.decision_id
     )
       throw new AppApiError(
-        "VALIDATION_ERROR",
+        "ACTION_ALREADY_DECIDED",
         "Persetujuan tidak sesuai permintaan aktif.",
         409,
       );
@@ -82,9 +82,9 @@ export function normalizeResumePayload(
       });
       if (!matched) {
         throw new AppApiError(
-          "VALIDATION_ERROR",
-          "decision_id does not match the pending decision.",
-          400,
+          "ACTION_ALREADY_DECIDED",
+          "Pilihan ini sudah tidak aktif.",
+          409,
         );
       }
     }
@@ -109,9 +109,9 @@ export function normalizeResumePayload(
       });
       if (!matched) {
         throw new AppApiError(
-          "VALIDATION_ERROR",
-          "question_id does not match the pending question.",
-          400,
+          "ACTION_ALREADY_DECIDED",
+          "Pertanyaan ini sudah tidak aktif.",
+          409,
         );
       }
     }

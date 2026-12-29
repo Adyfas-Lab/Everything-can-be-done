@@ -73,21 +73,23 @@ export async function GET(
         ];
       }),
     ].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    return Response.json({
-      thread: {
-        id: thread.id,
-        workspaceId: thread.workspaceId,
-        title: thread.title,
-        status: thread.status,
-        createdAt: toIso(thread.createdAt),
-        updatedAt: toIso(thread.updatedAt),
+    return Response.json(
+      {
+        thread: {
+          id: thread.id,
+          workspaceId: thread.workspaceId,
+          title: thread.title,
+          status: thread.status,
+          createdAt: toIso(thread.createdAt),
+          updatedAt: toIso(thread.updatedAt),
+        },
+        messages: history,
+        recordDecision:
+          (await getThreadPendingInterrupts(thread.id))[0] ?? null,
+        followup: await latestFollowup(db, thread.id, user.id),
       },
-      messages: history,
-      recordDecision: (
-        await getThreadPendingInterrupts(thread.id).catch(() => [])
-      )[0],
-      followup: await latestFollowup(db, thread.id, user.id),
-    });
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
   } catch (err) {
     return apiErrorToResponse(err);
   }

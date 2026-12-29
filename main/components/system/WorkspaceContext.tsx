@@ -1,4 +1,5 @@
 "use client";
+import { slugifyProjectName } from "@/lib/workspace-sessions";
 import type { Followup } from "@/lib/db/repositories/runs";
 
 import {
@@ -304,6 +305,7 @@ export function WorkspaceProvider({
 
   const counterRef = useRef(1);
   const streamSeqRef = useRef(0);
+  const historySeqRef = useRef(0);
   const backendThreadIdsRef = useRef<Record<string, string>>({});
   const snapshotCacheRef = useRef<Map<string, WorkspaceSnapshotData>>(new Map());
   const pendingUploadRefreshRef = useRef(false);
@@ -387,7 +389,7 @@ export function WorkspaceProvider({
         const url = `/api/workspace?workspaceId=${encodeURIComponent(
           workspaceId,
         )}&threadId=${encodeURIComponent(backendId)}`;
-        const res = await fetch(url);
+        const res = await fetch(url, { cache: "no-store" });
         if (res.status === 401) {
           throw new Error(
             "Sesi tidak ditemukan atau sudah berakhir. Silakan login kembali.",
@@ -444,7 +446,7 @@ export function WorkspaceProvider({
 
   const fetchThreads = useCallback(async () => {
     try {
-      const res = await fetch("/api/threads");
+      const res = await fetch("/api/threads", { cache: "no-store" });
       if (!res.ok) return;
       const body = (await res.json()) as {
         threads?: Array<{ id: string; title: string; updatedAt: string }>;
@@ -457,71 +459,106 @@ export function WorkspaceProvider({
     }
   }, [applyThreadRows]);
 
-  const loadThreadHistory = useCallback(async (targetId: string) => {
-    const backendId =
-      backendThreadIdsRef.current[targetId] ??
-      (UUID_RE.test(targetId) ? targetId : null);
-    if (!backendId) return;
-    try {
-      const res = await fetch(`/api/threads/${encodeURIComponent(backendId)}`);
-      if (!res.ok) return;
-      const body = (await res.json()) as {
-        recordDecision?: QuestionInterruptData & ApprovalInterruptData;
-        followup?: Followup | null;
-        messages?: Array<{
-          id: string;
-          role: string;
-          content: string;
-          plan?: PlanTask[];
-          attachments?: unknown[];
-          createdAt: string;
-        }>;
-      };
-      if (body.recordDecision && activeThreadIdRef.current === targetId) {
-        if (body.recordDecision.kind === "approval")
-          setPendingApproval(body.recordDecision);
-        else setPendingQuestion(body.recordDecision);
+  const loadThreadHistory = useCallback(
+    async (targetId: string) => {
+      const backendId =
+        backendThreadIdsRef.current[targetId] ??
+        (UUID_RE.test(targetId) ? targetId : null);
+      if (!backendId) return;
+      const seq = ++historySeqRef.current;
+      try {
+        const res = await fetch(
+          `/api/threads/${encodeURIComponent(backendId)}`,
+          {
+            cache: "no-store",
+          },
+        );
+        if (!res.ok) throw new Error("Riwayat tidak tersedia");
+        const body = (await res.json()) as {
+          recordDecision?:
+            | (QuestionInterruptData & ApprovalInterruptData)
+            | null;
+          followup?: Followup | null;
+          messages?: Array<{
+            id: string;
+            role: string;
+            content: string;
+            plan?: PlanTask[];
+            attachments?: unknown[];
+            createdAt: string;
+          }>;
+        };
+        // A newer stream or thread selection supersedes this history response.
+        if (
+          seq !== historySeqRef.current ||
+          activeThreadIdRef.current !== targetId
+        )
+          return;
+        const pending = body.recordDecision;
+        setPendingApproval(pending?.kind === "approval" ? pending : null);
+        setPendingQuestion(
+          pending && pending.kind !== "approval" ? pending : null,
+        );
+        setAgentStatus(pending ? "menunggu_input" : "siap");
+        setCards((prev) => ({
+          ...prev,
+          [targetId]: pending ? null : (body.followup ?? null),
+        }));
+        if (!Array.isArray(body.messages)) return;
+        const rows = body.messages;
+        const mapped: ChatMessage[] = rows.map((row) => ({
+          id: row.id,
+          role:
+            row.role === "user" || row.role === "decision"
+              ? "user"
+              : row.role === "assistant"
+                ? "assistant"
+                : "system",
+          plan: row.plan,
+          content: row.content,
+          timestamp: timeLabelFromIso(row.createdAt),
+          ...(() => {
+            const attachments = normalizeChatAttachments(row.attachments);
+            return attachments.length > 0 ? { attachments } : {};
+          })(),
+        }));
+        setThreads((prev) =>
+          prev.map((thread) => {
+            if (thread.id !== targetId) return thread;
+            return { ...thread, messages: mapped };
+          }),
+        );
+      } catch {
+        if (
+          seq === historySeqRef.current &&
+          activeThreadIdRef.current === targetId
+        )
+          showToast("Riwayat belum dapat dimuat. Coba muat ulang percakapan.");
       }
-      setCards((prev) => ({ ...prev, [targetId]: body.followup ?? null }));
-      const rows = Array.isArray(body.messages) ? body.messages : [];
-      if (rows.length === 0) return;
-      const mapped: ChatMessage[] = rows.map((row) => ({
-        id: row.id,
-        role:
-          row.role === "user" || row.role === "decision"
-            ? "user"
-            : row.role === "assistant"
-              ? "assistant"
-              : "system",
-        plan: row.plan,
-        content: row.content,
-        timestamp: timeLabelFromIso(row.createdAt),
-        ...(() => {
-          const attachments = normalizeChatAttachments(row.attachments);
-          return attachments.length > 0 ? { attachments } : {};
-        })(),
-      }));
-      setThreads((prev) =>
-        prev.map((thread) => {
-          if (thread.id !== targetId) return thread;
-          if (thread.messages.length > 0) return thread;
-          return { ...thread, messages: mapped };
-        }),
-      );
-    } catch {
-      // Riwayat bersifat pelengkap; abaikan bila gagal dimuat.
-    }
-  }, []);
+    },
+    [showToast],
+  );
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void fetchSnapshot();
       void fetchUsage();
       void fetchThreads();
-      void loadThreadHistory(activeThreadIdRef.current);
+      if (!streamSeqRef.current)
+        void loadThreadHistory(activeThreadIdRef.current);
     }, 0);
     return () => window.clearTimeout(timer);
   }, [fetchSnapshot, fetchThreads, fetchUsage, loadThreadHistory]);
+
+  useEffect(() => {
+    const restore = (event: PageTransitionEvent) => {
+      if (!event.persisted || agentStatus === "berjalan") return;
+      void loadThreadHistory(activeThreadIdRef.current);
+      void fetchSnapshot();
+    };
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, [agentStatus, fetchSnapshot, loadThreadHistory]);
 
   const moveCard = useCallback((id: string, pos: Point) => {
     setCardPositions((prev) => ({ ...prev, [id]: pos }));
@@ -597,6 +634,7 @@ export function WorkspaceProvider({
       const backendId =
         backendThreadIdsRef.current[targetThreadId] ??
         (UUID_RE.test(targetThreadId) ? targetThreadId : undefined);
+      ++historySeqRef.current;
       const streamSeq = ++streamSeqRef.current;
       const ssePayload: AgentStreamPayload =
         payload.kind === "message"
@@ -626,6 +664,7 @@ export function WorkspaceProvider({
 
       let planId = nextId("plan");
       let interrupted = false;
+      let refreshHistory = false;
       let streamedAssistantId: string | null = null;
 
       const appendAssistantDelta = (text: string) => {
@@ -825,6 +864,21 @@ export function WorkspaceProvider({
             }
             setAgentStatus("menunggu_input");
           } else if (ev.event === "error") {
+            const stale =
+              payload.kind === "resume" &&
+              ["THREAD_NOT_INTERRUPTED", "ACTION_ALREADY_DECIDED"].includes(
+                ev.data.kode,
+              );
+            if (stale || ev.data.kode === "APPROVAL_REQUIRED") {
+              // Reconcile with the server once. Never replay a decision automatically.
+              refreshHistory = true;
+              if (stale) {
+                setPendingQuestion(null);
+                setPendingApproval(null);
+              }
+              showToast(ev.data.pesan);
+              return;
+            }
             setAgentError(ev.data.pesan);
             appendMessage(targetThreadId, "assistant", ev.data.pesan, true);
             setAgentStatus("error");
@@ -832,6 +886,14 @@ export function WorkspaceProvider({
         });
 
         if (streamSeq !== streamSeqRef.current) return;
+        if (refreshHistory) {
+          setAgentStatus("siap");
+          await Promise.all([
+            loadThreadHistory(targetThreadId),
+            fetchSnapshot(targetThreadId),
+          ]);
+          return;
+        }
         const background: Promise<void>[] = [fetchUsage()];
         if (canvasDirtyRef.current || pendingUploadRefreshRef.current) {
           canvasDirtyRef.current = false;
@@ -857,7 +919,15 @@ export function WorkspaceProvider({
         }
       }
     },
-    [appendMessage, fetchSnapshot, fetchUsage, resolvedActive, workspaceId],
+    [
+      appendMessage,
+      fetchSnapshot,
+      fetchUsage,
+      loadThreadHistory,
+      resolvedActive,
+      showToast,
+      workspaceId,
+    ],
   );
 
   const sendMessage = useCallback(
@@ -869,6 +939,7 @@ export function WorkspaceProvider({
       },
     ) => {
       if (!resolvedActive) return;
+      ++historySeqRef.current;
       const targetThreadId = activeThread.id;
       const uploads = options?.uploads ?? [];
       const presetAttachments = options?.attachments ?? [];
@@ -1277,8 +1348,27 @@ export function WorkspaceProvider({
 
   const selectThread = useCallback(
     (nextThreadId: string) => {
+      if (
+        activeThreadIdRef.current === nextThreadId &&
+        agentStatus === "berjalan"
+      )
+        return;
+      ++streamSeqRef.current;
+      setAgentStatus("siap");
       setActiveThreadId(nextThreadId);
       activeThreadIdRef.current = nextThreadId;
+      if (
+        UUID_RE.test(nextThreadId) &&
+        window.location.pathname.startsWith("/workspace/")
+      ) {
+        const title =
+          threads.find((thread) => thread.id === nextThreadId)?.title ?? "";
+        window.history.replaceState(
+          null,
+          "",
+          `/workspace/${nextThreadId}/${slugifyProjectName(title)}`,
+        );
+      }
       setPlanSteps([]);
       setTraces([]);
       setPendingQuestion(null);
@@ -1288,7 +1378,7 @@ export function WorkspaceProvider({
       void fetchSnapshot(nextThreadId);
       void loadThreadHistory(nextThreadId);
     },
-    [fetchSnapshot, loadThreadHistory],
+    [agentStatus, fetchSnapshot, loadThreadHistory, threads],
   );
 
   const deleteThread = useCallback(
@@ -1316,20 +1406,10 @@ export function WorkspaceProvider({
           });
       }
       if (activeThreadIdRef.current === targetId) {
-        const nextThreadId = remaining[0].id;
-        setActiveThreadId(nextThreadId);
-        activeThreadIdRef.current = nextThreadId;
-        setPlanSteps([]);
-        setTraces([]);
-        setPendingQuestion(null);
-        setPendingApproval(null);
-        setAgentError(null);
-        setSnapshot(null);
-        void fetchSnapshot(nextThreadId);
-        void loadThreadHistory(nextThreadId);
+        selectThread(remaining[0].id);
       }
     },
-    [fetchSnapshot, fetchThreads, loadThreadHistory, showToast, threads],
+    [fetchThreads, selectThread, showToast, threads],
   );
 
   const canvasTree: CanvasTree | null =

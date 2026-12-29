@@ -528,6 +528,7 @@ export async function POST(request: Request) {
                   [
                     "APPROVAL_REQUIRED",
                     "ACTION_ALREADY_DECIDED",
+                    "THREAD_NOT_INTERRUPTED",
                     "RUN_IN_PROGRESS",
                   ].includes(err.code)
                 ? publicText(err.message)

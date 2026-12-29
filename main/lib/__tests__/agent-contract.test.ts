@@ -174,9 +174,13 @@ describe("generic agent tools and resume contract", () => {
       decision_id: "dec_1",
       answer: "yes",
     });
-    expect(() => normalizeResumePayload(d, [])).toThrowError(/not waiting/i);
-    expect(() => normalizeResumePayload(d, [{ decision_id: "dec_2" }])).toThrowError(
-      /does not match/i,
+    expect(() => normalizeResumePayload(d, [])).toThrowError(
+      expect.objectContaining({ code: "THREAD_NOT_INTERRUPTED", status: 409 }),
+    );
+    expect(() =>
+      normalizeResumePayload(d, [{ decision_id: "dec_2" }]),
+    ).toThrowError(
+      expect.objectContaining({ code: "ACTION_ALREADY_DECIDED", status: 409 }),
     );
   });
 
