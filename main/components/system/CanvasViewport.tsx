@@ -31,12 +31,13 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 export function CanvasViewport({ children }: { children: ReactNode }) {
-  const { sidebarOpen, activeTool } = useWorkspace();
+  const { sidebarOpen, activeTool, selectTargets } = useWorkspace();
   const viewportRef = useRef<HTMLElement | null>(null);
   const worldRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{
     pointerId: number;
+    blankClick: boolean;
     startX: number;
     startY: number;
     startTx: number;
@@ -163,6 +164,10 @@ export function CanvasViewport({ children }: { children: ReactNode }) {
     const current = getCamera();
     dragRef.current = {
       pointerId: event.pointerId,
+      blankClick:
+        event.button === 0 &&
+        !isInteractive &&
+        !target?.closest("[data-frame-id], [role=dialog]"),
       startX: event.clientX,
       startY: event.clientY,
       startTx: current.tx,
@@ -174,6 +179,10 @@ export function CanvasViewport({ children }: { children: ReactNode }) {
   const handlePointerMove = (event: ReactPointerEvent<HTMLElement>) => {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
+    if (
+      Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) >= 4
+    )
+      drag.blankClick = false;
     setCamera({
       tx: drag.startTx + (event.clientX - drag.startX),
       ty: drag.startTy + (event.clientY - drag.startY),
@@ -183,6 +192,12 @@ export function CanvasViewport({ children }: { children: ReactNode }) {
   const stopPanning = (event: ReactPointerEvent<HTMLElement>) => {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
+    if (
+      event.type === "pointerup" &&
+      drag.blankClick &&
+      Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 4
+    )
+      selectTargets?.([]);
     dragRef.current = null;
     setPanning(false);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
