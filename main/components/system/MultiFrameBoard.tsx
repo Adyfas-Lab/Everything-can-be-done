@@ -1,5 +1,6 @@
 "use client";
 
+import { FrameActions } from "./FrameActions";
 import { useFrameControls } from "./useFrameControls";
 import { ConnectionDialog } from "./ConnectionDialog";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -260,6 +261,9 @@ export function MultiFrameBoard() {
                   translate: controls.expanded
                     ? "none"
                     : (frame.x ?? 0) + "px " + (frame.y ?? 0) + "px",
+                  zIndex: controls.selection.includes(frame.id)
+                    ? 25
+                    : undefined,
                   outline: controls.selection.includes(frame.id)
                     ? "2px solid #4685fc"
                     : undefined,
@@ -279,22 +283,15 @@ export function MultiFrameBoard() {
                   </button>
                 )}
               {(controls.selection.includes(frame.id) || controls.expanded) && (
-                <div className="mb-3 flex gap-3 text-sm text-blue-700">
-                  <button
-                    onClick={() =>
-                      controls.expand(controls.expanded ? "" : frame.id)
-                    }
-                  >
-                    {controls.expanded ? "Kembali · Esc" : "Expand"}
-                  </button>
-                  <button
-                    disabled={controls.disabled}
-                    className="text-red-600 disabled:opacity-40"
-                    onClick={() => controls.remove(frame)}
-                  >
-                    Hapus kanvas
-                  </button>
-                </div>
+                <FrameActions
+                  name={frame.nama}
+                  expanded={controls.expanded === frame.id}
+                  disabled={controls.disabled}
+                  onExpand={() =>
+                    controls.expand(controls.expanded ? "" : frame.id)
+                  }
+                  onDelete={() => controls.remove(frame)}
+                />
               )}
               {(canvasLoading || controls.saving) && (
                 <div
