@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { APP_NAME } from "@/lib/brand";
 
 type AgentStatusIndicatorProps = {
@@ -33,7 +34,13 @@ export function AgentStatusIndicator({
       className="rounded-[12px] border border-[#e1e6ed] bg-[#f8fafc] px-3.5 py-3 text-[11px] leading-[1.6]"
     >
       <div className="mb-1 flex items-center gap-1.5 font-extrabold text-[#4285f4]">
-        <span className="athena-status-pulse h-1.5 w-1.5 rounded-full bg-[#4285f4]" />
+        <Image
+          src="/Logo/Logo-Black-WithoutText.png"
+          alt=""
+          width={18}
+          height={18}
+          className={`size-[18px] shrink-0 object-contain ${state === "done" ? "" : "athena-status-logo"}`}
+        />
         <span>{APP_NAME}</span>
       </div>
       {!!sentTargets?.length && (

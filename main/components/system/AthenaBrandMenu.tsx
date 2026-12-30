@@ -70,15 +70,15 @@ export function AthenaBrandMenu({
         className="flex h-8 items-center gap-2 rounded-[10px] border border-[#E5E7EB] bg-white px-3 py-1 shadow-[0_2px_8px_rgba(0,0,0,0.05)] transition-colors duration-150 ease-out hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF]"
       >
         <span
-          className="flex h-5 w-5 shrink-0 items-center justify-center"
+          className="flex h-6 w-6 shrink-0 items-center justify-center"
           aria-hidden="true"
         >
           <Image
             src="/Logo/Logo-Black-WithoutText.png"
             alt=""
-            width={20}
-            height={20}
-            className="h-5 w-5 object-contain"
+            width={24}
+            height={24}
+            className="h-6 w-6 object-contain"
             priority
           />
         </span>

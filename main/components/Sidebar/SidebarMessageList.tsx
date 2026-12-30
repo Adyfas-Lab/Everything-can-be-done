@@ -4,7 +4,7 @@ import { PlanPanel } from "@/components/system/PlanPanel";
 import { useEffect, useRef, useState } from "react";
 import { APP_NAME } from "@/lib/brand";
 import type { SidebarThread } from "@/lib/type/sidebar-types";
-import { ChevronDown, FileSpreadsheet, Sparkles, Trash2 } from "lucide-react";
+import { ChevronDown, FileSpreadsheet, Trash2 } from "lucide-react";
 import { AgentStatusIndicator } from "@/components/system/AgentStatusIndicator";
 
 type SidebarMessageListProps = {
@@ -171,7 +171,6 @@ export function SidebarMessageList({
               }`}
             >
               <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#0066FF]">
-                <Sparkles className="h-3 w-3" />
                 <span>{APP_NAME}</span>
               </div>
               <p className="whitespace-pre-line wrap-anywhere">{msg.content}</p>

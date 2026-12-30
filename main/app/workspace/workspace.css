@@ -610,20 +610,17 @@
   animation-delay: 0.3s;
 }
 
-@keyframes athena-status-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 1;
+@keyframes athena-status-turn {
+  from {
+    transform: rotate(0deg);
   }
-  50% {
-    transform: scale(1.35);
-    opacity: 0.55;
+  to {
+    transform: rotate(180deg);
   }
 }
 
-.athena-status-pulse {
-  animation: athena-status-pulse 1.6s ease-in-out infinite;
+.athena-status-logo {
+  animation: athena-status-turn 1.2s ease-in-out infinite alternate;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -637,7 +634,7 @@
   }
 
   .athena-dots span,
-  .athena-status-pulse {
+  .athena-status-logo {
     animation: none;
   }
 }
