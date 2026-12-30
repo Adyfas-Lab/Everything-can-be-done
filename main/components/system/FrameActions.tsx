@@ -71,7 +71,7 @@ export function FrameActions({
 
   const expandLabel = expanded ? "Kembali" : "Expand";
   const button =
-    "group relative grid size-8 place-items-center rounded-full transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-blue-300";
+    "group relative grid size-8 place-items-center rounded-full transition-colors enabled:hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-300";
   const tooltip =
     "pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-lg border border-white/15 bg-[#1c1d21] px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-md transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 in-data-[tip=right]:left-[calc(100%+12px)] in-data-[tip=left]:right-[calc(100%+12px)]";
 
@@ -81,7 +81,7 @@ export function FrameActions({
       role="group"
       aria-label={`Aksi kanvas ${name}`}
       onClick={(event) => event.stopPropagation()}
-      className="absolute top-0 left-full z-40 flex origin-top-left cursor-default flex-col gap-1 rounded-full border border-white/15 bg-[#1c1d21] p-1 text-white shadow-lg"
+      className="absolute top-0 left-full z-40 flex origin-top-left cursor-default flex-col gap-1 rounded-full border border-gray-200 bg-white p-1 text-black shadow-md"
     >
       <button
         type="button"
@@ -110,7 +110,7 @@ export function FrameActions({
         aria-label="Hapus kanvas"
         className={
           button +
-          " enabled:hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-40"
+          " disabled:cursor-not-allowed disabled:opacity-40"
         }
         disabled={disabled}
         onClick={onDelete}
