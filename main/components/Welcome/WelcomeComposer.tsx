@@ -1,5 +1,6 @@
 "use client";
 
+import "./welcome-composer.css";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp } from "lucide-react";
 import type { PendingChatFile } from "@/lib/chat-attachments";
@@ -26,6 +27,8 @@ const PLACEHOLDER_EXAMPLES = [
 type WelcomeComposerProps = {
   disabled?: boolean;
   initialPrompt?: string;
+  inputId?: string;
+  textOnly?: boolean;
   onSubmit: (
     prompt: string,
     files: PendingChatFile[],
@@ -35,6 +38,8 @@ type WelcomeComposerProps = {
 export function WelcomeComposer({
   disabled = false,
   initialPrompt = "",
+  inputId = "welcome-prompt",
+  textOnly = false,
   onSubmit,
 }: WelcomeComposerProps) {
   const [prompt, setPrompt] = useState(initialPrompt);
@@ -51,7 +56,7 @@ export function WelcomeComposer({
   } = usePendingAttachments();
 
   const voice = useVoiceRecorder({
-    disabled,
+    disabled: disabled || textOnly,
     onTranscript: (text) => {
       const el = textareaRef.current;
       const start = el?.selectionStart ?? prompt.length;
@@ -139,7 +144,7 @@ export function WelcomeComposer({
       />
       <textarea
         ref={textareaRef}
-        id="welcome-prompt"
+        id={inputId}
         aria-label="Tanya Athena"
         value={prompt}
         disabled={disabled}
@@ -147,7 +152,11 @@ export function WelcomeComposer({
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.shiftKey) {
+          if (
+            event.key === "Enter" &&
+            !event.shiftKey &&
+            !event.nativeEvent.isComposing
+          ) {
             event.preventDefault();
             void submit();
           }
@@ -174,12 +183,14 @@ export function WelcomeComposer({
 
       <div className="athena-composer-footer">
         <div className="flex min-w-0 items-center gap-2">
-          <AttachmentTrigger
-            id="welcome-upload"
-            onFiles={addFiles}
-            disabled={disabled}
-            className="grid h-8 w-8 flex-none place-items-center rounded-md border border-[#e5e8ed] bg-white text-[#5b6571] transition hover:bg-[#f5f7fa] hover:text-[#17191c] disabled:cursor-not-allowed disabled:opacity-45"
-          />
+          {!textOnly && (
+            <AttachmentTrigger
+              id="welcome-upload"
+              onFiles={addFiles}
+              disabled={disabled}
+              className="grid h-8 w-8 flex-none place-items-center rounded-md border border-[#e5e8ed] bg-white text-[#5b6571] transition hover:bg-[#f5f7fa] hover:text-[#17191c] disabled:cursor-not-allowed disabled:opacity-45"
+            />
+          )}
           {voice.status === "recording" ? (
             <>
               <VoiceWaveform analyser={voice.analyser} active bars={9} />
@@ -194,20 +205,23 @@ export function WelcomeComposer({
             </span>
           ) : (
             <span className="athena-composer-hint">
-              CSV/XLSX maks 5 MB · Enter kirim · Shift + Enter baris baru
+              {!textOnly && "CSV/XLSX maks 5 MB · "}
+              Enter kirim · Shift + Enter baris baru
             </span>
           )}
         </div>
         <div className="flex flex-none items-center gap-2">
-          <VoiceMicButton
-            status={voice.status}
-            unavailable={voice.unavailable}
-            disabled={disabled}
-            supported={voice.supported}
-            onClick={handleMicClick}
-            radius="md"
-            tone="welcome"
-          />
+          {!textOnly && (
+            <VoiceMicButton
+              status={voice.status}
+              unavailable={voice.unavailable}
+              disabled={disabled}
+              supported={voice.supported}
+              onClick={handleMicClick}
+              radius="md"
+              tone="welcome"
+            />
+          )}
           <button
             type="button"
             aria-label="Kirim pesan"
