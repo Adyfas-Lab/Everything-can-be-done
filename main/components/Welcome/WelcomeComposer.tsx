@@ -9,11 +9,13 @@ import {
   usePendingAttachments,
 } from "@/components/Sidebar/ChatAttachments";
 
+const EXAMPLE_INTERVAL_MS = 5000;
 const PLACEHOLDER_EXAMPLES = [
-  "Kenapa laba bulan ini turun?",
-  "Rekonsiliasi dana masuk dari penjualan",
-  "Hitung harga impas produk terlaris",
-  "Bandingkan omzet tiap produk bulan ini",
+  "Hitung margin tiap menu dan tandai yang rugi jika biaya bahan naik 15%.",
+  "Bandingkan omzet tiga cabang dan buat grafik tren mingguan.",
+  "Buat formulir stok masuk dan keluar, lalu tandai produk yang hampir habis.",
+  "Dari CSV ini, cari produk yang paling banyak diretur dan hitung kerugiannya.",
+  "Berapa porsi yang harus terjual agar laba bulanan mencapai Rp5 juta?",
 ];
 
 type WelcomeComposerProps = {
@@ -30,7 +32,7 @@ export function WelcomeComposer({
 }: WelcomeComposerProps) {
   const [prompt, setPrompt] = useState("");
   const [focused, setFocused] = useState(false);
-  const [exampleIndex, setExampleIndex] = useState(0);
+  const hasPrompt = prompt.length > 0;
   const [submitError, setSubmitError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const {
@@ -51,17 +53,32 @@ export function WelcomeComposer({
   }, [prompt]);
 
   useEffect(() => {
-    if (focused) return;
-    const reduceMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    if (reduceMotion) return;
+    const el = textareaRef.current;
+    if (!el || focused || hasPrompt || disabled) return;
 
-    const timer = window.setInterval(() => {
-      setExampleIndex((index) => (index + 1) % PLACEHOLDER_EXAMPLES.length);
-    }, 3400);
-    return () => window.clearInterval(timer);
-  }, [focused]);
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let index = 0;
+    let typing: number | undefined;
+    function showExample() {
+      if (!el) return;
+      window.clearInterval(typing);
+      const text = PLACEHOLDER_EXAMPLES[index];
+      index = (index + 1) % PLACEHOLDER_EXAMPLES.length;
+      let length = motion.matches ? text.length : 0;
+      el.placeholder = "Contoh: " + text.slice(0, length);
+      if (motion.matches) return;
+      typing = window.setInterval(() => {
+        el.placeholder = "Contoh: " + text.slice(0, ++length);
+        if (length >= text.length) window.clearInterval(typing);
+      }, 28);
+    }
+    showExample();
+    const rotation = window.setInterval(showExample, EXAMPLE_INTERVAL_MS);
+    return () => {
+      window.clearInterval(typing);
+      window.clearInterval(rotation);
+    };
+  }, [focused, hasPrompt, disabled]);
 
   async function submit() {
     if (disabled) return;
@@ -105,7 +122,7 @@ export function WelcomeComposer({
             void submit();
           }
         }}
-        placeholder={`Contoh: ${PLACEHOLDER_EXAMPLES[exampleIndex]}`}
+        placeholder={focused ? "Tulis pesan…" : "Contoh: "}
         rows={3}
         className="athena-composer-input"
       />
