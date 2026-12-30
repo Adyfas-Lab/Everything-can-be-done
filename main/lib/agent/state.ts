@@ -91,6 +91,14 @@ function trimAndCapMessages(
 }
 
 export const AgentState = Annotation.Root({
+  targetScope: Annotation<import("./selection").SelectionScope>({
+    reducer: (_, next) => next,
+    default: () => ({ selected: [], created: [] }),
+  }),
+  reviewedScope: Annotation<string | null>({
+    reducer: (_, next) => next,
+    default: () => null,
+  }),
   continuing: Annotation<boolean>({
     reducer: (_, v) => v,
     default: () => false,

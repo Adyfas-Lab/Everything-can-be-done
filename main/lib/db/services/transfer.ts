@@ -1,3 +1,4 @@
+import { transferGroup } from "@/lib/transfer-group";
 import { frameBase as canvases } from "@/lib/db/schema/datasets";
 import { MAX_COMPONENTS_PER_FRAME } from "./canvas";
 import { and, eq, inArray } from "drizzle-orm";
@@ -23,6 +24,7 @@ export async function transferWidgets(
   threadId: string,
   widgetId: string,
   destination: string,
+  expectedGroup?: string[],
 ) {
   return getDb().transaction(async (tx) => {
     await lockWorkspace(tx, workspaceId, actorId);
@@ -81,29 +83,22 @@ export async function transferWidgets(
           eq(canvasForms.canvasId, source),
         ),
       );
-    const group = new Set([widgetId]),
-      forms = new Set<string>();
-    // Expand record bindings and form siblings, leaving unrelated visualizations alone.
-    let previous = -1;
-    while (previous !== group.size) {
-      previous = group.size;
-      for (const l of links) {
-        if (
-          !original.some((c) => c.id === l.sourceComponentId) ||
-          !original.some((c) => c.id === l.targetComponentId)
-        )
-          continue;
-        if (!["record_field", "dataset_feed"].includes(l.relationKind))
-          continue;
-        if (group.has(l.sourceComponentId) || group.has(l.targetComponentId)) {
-          group.add(l.sourceComponentId);
-          group.add(l.targetComponentId);
-        }
-      }
-      for (const i of inputs) if (group.has(i.input)) forms.add(i.form);
-      for (const i of inputs) if (forms.has(i.form)) group.add(i.input);
-    }
-    const moved = original.filter((c) => group.has(c.id)).map((c) => c.id);
+    const { group, forms, moved } = transferGroup(
+      widgetId,
+      new Set(original.map((c) => c.id)),
+      links,
+      inputs,
+    );
+    if (
+      expectedGroup &&
+      (moved.length !== expectedGroup.length ||
+        moved.some((id) => !expectedGroup.includes(id)))
+    )
+      throw new AppApiError(
+        "VALIDATION_ERROR",
+        "Grup berubah. Pilih ulang komponen yang ingin dipindahkan.",
+        409,
+      );
     if (moved.length !== group.size)
       throw new AppApiError(
         "VALIDATION_ERROR",

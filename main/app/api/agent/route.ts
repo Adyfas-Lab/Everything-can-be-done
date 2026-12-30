@@ -32,6 +32,7 @@ const InvokeSchema = z.object({
   threadId: z.string().uuid().optional(),
   workspaceId: z.string().min(1).optional(),
   message: z.string().trim().min(1),
+  selection: z.array(z.string().uuid()).max(50).optional(),
 });
 
 const ResumeSchema = z.object({
@@ -205,6 +206,7 @@ export async function POST(request: Request) {
             threadId: threadId!,
             workspaceId: context.workspaceId,
             message: parsed.data.message,
+            selection: parsed.data.selection,
           })
         : await resumeAgent({
             runId,

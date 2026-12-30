@@ -80,6 +80,7 @@ export type SnapshotForm = {
 };
 
 export type RunSnapshot = {
+  targetScope?: import("./selection").SelectionScope;
   workspaceId: string;
   threadId: string;
   datasets: Map<string, GenericDatasetMeta>;

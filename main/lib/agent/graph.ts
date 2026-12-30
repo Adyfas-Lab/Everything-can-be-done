@@ -1,3 +1,5 @@
+import { reviewSelection } from "./selection";
+import { saveAnswerOnce } from "@/lib/db/repositories/answers";
 import { publicText } from "@/lib/tool-presentation";
 import {
   AIMessage,
@@ -15,6 +17,7 @@ import {
   START,
   StateGraph,
   isGraphInterrupt,
+  interrupt,
 } from "@langchain/langgraph";
 import { AppApiError, isDbConnectionError } from "@/lib/api-error";
 import { getDb } from "@/lib/db/client";
@@ -48,7 +51,7 @@ import {
   getPhaseLabelForTool,
   validateToolCall,
 } from "./tools";
-import { toStructuredToolError } from "./tools/shared";
+import { requireContext, toStructuredToolError } from "./tools/shared";
 import {
   addRunUsage,
   emitAgentEvent,
@@ -821,6 +824,98 @@ async function executeSingleToolCall(
   }
 }
 
+function stopBatch(
+  calls: ToolCallItem[],
+  text: string,
+): Partial<AgentStateType> {
+  const teks = publicText(text);
+  emitAgentEvent({ event: "message_delta", data: { teks } });
+  return {
+    reviewedScope: null,
+    messages: [
+      ...calls.map(
+        (call) =>
+          new ToolMessage({
+            name: call.name,
+            tool_call_id: call.id!,
+            content: JSON.stringify({ ok: false, message: teks }),
+          }),
+      ),
+      new AIMessage(teks),
+    ],
+  };
+}
+
+function checkBatch(state: AgentStateType, calls: ToolCallItem[]) {
+  const { snapshot, actorId } = requireContext();
+  return reviewSelection(
+    calls.filter(
+      (call) =>
+        !READ_ONLY_TOOLS.has(call.name) &&
+        !(
+          state.continuing &&
+          state.completedWrites[call.name + ":" + computeArgsHash(call.args)]
+        ),
+    ),
+    snapshot,
+    state.targetScope,
+    actorId,
+  );
+}
+
+// Separate checkpoint so a subsequent form interrupt cannot replay an approved write.
+async function reviewNode(
+  state: AgentStateType,
+): Promise<Partial<AgentStateType>> {
+  const last = state.messages.at(-1);
+  if (!last || !isAIMessage(last) || !last.tool_calls?.length)
+    return { reviewedScope: null };
+  const calls = last.tool_calls;
+  const review = checkBatch(state, calls);
+  if (!review) return { reviewedScope: null };
+  if ("blocked" in review) return stopBatch(calls, review.blocked);
+  const target = "canvas_changes:" + review.scope;
+  const answer = interrupt({
+    kind: "approval",
+    decision_id: "dec_" + crypto.randomUUID(),
+    question: "Terapkan perubahan ini?",
+    reason: review.summary,
+    impact: {
+      summary: "Jika targetnya keliru, batalkan lalu pilih ulang di kanvas.",
+    },
+    target,
+    scope: review.scope,
+  }) as {
+    decision_id?: string;
+    target?: string;
+    scope?: string;
+    approved?: boolean;
+  };
+  if (
+    !answer?.decision_id ||
+    answer.target !== target ||
+    answer.scope !== review.scope
+  )
+    return stopBatch(calls, "Target berubah. Pilih ulang sebelum melanjutkan.");
+  const { workspaceId, threadId, actorId } = requireContext();
+  const saved = await saveAnswerOnce(getDb(), {
+    workspaceId,
+    threadId,
+    questionId: answer.decision_id,
+    field: "approval",
+    answer: answer.approved === true,
+    answeredBy: actorId || null,
+  });
+  if (saved.existed || answer.approved !== true)
+    return stopBatch(
+      calls,
+      saved.existed
+        ? "Keputusan sudah diproses."
+        : "Usulan perubahan dibatalkan.",
+    );
+  return { reviewedScope: review.scope };
+}
+
 async function toolsNode(state: AgentStateType): Promise<Partial<AgentStateType>> {
   const lastMessage = state.messages[state.messages.length - 1];
   if (!lastMessage || !isAIMessage(lastMessage) || !lastMessage.tool_calls?.length) {
@@ -828,6 +923,12 @@ async function toolsNode(state: AgentStateType): Promise<Partial<AgentStateType>
   }
 
   const calls = lastMessage.tool_calls;
+  const review = checkBatch(state, calls);
+  if (review && "blocked" in review) return stopBatch(calls, review.blocked);
+  if ((review?.scope ?? null) !== state.reviewedScope)
+    return stopBatch(calls, "Target berubah. Pilih ulang sebelum melanjutkan.");
+  requireContext().snapshot.targetScope = state.targetScope;
+  const created = new Set(state.targetScope.created);
   const readCalls = calls.filter((c) => READ_ONLY_TOOLS.has(c.name));
   const writeCalls = calls.filter((c) => !READ_ONLY_TOOLS.has(c.name));
   const budget = getRunBudget();
@@ -911,6 +1012,10 @@ async function toolsNode(state: AgentStateType): Promise<Partial<AgentStateType>
     const res = await executeSingleToolCall(call, state);
     if (dedupe && typeof res.message.content === "string") {
       const value = JSON.parse(res.message.content);
+      if (value.ok && call.name === "create_canvas" && value.canvas?.id)
+        created.add(value.canvas.id);
+      if (value.ok && call.name === "create_widget" && value.widget?.id)
+        created.add(value.widget.id);
       if (value.ok === true)
         completedWrites[key] = JSON.stringify({
           ok: true,
@@ -930,6 +1035,8 @@ async function toolsNode(state: AgentStateType): Promise<Partial<AgentStateType>
 
   return {
     messages: toolMessages,
+    targetScope: { ...state.targetScope, created: [...created] },
+    reviewedScope: null,
     completedWrites,
     toolCalls: (state.toolCalls ?? 0) + calls.length,
     ...(nextPlan ? { plan: nextPlan } : {}),
@@ -955,14 +1062,16 @@ function shouldContinue(state: AgentStateType): "tools" | typeof END {
 
 const workflow = new StateGraph(AgentState)
   .addNode("agent", agentNode)
+  .addNode("review", reviewNode)
   .addNode("tools", toolsNode)
   .addEdge(START, "agent")
-  .addConditionalEdges("agent", shouldContinue, {
+  .addConditionalEdges("agent", shouldContinue, { tools: "review", [END]: END })
+  .addConditionalEdges("review", shouldContinue, {
     tools: "tools",
     [END]: END,
   })
   .addConditionalEdges("tools", (state: AgentStateType) =>
-    state.budgetExhausted ? END : "agent",
+    state.budgetExhausted || isAIMessage(state.messages.at(-1)!) ? END : "agent",
   {
     agent: "agent",
     [END]: END,
@@ -975,14 +1084,14 @@ function createCompiledGraph() {
 }
 
 const globalForCompiledGraph = globalThis as typeof globalThis & {
-  __athenaAgentGraphV2?: CompiledAgentGraph;
+  __athenaAgentGraphV3?: CompiledAgentGraph;
 };
 
 export function getAgentGraph(): CompiledAgentGraph {
-  if (!globalForCompiledGraph.__athenaAgentGraphV2) {
-    globalForCompiledGraph.__athenaAgentGraphV2 = createCompiledGraph();
+  if (!globalForCompiledGraph.__athenaAgentGraphV3) {
+    globalForCompiledGraph.__athenaAgentGraphV3 = createCompiledGraph();
   }
-  return globalForCompiledGraph.__athenaAgentGraphV2;
+  return globalForCompiledGraph.__athenaAgentGraphV3;
 }
 
 export async function getThreadPendingInterrupts(
@@ -1190,7 +1299,14 @@ export async function invokeAgent(params: {
             budgetCode: null,
             stepCount: 0,
             continuing: !!params.followup,
-            ...(!params.followup ? { completedWrites: {}, plan: [] } : {}),
+            reviewedScope: null,
+            ...(!params.followup
+              ? {
+                  completedWrites: {},
+                  plan: [],
+                  targetScope: { selected: params.selection ?? [], created: [] },
+                }
+              : {}),
             messages: params.followup
               ? [
                   new SystemMessage(

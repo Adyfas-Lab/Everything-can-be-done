@@ -1,3 +1,4 @@
+import { relatedWidgets, reviewSelection } from "../selection";
 import { transferWidgets } from "@/lib/db/services/transfer";
 import { writableSources } from "@/lib/data/record-source";
 import { interrupt } from "@langchain/langgraph";
@@ -376,6 +377,7 @@ export const moveWidgetTool = tool(
         snapshot.threadId,
         widget_id,
         target_canvas_id,
+        relatedWidgets(snapshot, widget_id),
       );
       emitAgentEvent({
         event: "canvas_updated",
@@ -732,6 +734,26 @@ export const configureRecordFlowTool = tool(
         b.target_table_widget_id = existing.id;
         sources.set(existing.id, dataset.id);
       }
+    }
+    // Resolving a derived chart can redirect the binding to another table.
+    if (snapshot.targetScope?.selected.length) {
+      const review = reviewSelection(
+        [
+          {
+            name: "configure_record_flow",
+            args: { canvas_id, form_id, bindings, remove_binding_ids },
+          },
+        ],
+        snapshot,
+        snapshot.targetScope,
+        actorId,
+      );
+      if (review && "blocked" in review)
+        return JSON.stringify({
+          ok: false,
+          code: "VALIDATION_ERROR",
+          message: review.blocked,
+        });
     }
     const ids = [...sources.values()];
     const choices = askForRecords(snapshot, ids);
