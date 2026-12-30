@@ -18,6 +18,7 @@ type SidebarMessageListProps = {
   agentRunning?: boolean;
   phaseState?: "thinking" | "working" | "done";
   phaseLabel?: string | null;
+  sentTargets?: string[];
   phaseElapsedMs?: number;
 };
 
@@ -32,6 +33,7 @@ export function SidebarMessageList({
   agentRunning = false,
   phaseState = "thinking",
   phaseLabel = null,
+  sentTargets,
   phaseElapsedMs,
 }: SidebarMessageListProps) {
   const [recentOpen, setRecentOpen] = useState(true);
@@ -179,6 +181,7 @@ export function SidebarMessageList({
         {children}
         {agentRunning && (
           <AgentStatusIndicator
+            sentTargets={sentTargets}
             state={phaseState}
             label={phaseLabel}
             elapsedMs={phaseElapsedMs}

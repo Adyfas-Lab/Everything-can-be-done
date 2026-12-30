@@ -1,4 +1,7 @@
 import { it, expect, vi } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AgentStatusIndicator } from "@/components/system/AgentStatusIndicator";
 import { AIMessageChunk, HumanMessage } from "@langchain/core/messages";
 import { Command, MemorySaver } from "@langchain/langgraph";
 import { reviewSelection } from "../selection";
@@ -200,5 +203,18 @@ it.each(["approve", "reject", "stale", "conflict", "delete", "cancelDelete"])(
     } finally {
       invoke.mockRestore();
     }
+  },
+);
+it.each(["thinking", "working"] as const)(
+  "renders the sent selection during %s",
+  (state) => {
+    const markup = renderToStaticMarkup(
+      createElement(AgentStatusIndicator, {
+        state,
+        sentTargets: ["Kanvas · Menu", "Komponen · Nilai · Menu"],
+      }),
+    );
+    expect(markup).toContain("Kanvas · Menu");
+    expect(markup).toContain("Komponen · Nilai · Menu");
   },
 );

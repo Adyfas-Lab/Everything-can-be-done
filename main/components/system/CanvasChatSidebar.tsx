@@ -43,6 +43,7 @@ export function CanvasChatSidebar({
     pendingApproval,
     accountActive,
     tokenRuns = {},
+    sentTargets,
     selection = [],
     selectTargets,
     snapshot,
@@ -137,6 +138,7 @@ export function CanvasChatSidebar({
           agentRunning={isRunning}
           phaseState={phaseState}
           phaseLabel={phaseLabel}
+          sentTargets={sentTargets}
           phaseElapsedMs={phaseElapsedMs}
           interactionKey={
             pendingQuestion?.decision_id ??

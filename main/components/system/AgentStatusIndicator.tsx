@@ -5,12 +5,14 @@ import { APP_NAME } from "@/lib/brand";
 type AgentStatusIndicatorProps = {
   state: "thinking" | "working" | "done";
   label?: string | null;
+  sentTargets?: string[];
   elapsedMs?: number;
 };
 
 export function AgentStatusIndicator({
   state,
   label,
+  sentTargets,
   elapsedMs,
 }: AgentStatusIndicatorProps) {
   const title = state === "working" ? "Working" : "Thinking";
@@ -34,9 +36,27 @@ export function AgentStatusIndicator({
         <span className="athena-status-pulse h-1.5 w-1.5 rounded-full bg-[#4285f4]" />
         <span>{APP_NAME}</span>
       </div>
+      {!!sentTargets?.length && (
+        <ul
+          aria-label="Pilihan yang dikirim"
+          className="mb-2 flex flex-wrap gap-1"
+        >
+          {sentTargets.map((target, index) => (
+            <li
+              key={index}
+              className="max-w-full rounded-md bg-blue-50 px-2 py-1 wrap-anywhere text-blue-700"
+            >
+              {target}
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[#5b6571]">
         <span className="font-semibold text-[#17191c]">{title}</span>
-        <span className="athena-dots inline-flex items-center gap-0.5" aria-hidden="true">
+        <span
+          className="athena-dots inline-flex items-center gap-0.5"
+          aria-hidden="true"
+        >
           <span />
           <span />
           <span />

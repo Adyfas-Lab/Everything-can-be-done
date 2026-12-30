@@ -81,6 +81,7 @@ export type WorkspaceContextValue = {
   phaseState: "thinking" | "working" | "done";
   phaseLabel?: string | null;
   phaseElapsedMs?: number;
+  sentTargets?: string[];
   tokenRuns?: TokenRuns;
   selection?: string[];
   selectTargets?: (ids: string[]) => void;
@@ -292,6 +293,7 @@ export function WorkspaceProvider({
   );
   const [phaseLabel, setPhaseLabel] = useState<string | null>(null);
   const [phaseElapsedMs, setPhaseElapsedMs] = useState<number>(0);
+  const [sentTargets, setSentTargets] = useState<string[]>([]);
   const [selection, selectTargets] = useState<string[]>([]);
   const [tokens, setTokens] = useState<Record<string, TokenRuns>>({});
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("memuat");
@@ -497,6 +499,7 @@ export function WorkspaceProvider({
         );
         if (!res.ok) throw new Error("Riwayat tidak tersedia");
         const body = (await res.json()) as {
+          sentTargets?: string[];
           tokenRuns?: TokenRuns;
           recordDecision?:
             | (QuestionInterruptData & ApprovalInterruptData)
@@ -984,6 +987,23 @@ export function WorkspaceProvider({
       if (!resolvedActive) return;
       ++historySeqRef.current;
       const targetThreadId = activeThread.id;
+      setSentTargets(
+        (options?.selection ?? []).flatMap((id) => {
+          const frame = snapshot?.canvases.find((f) => f.id === id);
+          if (frame) return ["Kanvas · " + frame.nama];
+          const widget = snapshot?.components.find((c) => c.id === id);
+          const parent = snapshot?.canvases.find(
+            (f) => f.id === widget?.canvas_id,
+          );
+          return widget
+            ? [
+                "Komponen · " +
+                  widget.title +
+                  (parent ? " · " + parent.nama : ""),
+              ]
+            : [];
+        }),
+      );
       const uploads = options?.uploads ?? [];
       const presetAttachments = options?.attachments ?? [];
       const optimisticAttachments: ChatAttachment[] =
@@ -1045,7 +1065,14 @@ export function WorkspaceProvider({
         ...(attachments.length > 0 ? { attachments } : {}),
       });
     },
-    [activeThread.id, appendMessage, resolvedActive, runStream, workspaceId],
+    [
+      activeThread.id,
+      appendMessage,
+      resolvedActive,
+      runStream,
+      workspaceId,
+      snapshot,
+    ],
   );
 
   const initialPromptSentRef = useRef<string | null>(null);
@@ -1436,6 +1463,7 @@ export function WorkspaceProvider({
       ],
     };
     setThreads((prev) => [newThread, ...prev]);
+    setSentTargets([]);
     selectTargets([]);
     setUndoStack([]);
     setRedoStack([]);
@@ -1458,6 +1486,7 @@ export function WorkspaceProvider({
         return;
       ++streamSeqRef.current;
       setAgentStatus("siap");
+      setSentTargets([]);
       selectTargets([]);
       setUndoStack([]);
       setRedoStack([]);
@@ -1567,6 +1596,7 @@ export function WorkspaceProvider({
         phaseState,
         phaseLabel,
         phaseElapsedMs,
+        sentTargets,
         selection,
         selectTargets,
         moveFrame,
