@@ -12,9 +12,6 @@ type ConnectorPath = {
   d: string;
   x1: number;
   y1: number;
-  x2: number;
-  y2: number;
-  label: string;
 };
 
 type ConnectorLayerProps = {
@@ -28,16 +25,31 @@ export function ConnectorLayer({
   links,
   components,
 }: ConnectorLayerProps) {
-  const [paths, setPaths] = useState<ConnectorPath[]>([]);
+  const [drawing, setDrawing] = useState<{
+    links: CanvasLinkDto[];
+    paths: ConnectorPath[];
+  } | null>(null);
+  const paths = drawing?.links === links ? drawing.paths : [];
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || links.length === 0) {
-      setPaths([]);
-      return;
-    }
+    if (!container || links.length === 0) return;
 
-    const titleById = new Map(components.map((c) => [c.id, c.title]));
+    // Field mappings stay in the connection list. Draw one arrow per frame pair.
+    const pairs = new Map<string, [HTMLElement, HTMLElement]>();
+    const frames = new Map(
+      Array.from(
+        container.querySelectorAll<HTMLElement>("[data-frame-id]"),
+        (el) => [el.dataset.frameId, el] as const,
+      ),
+    );
+    for (const { source_canvas_id: from, target_canvas_id: to } of links) {
+      if (!from || !to || from === to) continue;
+      const source = frames.get(from);
+      const target = frames.get(to);
+      if (source && target) pairs.set(from + ":" + to, [source, target]);
+    }
+    if (!pairs.size) return;
 
     const measure = () => {
       const rawScale = getCamera().scale;
@@ -45,15 +57,7 @@ export function ConnectorLayer({
       const containerRect = container.getBoundingClientRect();
       const next: ConnectorPath[] = [];
 
-      for (const link of links) {
-        const srcEl = container.querySelector<HTMLElement>(
-          `[data-component-id="${CSS.escape(link.source_component_id)}"]`,
-        );
-        const tgtEl = container.querySelector<HTMLElement>(
-          `[data-component-id="${CSS.escape(link.target_component_id)}"]`,
-        );
-        if (!srcEl || !tgtEl) continue;
-
+      for (const [id, [srcEl, tgtEl]] of pairs) {
         const srScreen = srcEl.getBoundingClientRect();
         const trScreen = tgtEl.getBoundingClientRect();
         const sr = {
@@ -73,53 +77,36 @@ export function ConnectorLayer({
           height: trScreen.height / safeScale,
         };
 
-        const sameColumn = Math.abs(sr.left - tr.left) < 40;
+        // Keep both the dot and arrowhead clear of the frame borders.
+        const gap = 6;
+        const horizontal = Math.max(tr.left - sr.right, sr.left - tr.right);
+        const vertical = Math.max(tr.top - sr.bottom, sr.top - tr.bottom);
+        if (Math.max(horizontal, vertical) < 2 * gap + 6) continue;
         let x1: number;
         let y1: number;
         let x2: number;
         let y2: number;
         let d: string;
 
-        if (tr.left > sr.right - 20) {
-          x1 = sr.right;
+        if (horizontal > vertical) {
+          x1 = tr.left > sr.right ? sr.right + gap : sr.left - gap;
           y1 = sr.top + sr.height / 2;
-          x2 = tr.left;
+          x2 = tr.left > sr.right ? tr.left - gap : tr.right + gap;
           y2 = tr.top + tr.height / 2;
-          const dx = Math.max(40, Math.abs(x2 - x1) * 0.45);
-          d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
-        } else if (sr.left > tr.right - 20) {
-          x1 = sr.left;
-          y1 = sr.top + sr.height / 2;
-          x2 = tr.right;
-          y2 = tr.top + tr.height / 2;
-          const dx = Math.max(40, Math.abs(x2 - x1) * 0.45);
-          d = `M ${x1} ${y1} C ${x1 - dx} ${y1}, ${x2 + dx} ${y2}, ${x2} ${y2}`;
+          const mid = (x1 + x2) / 2;
+          d = `M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`;
         } else {
           x1 = sr.left + sr.width / 2;
-          y1 = sr.top < tr.top ? sr.bottom : sr.top;
+          y1 = tr.top > sr.bottom ? sr.bottom + gap : sr.top - gap;
           x2 = tr.left + tr.width / 2;
-          y2 = sr.top < tr.top ? tr.top : tr.bottom;
-          const dy = Math.max(28, Math.abs(y2 - y1) * 0.45);
-          const sign = sr.top < tr.top ? 1 : -1;
-          d = sameColumn
-            ? `M ${x1} ${y1} L ${x2} ${y2}`
-            : `M ${x1} ${y1} C ${x1} ${y1 + dy * sign}, ${x2} ${y2 - dy * sign}, ${x2} ${y2}`;
+          y2 = tr.top > sr.bottom ? tr.top - gap : tr.bottom + gap;
+          const mid = (y1 + y2) / 2;
+          d = `M ${x1} ${y1} C ${x1} ${mid}, ${x2} ${mid}, ${x2} ${y2}`;
         }
-
-        const srcName = titleById.get(link.source_component_id) ?? "Sumber";
-        const tgtName = titleById.get(link.target_component_id) ?? "Target";
-        next.push({
-          id: link.id,
-          d,
-          x1,
-          y1,
-          x2,
-          y2,
-          label: `${srcName} (${link.source_port}) ke ${tgtName} (${link.target_port})`,
-        });
+        next.push({ id, d, x1, y1 });
       }
 
-      setPaths(next);
+      setDrawing({ links, paths: next });
     };
 
     let rafId: number | null = null;
@@ -131,7 +118,6 @@ export function ConnectorLayer({
       });
     };
 
-    measure();
     scheduleMeasure();
     const enterTimer = window.setTimeout(measure, 540);
     const ro = new ResizeObserver(measure);
@@ -157,7 +143,7 @@ export function ConnectorLayer({
       mo.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [containerRef, links, components]);
+  }, [containerRef, links]);
 
   if (links.length === 0) return null;
 
@@ -167,7 +153,7 @@ export function ConnectorLayer({
     <>
       <svg
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-30 hidden h-full w-full overflow-visible md:block"
+        className="pointer-events-none absolute inset-0 z-10 hidden h-full w-full overflow-visible md:block"
       >
         <defs>
           <marker
@@ -215,7 +201,6 @@ export function ConnectorLayer({
                 className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs text-ink"
               >
                 <span className="font-medium">{srcName}</span>{" "}
-                <span className="text-ink-secondary"></span>{" "}
                 <span className="text-accent-hover">ke</span>{" "}
                 <span className="font-medium">{tgtName}</span>{" "}
                 <span className="text-ink-secondary">
