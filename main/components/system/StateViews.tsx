@@ -51,7 +51,7 @@ export function EmptyState({
         <button
           type="button"
           onClick={onAction}
-          className="mt-4 inline-flex h-8 items-center rounded-lg bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover"
+          className="mt-4 inline-flex h-8 items-center rounded-lg bg-accent-hover px-3 text-xs font-medium text-white transition-colors hover:bg-accent-strong"
         >
           {actionLabel}
         </button>

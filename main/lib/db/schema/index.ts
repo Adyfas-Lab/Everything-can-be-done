@@ -75,3 +75,9 @@ export {
   type ToolTraceRow,
   type UserAnswerRow,
 } from "./observability";
+
+export {
+  sttSettings,
+  type NewSttSettingsRow,
+  type SttSettingsRow,
+} from "./stt";

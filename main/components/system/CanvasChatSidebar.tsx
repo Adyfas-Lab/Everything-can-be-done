@@ -105,7 +105,7 @@ export function CanvasChatSidebar({
         <div className="flex flex-none items-center justify-between gap-2 px-3 pt-3 pb-2">
           <span
             title={activeThread.title || "Analisis bisnis"}
-            className="min-w-0 flex-1 truncate px-1 text-[12px] leading-[14px] font-medium tracking-wider text-[#6B7280] uppercase"
+            className="min-w-0 flex-1 truncate px-1 text-xs leading-4 font-medium text-ink-secondary"
           >
             {activeThread.title || "Analisis bisnis"}
           </span>

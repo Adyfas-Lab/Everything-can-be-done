@@ -42,7 +42,7 @@ export function CanvasFrame({
           <h2
             className={
               isSection
-                ? "text-base leading-snug font-semibold tracking-tight text-ink"
+                ? "text-base leading-snug font-medium tracking-tight text-ink"
                 : "text-sm leading-snug font-medium text-ink"
             }
           >

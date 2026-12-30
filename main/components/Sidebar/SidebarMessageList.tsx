@@ -66,7 +66,7 @@ export function SidebarMessageList({
             onClick={() => setRecentOpen((prev) => !prev)}
             className="flex w-full items-center justify-between rounded-[6px] px-1.5 py-1 text-left transition-colors hover:bg-[#F3F4F6]"
           >
-            <span className="text-[11px] font-medium tracking-wider text-[#6B7280] uppercase">
+            <span className="text-xs font-medium text-ink-secondary">
               Percakapan terbaru ({threads.length})
             </span>
             <ChevronDown
@@ -116,7 +116,7 @@ export function SidebarMessageList({
       )}
 
       {activeThread.messages.length > 0 && activeThread.dateLabel && (
-        <div className="my-3 text-center text-[11px] font-medium tracking-wider text-[#9CA3AF] uppercase">
+        <div className="my-3 text-center text-xs font-normal text-ink-muted">
           {activeThread.dateLabel}
         </div>
       )}

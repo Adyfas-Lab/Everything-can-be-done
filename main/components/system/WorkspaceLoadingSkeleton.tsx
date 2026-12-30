@@ -99,7 +99,7 @@ export function WorkspaceLoadingSkeleton({
 
       <aside
         aria-hidden="true"
-        className="fixed top-4 bottom-4 left-4 z-[60] hidden w-[344px] flex-col overflow-hidden rounded-[20px] border border-white/85 bg-white/90 p-4 shadow-[0_12px_36px_rgba(24,35,52,0.10)] backdrop-blur-[18px] md:flex"
+        className="fixed top-4 bottom-4 left-4 z-[60] hidden w-[344px] flex-col overflow-hidden rounded-2xl border border-line bg-surface p-4 shadow-lg md:flex"
       >
         <div className="flex items-center justify-between border-b border-line pb-3">
           <div className="flex items-center gap-2">

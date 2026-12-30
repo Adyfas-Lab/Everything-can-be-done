@@ -1,56 +1,61 @@
-
 "use client";
 
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 
 interface PasswordInputProps {
+  id: string;
+  name: string;
   value: string;
   onChange: (value: string) => void;
+  autoComplete: "current-password" | "new-password";
   placeholder?: string;
   hasError?: boolean;
-  name?: string;
+  required?: boolean;
+  describedBy?: string;
 }
 
 export default function PasswordInput({
+  id,
+  name,
   value,
   onChange,
-  placeholder = "Enter your password",
+  autoComplete,
+  placeholder = "Masukkan kata sandi",
   hasError = false,
-  name = "password",
+  required = false,
+  describedBy,
 }: PasswordInputProps) {
   const [visible, setVisible] = useState(false);
 
   return (
     <div className="relative">
       <input
-        id={name}
+        id={id}
         name={name}
         type={visible ? "text" : "password"}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        autoComplete={
-          name === "new-password"
-            ? "new-password"
-            : "current-password"
-        }
-        className={`w-full h-[44px] rounded-[10px] border bg-[#F9FAFB] px-3 pr-11 text-[13px] text-gray-900 outline-none transition-all placeholder:text-gray-400 focus:border-gray-400 focus:ring-2 focus:ring-gray-100 ${
+        autoComplete={autoComplete}
+        required={required}
+        aria-invalid={hasError || undefined}
+        aria-describedby={describedBy}
+        className={`h-[44px] w-full rounded-[10px] border bg-[#F9FAFB] px-3 pr-11 text-[13px] text-gray-900 outline-none transition-all placeholder:text-gray-400 focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/10 ${
           hasError ? "border-red-400" : "border-[#E5E7EB]"
         }`}
       />
 
       <button
         type="button"
-        onClick={() => setVisible(!visible)}
-        aria-label={visible ? "Hide password" : "Show password"}
-        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 transition-colors"
+        onClick={() => setVisible((current) => !current)}
+        aria-label={
+          visible ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"
+        }
+        aria-pressed={visible}
+        className="absolute top-1/2 right-3 -translate-y-1/2 text-gray-400 transition-colors hover:text-gray-700"
       >
-        {visible ? (
-          <EyeOff size={17} />
-        ) : (
-          <Eye size={17} />
-        )}
+        {visible ? <EyeOff size={17} /> : <Eye size={17} />}
       </button>
     </div>
   );

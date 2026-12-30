@@ -44,7 +44,7 @@ export function QuestionCard({
 
   return (
     <div className="space-y-1 py-2 wrap-anywhere">
-      <div className="text-xs font-medium text-accent-hover">
+      <div className="text-xs font-medium text-ink-secondary">
         Klarifikasi diperlukan
       </div>
       <p className="mt-1 text-[13px] leading-snug font-medium text-ink">
@@ -113,7 +113,7 @@ export function QuestionCard({
                 void onAnswer(customInput.trim());
                 setCustomInput("");
               }}
-              className="h-8 rounded-lg bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-40"
+              className="h-8 rounded-lg bg-accent-hover px-3 text-xs font-medium text-white transition-colors hover:bg-accent-strong disabled:opacity-40"
             >
               Kirim
             </button>

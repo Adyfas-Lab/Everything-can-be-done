@@ -1,0 +1,31 @@
+event,tanggal,kategori_tiket,harga,qty,diskon,kanal_penjualan
+Musik Kampus 2026,2026-08-01,Early Bird,80000,25,0.2,Offline
+Musik Kampus 2026,2026-08-02,Early Bird,80000,20,0.2,Offline
+Musik Kampus 2026,2026-08-03,Early Bird,80000,29,0.2,Online
+Musik Kampus 2026,2026-08-04,Early Bird,80000,19,0.2,Offline
+Musik Kampus 2026,2026-08-05,Early Bird,80000,15,0.2,Online
+Musik Kampus 2026,2026-08-01,Reguler,120000,11,0,Offline
+Musik Kampus 2026,2026-08-02,Reguler,120000,24,0,Offline
+Musik Kampus 2026,2026-08-03,Reguler,120000,29,0,Komunitas
+Musik Kampus 2026,2026-08-04,Reguler,120000,6,0,Offline
+Musik Kampus 2026,2026-08-05,Reguler,120000,14,0,Offline
+Musik Kampus 2026,2026-08-01,VIP,250000,6,0,Komunitas
+Musik Kampus 2026,2026-08-02,VIP,250000,29,0,Offline
+Musik Kampus 2026,2026-08-03,VIP,250000,25,0,Komunitas
+Musik Kampus 2026,2026-08-04,VIP,250000,24,0,Komunitas
+Musik Kampus 2026,2026-08-05,VIP,250000,29,0,Komunitas
+Seminar Bisnis UMKM,2026-08-01,Early Bird,80000,8,0.2,Offline
+Seminar Bisnis UMKM,2026-08-02,Early Bird,80000,19,0.2,Offline
+Seminar Bisnis UMKM,2026-08-03,Early Bird,80000,15,0.2,Offline
+Seminar Bisnis UMKM,2026-08-04,Early Bird,80000,23,0.2,Offline
+Seminar Bisnis UMKM,2026-08-05,Early Bird,80000,21,0.2,Komunitas
+Seminar Bisnis UMKM,2026-08-01,Reguler,120000,6,0,Online
+Seminar Bisnis UMKM,2026-08-02,Reguler,120000,6,0,Online
+Seminar Bisnis UMKM,2026-08-03,Reguler,120000,22,0,Komunitas
+Seminar Bisnis UMKM,2026-08-04,Reguler,120000,29,0,Offline
+Seminar Bisnis UMKM,2026-08-05,Reguler,120000,5,0,Offline
+Seminar Bisnis UMKM,2026-08-01,VIP,250000,7,0,Komunitas
+Seminar Bisnis UMKM,2026-08-02,VIP,250000,12,0,Offline
+Seminar Bisnis UMKM,2026-08-03,VIP,250000,22,0,Komunitas
+Seminar Bisnis UMKM,2026-08-04,VIP,250000,16,0,Online
+Seminar Bisnis UMKM,2026-08-05,VIP,250000,19,0,Offline

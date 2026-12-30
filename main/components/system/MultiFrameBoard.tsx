@@ -189,7 +189,7 @@ export function MultiFrameBoard() {
       <div className="mx-auto w-[min(28rem,calc(100vw-32px))] py-16 md:max-w-[calc(100vw-344px)]">
         <EmptyState
           title="Belum ada frame kanvas"
-          description="Lampirkan file CSV/XLSX lewat kolom chat di sidebar, lalu minta Athena menyusun analisis dan kanvasnya."
+          description="Lampirkan CSV/XLSX lewat chat, lalu minta Athena menyusun analisisnya."
         />
       </div>
     );
@@ -257,7 +257,7 @@ export function MultiFrameBoard() {
             }}
             aria-labelledby={`frame-title-${frame.id}`}
             data-canvas-interactive
-            className={`relative z-20 rounded-2xl border border-line bg-surface p-4 shadow-[0_2px_10px_rgba(24,35,52,0.03)] sm:p-5 ${
+            className={`relative z-20 rounded-2xl border border-line bg-surface p-4 sm:p-5 ${
               frameEntering ? "athena-enter" : ""
             }`}
             style={
@@ -268,7 +268,7 @@ export function MultiFrameBoard() {
                 zIndex: controls.selection.includes(frame.id) ? 25 : undefined,
                 outline:
                   !controls.expanded && controls.selection.includes(frame.id)
-                    ? "2px solid #4685fc"
+                    ? "2px solid var(--accent)"
                     : undefined,
                 "--enter-delay": Math.min(frameIndex, 6) * 55 + "ms",
               } as CSSProperties
@@ -280,7 +280,7 @@ export function MultiFrameBoard() {
               targets[0].canvas_id === frame.id && (
                 <button
                   disabled={controls.disabled}
-                  className="mb-3 rounded bg-blue-600 px-3 py-1 text-sm text-white"
+                  className="mb-3 rounded-lg bg-accent-hover px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-accent-strong"
                   onClick={() => setConnect([...inputs, targets[0].id])}
                 >
                   Hubungkan {inputs.length} bidang ke {targets[0].title}
@@ -297,9 +297,9 @@ export function MultiFrameBoard() {
             {(canvasLoading || controls.saving) && (
               <div
                 role="status"
-                className="absolute right-4 top-1 z-30 rounded bg-blue-50 px-2 text-xs text-blue-700"
+                className="absolute right-4 top-1 z-30 rounded-md bg-surface-warm px-2 text-xs text-ink-secondary"
               >
-                Loading…
+                Memuat…
               </div>
             )}
             <header
@@ -324,7 +324,7 @@ export function MultiFrameBoard() {
               <div className="min-w-0">
                 <h2
                   id={`frame-title-${frame.id}`}
-                  className="text-base font-semibold tracking-tight text-ink"
+                  className="text-base font-medium tracking-tight text-ink"
                 >
                   {frame.nama}
                 </h2>
@@ -359,8 +359,8 @@ export function MultiFrameBoard() {
                   </button>
                 </div>
               ) : (
-                <span className="shrink-0 text-xs font-medium text-ink-secondary tabular-nums">
-                  {visibleComponents.length} komponen
+                <span className="shrink-0 text-xs font-normal text-ink-secondary tabular-nums">
+                  {visibleComponents.length} widget
                   {frameForms.length > 0 ? ` · ${frameForms.length} form` : ""}
                 </span>
               )}
@@ -416,7 +416,7 @@ function FrameContents({
     uploadCanvasFile(file, workspaceId, activeThreadId);
   return frameComponents.length === 0 && frameForms.length === 0 ? (
     <div className="rounded-xl border border-dashed border-line-strong bg-surface-warm px-4 py-8 text-center text-xs text-ink-secondary">
-      Belum ada komponen di frame ini.
+      Belum ada widget di frame ini.
     </div>
   ) : (
     <>

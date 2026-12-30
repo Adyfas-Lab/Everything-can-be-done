@@ -2,6 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Paperclip } from "lucide-react";
+import { insertAtSelection } from "@/lib/voice/insert-text";
+import { VoiceMicButton } from "@/components/voice/VoiceMicButton";
+import { VoiceWaveform } from "@/components/voice/VoiceWaveform";
+import { formatVoiceDuration } from "@/components/voice/voice-messages";
+import { useVoiceRecorder } from "@/components/voice/useVoiceRecorder";
 
 type ChatComposerProps = {
   disabled?: boolean;
@@ -20,6 +25,29 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const [prompt, setPrompt] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const voice = useVoiceRecorder({
+    disabled,
+    onTranscript: (text) => {
+      const el = textareaRef.current;
+      const start = el?.selectionStart ?? prompt.length;
+      const end = el?.selectionEnd ?? prompt.length;
+      const { value, caret } = insertAtSelection(prompt, start, end, text);
+      setPrompt(value);
+      requestAnimationFrame(() => {
+        el?.focus();
+        el?.setSelectionRange(caret, caret);
+      });
+    },
+  });
+
+  function handleMicClick() {
+    if (voice.status === "recording") {
+      voice.stop();
+    } else if (voice.status === "idle") {
+      void voice.start();
+    }
+  }
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -48,6 +76,15 @@ export function ChatComposer({
         </div>
       )}
 
+      {voice.message && (
+        <div
+          role="alert"
+          className="mb-2 rounded-lg border border-danger/20 bg-danger-soft px-2.5 py-1.5 text-xs text-danger"
+        >
+          {voice.message}
+        </div>
+      )}
+
       <div className="rounded-xl border border-line bg-surface p-3 transition-colors focus-within:border-line-strong">
         <textarea
           ref={textareaRef}
@@ -71,8 +108,19 @@ export function ChatComposer({
         />
 
         <div className="mt-1.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            {onToggleUpload && (
+          <div className="flex min-w-0 items-center gap-1.5">
+            {voice.status === "recording" ? (
+              <>
+                <VoiceWaveform analyser={voice.analyser} active bars={9} />
+                <span className="truncate text-xs text-ink-secondary tabular-nums">
+                  Merekam… {formatVoiceDuration(voice.elapsedMs)}
+                </span>
+              </>
+            ) : voice.status === "transcribing" ? (
+              <span className="truncate text-xs text-ink-muted">
+                Mengubah suara menjadi teks…
+              </span>
+            ) : onToggleUpload ? (
               <button
                 type="button"
                 aria-pressed={uploadOpen}
@@ -90,18 +138,27 @@ export function ChatComposer({
                 />
                 <span>Unggah CSV/XLSX</span>
               </button>
-            )}
+            ) : null}
           </div>
 
-          <button
-            type="button"
-            disabled={!prompt.trim() || disabled}
-            onClick={submit}
-            aria-label="Kirim pesan"
-            className="grid h-8 w-8 place-items-center rounded-lg bg-accent text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <ArrowUp className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-          </button>
+          <div className="flex flex-none items-center gap-1.5">
+            <VoiceMicButton
+              status={voice.status}
+              unavailable={voice.unavailable}
+              disabled={disabled}
+              supported={voice.supported}
+              onClick={handleMicClick}
+            />
+            <button
+              type="button"
+              disabled={!prompt.trim() || disabled}
+              onClick={submit}
+              aria-label="Kirim pesan"
+              className="grid h-8 w-8 place-items-center rounded-lg bg-accent-hover text-white transition-colors hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ArrowUp className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
     </div>

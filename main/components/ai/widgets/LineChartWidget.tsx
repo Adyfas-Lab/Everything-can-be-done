@@ -42,11 +42,6 @@ export function LineChartWidget({
       error={error}
       empty={isEmpty}
       emptyMessage="Belum ada data deret waktu untuk grafik garis."
-      badge={
-        <span className="text-xs font-normal text-ink-muted">
-          {labels.length} periode
-        </span>
-      }
     >
       <ChartJsChart
         model={model}

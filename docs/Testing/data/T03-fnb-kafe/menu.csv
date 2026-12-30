@@ -1,0 +1,11 @@
+kode_menu,nama_menu,kategori,harga_jual,hpp_bahan
+M01,Kopi Susu,Minuman,24000,11000
+M02,Americano,Minuman,20000,7000
+M03,Matcha Latte,Minuman,28000,14000
+M04,Ayam Geprek,Makanan,32000,17000
+M05,Nasi Goreng,Makanan,30000,15000
+M06,Kentang Goreng,Snack,18000,7000
+M07,Croissant,Snack,20000,9000
+M08,Paket Makan Siang,Paket,45000,26000
+M09,Es Teh Manis,Minuman,12000,3000
+M10,Air Mineral,Minuman,8000,3000

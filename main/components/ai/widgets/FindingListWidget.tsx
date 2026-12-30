@@ -47,22 +47,12 @@ export function FindingListWidget({
       error={error}
       empty={items.length === 0}
       emptyMessage="Tidak ada temuan masalah pada dataset ini."
-      badge={
-        items.length > 0 ? (
-          <span className="text-xs font-normal text-ink-muted">
-            {items.length} temuan
-          </span>
-        ) : null
-      }
     >
-      <ul className="space-y-2.5">
+      <ul className="divide-y divide-line">
         {items.map((item) => {
           const sev = severityStyle(item.severity);
           return (
-            <li
-              key={item.id}
-              className="rounded-lg border border-line bg-surface-warm p-3.5 transition-colors hover:border-line-strong"
-            >
+            <li key={item.id} className="py-3 first:pt-0 last:pb-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <span

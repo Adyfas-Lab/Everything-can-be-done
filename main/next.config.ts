@@ -5,6 +5,13 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,
+  async redirects() {
+    return [
+      { source: "/auth", destination: "/auth/login", permanent: false },
+      { source: "/login", destination: "/auth/login", permanent: false },
+      { source: "/register", destination: "/auth/register", permanent: false },
+    ];
+  },
   serverExternalPackages: [
     "@langchain/langgraph",
     "@langchain/langgraph-checkpoint-postgres",

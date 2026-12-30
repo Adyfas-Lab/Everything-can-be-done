@@ -1,0 +1,9 @@
+kode_unit,properti,tipe,luas_m2,harga_sewa_bulanan,status,penyewa
+U-01,Kos Melati,Kamar Standar,12,1500000,terisi,Penyewa A
+U-02,Kos Melati,Kamar Standar,12,1500000,terisi,Penyewa B
+U-03,Kos Melati,Kamar AC,15,1900000,terisi,Penyewa C
+U-04,Kos Melati,Kamar AC,15,1900000,kosong,
+U-05,Rumah Cempaka,Rumah 2BR,70,4500000,terisi,Penyewa D
+U-06,Rumah Cempaka,Rumah 2BR,70,4500000,kosong,
+U-07,Ruko Kenanga,Ruko,45,6000000,terisi,Penyewa E
+U-08,Ruko Kenanga,Ruko,45,6000000,terisi,Penyewa F

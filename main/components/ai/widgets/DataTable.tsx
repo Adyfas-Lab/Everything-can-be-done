@@ -49,26 +49,24 @@ function renderCellValue(
   if (col.format === "badge") {
     const label = String(raw);
     const lower = label.toLowerCase();
-    const tone =
+    const dot =
       lower.includes("rugi") ||
       lower.includes("potongan_lebih_besar") ||
       lower.includes("kritis") ||
       lower.includes("tinggi")
-        ? { dot: "bg-danger", text: "text-danger" }
+        ? "bg-danger"
         : lower.includes("tipis") ||
             lower.includes("belum_cair") ||
             lower.includes("waspada") ||
             lower.includes("sedang")
-          ? { dot: "bg-warning", text: "text-warning" }
+          ? "bg-warning"
           : lower.includes("sehat") || lower.includes("cocok")
-            ? { dot: "bg-positive", text: "text-positive" }
-            : { dot: "bg-ink-muted", text: "text-ink-secondary" };
+            ? "bg-positive"
+            : "bg-ink-muted";
 
     return (
-      <span
-        className={`inline-flex items-center gap-1.5 text-xs font-medium ${tone.text}`}
-      >
-        <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
+      <span className="inline-flex items-center gap-1.5 text-xs font-normal text-ink-secondary">
+        <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
         {label.replaceAll("_", " ")}
       </span>
     );
@@ -178,13 +176,13 @@ export function DataTable({
                       {isSorted &&
                         (sortDir === "asc" ? (
                           <ArrowUp
-                            className="h-4 w-4 text-accent"
+                            className="h-4 w-4"
                             strokeWidth={1.5}
                             aria-hidden="true"
                           />
                         ) : (
                           <ArrowDown
-                            className="h-4 w-4 text-accent"
+                            className="h-4 w-4"
                             strokeWidth={1.5}
                             aria-hidden="true"
                           />
@@ -232,7 +230,7 @@ export function DataTable({
           <button
             type="button"
             onClick={() => setShowAll((prev) => !prev)}
-            className="font-medium text-accent transition-colors hover:text-accent-hover"
+            className="font-medium text-accent-hover transition-colors hover:text-ink"
           >
             {showAll ? "Tampilkan lebih sedikit" : "Tampilkan semua"}
           </button>

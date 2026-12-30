@@ -1,0 +1,61 @@
+no_kunjungan,tanggal,nama_pasien,jenis_layanan,biaya,status_bayar
+KJ-501,2026-06-01,Pasien 114,Perawatan Luka,170000,belum
+KJ-502,2026-06-01,Pasien 115,Konsultasi Umum,175000,lunas
+KJ-503,2026-06-01,Pasien 135,Konsultasi Gigi,300000,lunas
+KJ-504,2026-06-01,Pasien 120,Perawatan Luka,145000,lunas
+KJ-505,2026-06-02,Pasien 116,Perawatan Luka,145000,lunas
+KJ-506,2026-06-02,Pasien 125,Konsultasi Umum,200000,lunas
+KJ-507,2026-06-02,Pasien 103,Vaksinasi,225000,lunas
+KJ-508,2026-06-02,Pasien 116,Konsultasi Umum,175000,lunas
+KJ-509,2026-06-03,Pasien 120,Vaksinasi,200000,lunas
+KJ-510,2026-06-03,Pasien 110,Perawatan Luka,170000,lunas
+KJ-511,2026-06-03,Pasien 110,Cek Darah Lengkap,180000,klaim
+KJ-512,2026-06-03,Pasien 135,Konsultasi Umum,175000,klaim
+KJ-513,2026-06-04,Pasien 102,Perawatan Luka,120000,klaim
+KJ-514,2026-06-04,Pasien 125,Vaksinasi,225000,lunas
+KJ-515,2026-06-04,Pasien 122,Konsultasi Gigi,275000,belum
+KJ-516,2026-06-04,Pasien 109,Konsultasi Umum,150000,lunas
+KJ-517,2026-06-05,Pasien 119,Konsultasi Gigi,275000,belum
+KJ-518,2026-06-05,Pasien 121,Perawatan Luka,120000,belum
+KJ-519,2026-06-05,Pasien 120,Cek Darah Lengkap,205000,klaim
+KJ-520,2026-06-05,Pasien 116,Konsultasi Gigi,275000,lunas
+KJ-521,2026-06-06,Pasien 114,Vaksinasi,225000,belum
+KJ-522,2026-06-06,Pasien 104,Cek Darah Lengkap,230000,belum
+KJ-523,2026-06-06,Pasien 109,Konsultasi Umum,175000,lunas
+KJ-524,2026-06-06,Pasien 126,Cek Darah Lengkap,230000,belum
+KJ-525,2026-06-07,Pasien 130,Konsultasi Umum,175000,lunas
+KJ-526,2026-06-07,Pasien 128,Konsultasi Gigi,250000,lunas
+KJ-527,2026-06-07,Pasien 109,Konsultasi Gigi,275000,lunas
+KJ-528,2026-06-07,Pasien 113,Konsultasi Gigi,250000,lunas
+KJ-529,2026-06-08,Pasien 110,Vaksinasi,225000,klaim
+KJ-530,2026-06-08,Pasien 117,Perawatan Luka,120000,lunas
+KJ-531,2026-06-08,Pasien 102,Konsultasi Gigi,250000,lunas
+KJ-532,2026-06-08,Pasien 105,Konsultasi Gigi,275000,belum
+KJ-533,2026-06-09,Pasien 104,Vaksinasi,225000,klaim
+KJ-534,2026-06-09,Pasien 101,Perawatan Luka,145000,lunas
+KJ-535,2026-06-09,Pasien 125,Cek Darah Lengkap,205000,belum
+KJ-536,2026-06-09,Pasien 106,Konsultasi Umum,150000,lunas
+KJ-537,2026-06-10,Pasien 131,Konsultasi Umum,200000,lunas
+KJ-538,2026-06-10,Pasien 103,Cek Darah Lengkap,205000,klaim
+KJ-539,2026-06-10,Pasien 104,Perawatan Luka,145000,lunas
+KJ-540,2026-06-10,Pasien 126,Konsultasi Umum,175000,klaim
+KJ-541,2026-06-11,Pasien 107,Vaksinasi,225000,lunas
+KJ-542,2026-06-11,Pasien 116,Konsultasi Umum,150000,lunas
+KJ-543,2026-06-11,Pasien 116,Cek Darah Lengkap,205000,klaim
+KJ-544,2026-06-11,Pasien 134,Konsultasi Umum,175000,klaim
+KJ-545,2026-06-12,Pasien 117,Vaksinasi,225000,klaim
+KJ-546,2026-06-12,Pasien 119,Konsultasi Gigi,250000,lunas
+KJ-547,2026-06-12,Pasien 116,Perawatan Luka,145000,lunas
+KJ-548,2026-06-12,Pasien 123,Perawatan Luka,170000,belum
+KJ-549,2026-06-13,Pasien 109,Cek Darah Lengkap,230000,lunas
+KJ-550,2026-06-13,Pasien 109,Vaksinasi,200000,belum
+KJ-551,2026-06-13,Pasien 108,Perawatan Luka,170000,lunas
+KJ-552,2026-06-13,Pasien 130,Konsultasi Umum,175000,lunas
+KJ-553,2026-06-14,Pasien 135,Cek Darah Lengkap,230000,lunas
+KJ-554,2026-06-14,Pasien 106,Cek Darah Lengkap,180000,belum
+KJ-555,2026-06-14,Pasien 124,Vaksinasi,200000,belum
+KJ-556,2026-06-14,Pasien 105,Perawatan Luka,120000,lunas
+KJ-557,2026-06-15,Pasien 137,Perawatan Luka,145000,lunas
+KJ-558,2026-06-15,Pasien 102,Vaksinasi,225000,lunas
+KJ-559,2026-06-15,Pasien 140,Perawatan Luka,170000,lunas
+KJ-560,2026-06-15,Pasien 139,Perawatan Luka,120000,klaim

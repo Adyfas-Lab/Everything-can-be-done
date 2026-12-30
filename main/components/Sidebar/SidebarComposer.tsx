@@ -3,6 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp } from "lucide-react";
 import type { PendingChatFile } from "@/lib/chat-attachments";
+import { insertAtSelection } from "@/lib/voice/insert-text";
+import { VoiceMicButton } from "@/components/voice/VoiceMicButton";
+import { VoiceWaveform } from "@/components/voice/VoiceWaveform";
+import { formatVoiceDuration } from "@/components/voice/voice-messages";
+import { useVoiceRecorder } from "@/components/voice/useVoiceRecorder";
 import {
   AttachmentChips,
   AttachmentTrigger,
@@ -35,6 +40,29 @@ export function SidebarComposer({
     removeAttachment,
     clearAttachments,
   } = usePendingAttachments();
+
+  const voice = useVoiceRecorder({
+    disabled,
+    onTranscript: (text) => {
+      const el = textareaRef.current;
+      const start = el?.selectionStart ?? prompt.length;
+      const end = el?.selectionEnd ?? prompt.length;
+      const { value, caret } = insertAtSelection(prompt, start, end, text);
+      setPrompt(value);
+      requestAnimationFrame(() => {
+        el?.focus();
+        el?.setSelectionRange(caret, caret);
+      });
+    },
+  });
+
+  function handleMicClick() {
+    if (voice.status === "recording") {
+      voice.stop();
+    } else if (voice.status === "idle") {
+      void voice.start();
+    }
+  }
 
   const resizeTextarea = () => {
     const el = textareaRef.current;
@@ -99,29 +127,59 @@ export function SidebarComposer({
           </p>
         )}
 
-        <div className="mt-1.5 flex items-center justify-between">
+        {voice.message && (
+          <p role="alert" className="mt-1 text-[10px] font-medium text-[#be123c]">
+            {voice.message}
+          </p>
+        )}
+
+        <div className="mt-1.5 flex items-center gap-2">
           <AttachmentTrigger
             id={uploadId}
             onFiles={addFiles}
             disabled={disabled}
           />
-          {usageLabel && (
+          {voice.status === "recording" ? (
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <VoiceWaveform analyser={voice.analyser} active bars={7} />
+              <span className="truncate text-[11px] text-ink-secondary tabular-nums">
+                Merekam… {formatVoiceDuration(voice.elapsedMs)}
+              </span>
+            </div>
+          ) : voice.status === "transcribing" ? (
+            <span className="min-w-0 flex-1 truncate text-[11px] text-ink-muted">
+              Mengubah suara menjadi teks…
+            </span>
+          ) : usageLabel ? (
             <span
               title={usageTitle ?? usageLabel}
-              className="mr-2 ml-auto min-w-0 truncate text-xs text-ink-secondary tabular-nums"
+              className="min-w-0 flex-1 truncate text-right text-xs text-ink-secondary tabular-nums"
             >
               {usageLabel}
             </span>
+          ) : (
+            <div className="flex-1" />
           )}
-          <button
-            type="button"
-            disabled={disabled || (!prompt.trim() && attachments.length === 0)}
-            onClick={submit}
-            aria-label="Kirim pesan"
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[#0066FF] text-white transition hover:bg-[#1f56b8] disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <ArrowUp className="h-4 w-4" aria-hidden="true" />
-          </button>
+          <div className="flex flex-none items-center gap-1.5">
+            <VoiceMicButton
+              status={voice.status}
+              unavailable={voice.unavailable}
+              disabled={disabled}
+              supported={voice.supported}
+              onClick={handleMicClick}
+              size="sm"
+              radius="md"
+            />
+            <button
+              type="button"
+              disabled={disabled || (!prompt.trim() && attachments.length === 0)}
+              onClick={submit}
+              aria-label="Kirim pesan"
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[#0066FF] text-white transition hover:bg-[#1f56b8] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <ArrowUp className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -29,7 +29,7 @@ export function SalesPerformanceTemplate({
   return (
     <TemplateShell
       title="Performa penjualan"
-      description="Pantauan total penjualan, nilai rata-rata order, tren waktu, dan produk terlaris."
+      description="Penjualan, rata-rata order, tren, dan produk terlaris."
       selfCheck={snapshot?.selfCheck}
     >
       <div className="col-span-1 md:col-span-4 lg:col-span-6">

@@ -21,6 +21,7 @@ type WorkspaceWelcomeProps = {
   userEmail?: string;
   userRole?: "user" | "admin";
   accountActive?: boolean;
+  initialPrompt?: string;
 };
 
 function updatedLabel(iso: string): string {
@@ -48,6 +49,7 @@ export function WorkspaceWelcome({
   userEmail = "",
   userRole = "user",
   accountActive = true,
+  initialPrompt = "",
 }: WorkspaceWelcomeProps) {
   const router = useRouter();
   const [sessions, setSessions] = useState<RecentWorkspaceSession[]>([]);
@@ -205,6 +207,7 @@ export function WorkspaceWelcome({
             <WelcomeComposer
               onSubmit={handleSubmit}
               disabled={submitting || !accountActive}
+              initialPrompt={initialPrompt}
             />
 
             {/* Recent Chats Section */}

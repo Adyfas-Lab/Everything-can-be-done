@@ -1,46 +1,55 @@
 import { Suspense } from "react";
-import Link from "next/link";
+import { redirect } from "next/navigation";
 import "./welcome.css";
 import "./welcome-ascii.css";
 import { WorkspaceWelcome } from "@/components/Welcome/WorkspaceWelcome";
 import { WorkspaceLoadingSkeleton } from "@/components/system/WorkspaceLoadingSkeleton";
+import { buildPathWithSearch } from "@/lib/auth/safe-next";
 import { getSessionUser } from "@/lib/auth/server";
 import { resolveAccountContext } from "@/lib/db/services/account";
 
-async function WorkspaceWelcomeContent() {
+type WorkspaceSearchParams = Promise<
+  Record<string, string | string[] | undefined>
+>;
+
+async function WorkspaceWelcomeContent({
+  searchParams,
+}: {
+  searchParams: WorkspaceSearchParams;
+}) {
+  const params = await searchParams;
   const user = await getSessionUser();
   if (!user) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-paper px-4 text-center">
-        <p className="text-sm text-ink-secondary">
-          Sesi tidak ditemukan. Silakan masuk untuk melanjutkan.
-        </p>
-        <Link
-          href="/auth/login?next=/workspace"
-          className="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
-        >
-          Masuk
-        </Link>
-      </div>
-    );
+    const nextPath = buildPathWithSearch("/workspace", params);
+    redirect(`/auth/login?next=${encodeURIComponent(nextPath)}`);
   }
   const context = await resolveAccountContext(user);
+  const rawPrompt = Array.isArray(params.prompt)
+    ? params.prompt[0]
+    : params.prompt;
+  const initialPrompt = rawPrompt?.trim().slice(0, 1000) ?? "";
+
   return (
     <WorkspaceWelcome
       workspaceId={context.workspaceId}
       userEmail={context.profile.email}
       userRole={context.profile.role === "admin" ? "admin" : "user"}
       accountActive={context.limits.isActive}
+      initialPrompt={initialPrompt}
     />
   );
 }
 
-export default function WorkspacePage() {
+export default function WorkspacePage({
+  searchParams,
+}: {
+  searchParams: WorkspaceSearchParams;
+}) {
   return (
     <Suspense
       fallback={<WorkspaceLoadingSkeleton variant="welcome" />}
     >
-      <WorkspaceWelcomeContent />
+      <WorkspaceWelcomeContent searchParams={searchParams} />
     </Suspense>
   );
 }

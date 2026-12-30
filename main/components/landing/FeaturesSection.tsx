@@ -113,7 +113,7 @@ function ReportControlPreview() {
 export function FeaturesSection() {
   return (
     <section id="keunggulan" className="scroll-mt-24 py-16 sm:py-24">
-      <div className="mx-auto max-w-6xl px-5 sm:px-8">
+      <div className="mx-auto max-w-5xl px-5 sm:px-8">
         <div className="max-w-xl">
           <h2 className="text-3xl font-semibold tracking-tight text-[#111111] sm:text-4xl">
             Tiga Keunggulan Utama untuk Pedagang UMKM

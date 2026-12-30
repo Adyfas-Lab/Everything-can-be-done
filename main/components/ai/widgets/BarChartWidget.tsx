@@ -38,11 +38,6 @@ export function BarChartWidget({
       error={error}
       empty={isEmpty}
       emptyMessage="Belum ada data grafik untuk dibandingkan."
-      badge={
-        <span className="text-xs font-normal text-ink-muted">
-          {categories.length} kategori
-        </span>
-      }
     >
       <ChartJsChart
         model={model}

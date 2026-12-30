@@ -123,12 +123,12 @@ export const CanvasWidgetItem = memo(function CanvasWidgetItem({
       >
         <div className="flex min-w-0 items-center gap-1.5">
           {comp.linked_from && comp.component_type !== "input_field" && (
-            <span className="inline-flex items-center rounded border border-accent/25 bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent-hover">
+            <span className="inline-flex items-center rounded-md border border-line bg-surface-warm px-1.5 py-0.5 text-xs font-normal text-ink-secondary">
               Dari input
             </span>
           )}
           {comp.status === "error" && (
-            <span className="inline-flex items-center rounded border border-danger/25 bg-danger-soft px-1.5 py-0.5 text-[11px] font-medium text-danger">
+            <span className="inline-flex items-center rounded-md border border-danger/25 bg-danger-soft px-1.5 py-0.5 text-xs font-normal text-danger">
               Error
             </span>
           )}

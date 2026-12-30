@@ -1,0 +1,7 @@
+kode_obat,nama_obat,stok,stok_minimum,harga_beli,harga_jual,kadaluarsa
+OB-01,Paracetamol 500mg,120,30,800,1500,2027-08-01
+OB-02,Amoxicillin 500mg,18,25,2500,4500,2027-02-01
+OB-03,Antasida,40,20,1200,2500,2027-05-01
+OB-04,Vitamin C,8,20,1800,3500,2026-12-01
+OB-05,Obat Batuk Sirup,25,10,9000,16000,2027-01-01
+OB-06,Plester Luka,150,40,300,800,2028-01-01

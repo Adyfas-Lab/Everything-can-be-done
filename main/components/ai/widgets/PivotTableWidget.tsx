@@ -37,11 +37,6 @@ export function PivotTableWidget({
       error={error}
       empty={isEmpty}
       emptyMessage="Belum ada data cross-tab untuk pivot table."
-      badge={
-        <span className="text-xs font-normal text-ink-muted">
-          {rows.length}×{columns.length}
-        </span>
-      }
     >
       <div className="overflow-x-auto rounded-lg border border-line">
         <table className="w-full text-left text-xs">
@@ -89,13 +84,9 @@ export function PivotTableWidget({
                   {columns.map((col) => {
                     const val = row.values[col];
                     const intensity =
-                      typeof val === "number" && Number.isFinite(val)
-                        ? Math.min(0.22, (Math.abs(val) / maxAbs) * 0.22)
+                      typeof val === "number" && Number.isFinite(val) && val >= 0
+                        ? Math.min(0.1, (val / maxAbs) * 0.1)
                         : 0;
-                    const tint =
-                      typeof val === "number" && val < 0
-                        ? `rgba(190, 18, 60, ${intensity})`
-                        : `rgba(66, 133, 244, ${intensity})`;
                     return (
                       <td
                         key={`${row.rowKey}-${col}`}
@@ -104,7 +95,11 @@ export function PivotTableWidget({
                             ? "text-danger"
                             : "text-ink"
                         }`}
-                        style={{ backgroundColor: intensity > 0 ? tint : undefined }}
+                        style={
+                          intensity > 0
+                            ? { backgroundColor: `rgba(66, 133, 244, ${intensity})` }
+                            : undefined
+                        }
                       >
                         {typeof val === "number" && Number.isFinite(val)
                           ? formatMetricValue(val, unit)
