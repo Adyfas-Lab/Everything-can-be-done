@@ -5,7 +5,6 @@ import { Trash2 } from "lucide-react";
 
 type FrameActionsProps = {
   name: string;
-  expanded: boolean;
   disabled: boolean;
   onExpand: () => void;
   onDelete: () => void;
@@ -13,7 +12,6 @@ type FrameActionsProps = {
 
 export function FrameActions({
   name,
-  expanded,
   disabled,
   onExpand,
   onDelete,
@@ -69,7 +67,7 @@ export function FrameActions({
     };
   }, []);
 
-  const expandLabel = expanded ? "Kembali" : "Expand";
+  const expandLabel = "Perluas";
   const button =
     "group relative grid size-8 place-items-center rounded-full transition-colors enabled:hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-300";
   const tooltip =
@@ -85,6 +83,7 @@ export function FrameActions({
     >
       <button
         type="button"
+        data-expand
         aria-label={expandLabel}
         className={button}
         onClick={onExpand}
@@ -98,20 +97,16 @@ export function FrameActions({
           strokeWidth="2"
           aria-hidden="true"
         >
-          <path d={expanded ? "M13 4v7h7M4 13h7v7" : "M13 5h6v6M5 13v6h6"} />
+          <path d="M13 5h6v6M5 13v6h6" />
         </svg>
         <span aria-hidden="true" className={tooltip}>
           {expandLabel}
-          {expanded && <kbd className="ml-2 text-white/60">Esc</kbd>}
         </span>
       </button>
       <button
         type="button"
         aria-label="Hapus kanvas"
-        className={
-          button +
-          " disabled:cursor-not-allowed disabled:opacity-40"
-        }
+        className={button + " disabled:cursor-not-allowed disabled:opacity-40"}
         disabled={disabled}
         onClick={onDelete}
       >

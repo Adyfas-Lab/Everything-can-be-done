@@ -15,6 +15,7 @@ import {
   setCamera,
   subscribeCamera,
 } from "@/lib/ai-ui/camera-store";
+import { PageNavigation, type WorkspacePages } from "./WorkspacePages";
 import { useWorkspace } from "./WorkspaceContext";
 
 const SIDEBAR_SHIFT_PX = 176;
@@ -30,9 +31,17 @@ function isEditableTarget(target: EventTarget | null): boolean {
   );
 }
 
-export function CanvasViewport({ children }: { children: ReactNode }) {
+export function CanvasViewport({
+  children,
+  view,
+}: {
+  children: ReactNode;
+  view?: WorkspacePages;
+}) {
+  const reading = !!(view?.expanded || view?.mobile);
   const { sidebarOpen, activeTool, selectTargets } = useWorkspace();
   const viewportRef = useRef<HTMLElement | null>(null);
+  const viewRef = view?.viewport;
   const worldRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{
@@ -78,6 +87,7 @@ export function CanvasViewport({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (reading) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (
         event.code !== "Space" ||
@@ -100,10 +110,11 @@ export function CanvasViewport({ children }: { children: ReactNode }) {
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, []);
+  }, [reading]);
 
   useEffect(() => {
-    const viewport = viewportRef.current;
+    if (reading) return;
+    const viewport = (viewRef ?? viewportRef).current;
     if (!viewport) return;
 
     const handleWheel = (event: WheelEvent) => {
@@ -142,7 +153,7 @@ export function CanvasViewport({ children }: { children: ReactNode }) {
 
     viewport.addEventListener("wheel", handleWheel, { passive: false });
     return () => viewport.removeEventListener("wheel", handleWheel);
-  }, [sidebarOpen]);
+  }, [sidebarOpen, reading, viewRef]);
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     const target = event.target as HTMLElement | null;
@@ -209,16 +220,34 @@ export function CanvasViewport({ children }: { children: ReactNode }) {
 
   return (
     <main
-      ref={viewportRef}
+      ref={view?.viewport ?? viewportRef}
+      onScroll={
+        reading && view
+          ? (e) => view.saveScroll(e.currentTarget.scrollTop)
+          : undefined
+      }
       aria-label="Kanvas analisis"
       className={`athena-canvas-viewport ${
         panning ? "is-panning" : handMode ? "tool-hand" : "tool-select"
       }`}
-      onPointerDown={handlePointerDown}
+      onClick={
+        view?.board && !view.expanded
+          ? (event) => {
+              if (
+                !(event.target as Element).closest(
+                  "[data-frame-id], nav, button, a, input, select, textarea, dialog",
+                )
+              )
+                selectTargets?.([]);
+            }
+          : undefined
+      }
+      onPointerDown={reading ? undefined : handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={stopPanning}
       onPointerCancel={stopPanning}
     >
+      {view && (view.board || view.expanded) && <PageNavigation view={view} />}
       <div aria-hidden="true" ref={gridRef} className="athena-dot-grid" />
       <div ref={worldRef} className="athena-canvas-world">
         {children}

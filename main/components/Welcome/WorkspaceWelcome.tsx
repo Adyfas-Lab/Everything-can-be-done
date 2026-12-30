@@ -1,4 +1,5 @@
 "use client";
+import { useMobileHeight } from "@/components/system/useMobileHeight";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -172,6 +173,7 @@ export function WorkspaceWelcome({
     return () => dialog?.close();
   }, [allChatsOpen]);
 
+  useMobileHeight();
   const recentSessions = useMemo(() => sessions.slice(0, 4), [sessions]);
 
   const filteredSessions = useMemo(() => {
@@ -210,7 +212,7 @@ export function WorkspaceWelcome({
       <div className="flex min-h-0 flex-1 p-4">
         <main className="flex min-w-0 flex-1 flex-col items-center justify-center px-2 pb-6 sm:px-6">
           <div className="flex w-full max-w-2xl flex-col items-center gap-5 text-center">
-            <div className="flex max-w-xl flex-col items-center gap-3">
+            <div className="hidden max-w-xl flex-col items-center gap-3 md:flex">
               <h1 className="text-[30px] leading-tight font-bold tracking-tight text-[#111827] sm:text-[36px]">
                 Mulai percakapan baru bersama{" "}
                 <span className="text-[#0066FF]">{APP_NAME}</span>
@@ -303,7 +305,7 @@ export function WorkspaceWelcome({
                 </>
               ) : (
                 <div className="rounded-[10px] border border-dashed border-[#E2E8F0] bg-white/80 px-4 py-5 text-center text-[13px] text-[#6B7280]">
-                  Belum ada percakapan. Tulis pesan pertama di atas.
+                  Belum ada percakapan. Tulis pesan pertama untuk memulai.
                 </div>
               )}
             </section>

@@ -5,6 +5,8 @@ import {
   takePendingPrompt,
   type PendingPromptPayload,
 } from "@/lib/workspace-sessions";
+import { useMobileHeight } from "./useMobileHeight";
+import { PagesContext, useWorkspacePages } from "./WorkspacePages";
 import { AuditPanel } from "./AuditPanel";
 import { CanvasChatSidebar } from "./CanvasChatSidebar";
 import { CanvasRenderer } from "./CanvasRenderer";
@@ -15,21 +17,30 @@ import { useWorkspace, WorkspaceProvider } from "./WorkspaceContext";
 
 function WorkspaceShellInner() {
   const { sidebarOpen } = useWorkspace();
+  useMobileHeight();
+  const view = useWorkspacePages();
+  const hideChat = !!view.expanded || view.board;
 
   return (
-    <div
-      className={`athena-workspace ${sidebarOpen ? "" : "sidebar-hidden"}`}
-    >
-      <CanvasViewport>
-        <CanvasRenderer />
-      </CanvasViewport>
+    <PagesContext.Provider value={view}>
+      <div
+        data-mode={view.expanded ? "expanded" : view.board ? "board" : "chat"}
+        className={`athena-workspace ${sidebarOpen ? "" : "sidebar-hidden"}`}
+      >
+        <CanvasViewport view={view}>
+          <CanvasRenderer />
+        </CanvasViewport>
 
-      <CanvasChatSidebar />
-
-      <WorkspaceHeader />
-      <CanvasToolbar />
-      <AuditPanel />
-    </div>
+        <div hidden={hideChat}>
+          <CanvasChatSidebar />
+        </div>
+        <div className="athena-editor-controls" hidden={!!view.expanded}>
+          <WorkspaceHeader />
+          <CanvasToolbar />
+          <AuditPanel />
+        </div>
+      </div>
+    </PagesContext.Provider>
   );
 }
 

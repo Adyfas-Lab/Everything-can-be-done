@@ -671,3 +671,94 @@
 .athena-workspace #sidebar-prompt:focus-visible {
   outline: none;
 }
+
+/* The same mounted frames switch from camera coordinates to document flow. */
+.athena-workspace:is([data-mode="expanded"], [data-mode="board"]) .athena-canvas-viewport {
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: auto;
+  user-select: text;
+  cursor: auto;
+  scroll-padding-top: 76px;
+}
+.athena-workspace:is([data-mode="expanded"], [data-mode="board"]) .athena-canvas-world {
+  position: static;
+  width: 100%;
+  transform: none !important;
+  will-change: auto;
+  margin-inline: auto;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.athena-workspace:is([data-mode="expanded"], [data-mode="board"]) :is(.athena-dot-grid, [data-drag-port]) {
+  display: none;
+}
+.athena-workspace[data-mode="expanded"] .athena-canvas-viewport {
+  background: white;
+}
+.athena-workspace[data-mode="expanded"] .athena-canvas-world {
+  max-width: 1152px;
+  padding: clamp(16px, 3vw, 36px);
+}
+.athena-workspace[data-mode="expanded"] [data-frame-id] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.athena-workspace[data-mode="expanded"] [data-frame-id] > header h2 {
+  font-size: clamp(1.25rem, 2.4vw, 1.75rem);
+  line-height: 1.25;
+}
+.athena-workspace[data-mode="expanded"] [data-widget-tools] {
+  display: none;
+}
+.athena-workspace [data-component-id] {
+  min-width: 0;
+}
+.athena-page-nav {
+  padding-top: env(safe-area-inset-top);
+}
+@media (max-width: 767px) {
+  .athena-workspace[data-mode] {
+    height: var(--athena-height, 100dvh);
+    top: var(--athena-top, 0px);
+    bottom: auto;
+  }
+  .athena-workspace[data-mode] .athena-editor-controls,
+  .athena-workspace[data-mode] [data-collapse-chat],
+  .athena-workspace[data-mode="chat"] .athena-canvas-viewport,
+  .athena-workspace[aria-busy] .athena-canvas-viewport {
+    display: none;
+  }
+  .athena-workspace[data-mode="chat"] aside,
+  .athena-workspace[aria-busy] aside {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    width: 100%;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+    border: none;
+    border-radius: 0;
+    background: white;
+    transition: none;
+  }
+  .athena-workspace[data-mode] :is(input, textarea, select) {
+    font-size: 16px;
+  }
+  .athena-workspace[data-mode] #sidebar-prompt {
+    max-height: min(120px, 22dvh);
+    min-height: 44px;
+    overflow-y: auto !important;
+  }
+  .athena-workspace[data-mode] [data-frame-id] > header {
+    align-items: center;
+  }
+  .athena-workspace[data-mode] [data-frame-id] > header > div:first-child {
+    flex: 1 1 110px;
+  }
+  .athena-workspace[data-mode] [data-form-id] .border-t {
+    flex-wrap: wrap;
+  }
+}

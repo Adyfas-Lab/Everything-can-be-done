@@ -1,6 +1,7 @@
 export function DragPort({ id }: { id: string }) {
   return (
     <span
+      data-drag-port
       draggable
       onDragStart={(e) => {
         e.dataTransfer.setData("application/x-athena", id);

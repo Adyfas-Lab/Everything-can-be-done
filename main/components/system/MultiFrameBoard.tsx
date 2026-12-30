@@ -1,11 +1,20 @@
 "use client";
 
+import { Maximize2, Trash2 } from "lucide-react";
+import { PagesContext } from "./WorkspacePages";
 import { FrameActions } from "./FrameActions";
 import { useFrameControls } from "./useFrameControls";
 import { ConnectionDialog } from "./ConnectionDialog";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { RecordFormWidget } from "@/components/ai/widgets/RecordFormWidget";
 import type {
+  CanvasFormDto,
   InputFieldData,
   InputFieldValue,
   ResolvedCanvasComponent,
@@ -118,19 +127,13 @@ export function MultiFrameBoard() {
     canvasLoading,
     canvasError,
     refreshWorkspace,
-    decideAction,
-    busyActionId,
-    setInputValue,
-    submitForm,
-    reorderComponent,
-    accountActive,
+    selectTargets,
+    setSidebarOpen,
   } = useWorkspace();
 
   const controls = useFrameControls();
-  const { workspaceId, activeThreadId, selectTargets, setSidebarOpen } =
-    useWorkspace();
-  const stableUploadHandler: CanvasFileUploadHandler = (file) =>
-    uploadCanvasFile(file, workspaceId, activeThreadId);
+  const view = useContext(PagesContext);
+  const reading = !!(view?.mobile || controls.expanded);
   const [connect, setConnect] = useState<string[]>([]);
   const chosen = (snapshot?.components ?? []).filter((w) =>
     controls.selection.includes(w.id),
@@ -148,7 +151,8 @@ export function MultiFrameBoard() {
     els?.forEach((el) =>
       el.classList.toggle(
         "athena-selected",
-        controls.selection.includes(el.dataset.componentId!),
+        !controls.expanded &&
+          controls.selection.includes(el.dataset.componentId!),
       ),
     );
   }, [controls.selection, controls.expanded, snapshot]);
@@ -196,239 +200,184 @@ export function MultiFrameBoard() {
       {connect.length > 0 && (
         <ConnectionDialog ids={connect} close={() => setConnect([])} />
       )}
-      {frames
-        .filter((f) => !controls.expanded || controls.expanded === f.id)
-        .map((frame, frameIndex) => {
-          const frameComponents = components
-            .filter((comp) => comp.canvas_id === frame.id)
-            .sort((a, b) => a.urutan - b.urutan);
-          const frameForms = forms.filter(
-            (form) => form.canvas_id === frame.id,
-          );
-          const formInputIds = new Set(
-            frameForms.flatMap((form) =>
-              form.inputs.map((input) => input.input_component_id),
+      {frames.map((frame, frameIndex) => {
+        const frameComponents = components
+          .filter((comp) => comp.canvas_id === frame.id)
+          .sort((a, b) => a.urutan - b.urutan);
+        const frameForms = forms.filter((form) => form.canvas_id === frame.id);
+        const formInputIds = new Set(
+          frameForms.flatMap((form) =>
+            form.inputs.map((input) => input.input_component_id),
+          ),
+        );
+        const visibleComponents = frameComponents.filter(
+          (comp) =>
+            !(
+              comp.component_type === "input_field" && formInputIds.has(comp.id)
             ),
-          );
-          const visibleComponents = frameComponents.filter(
-            (comp) =>
-              !(
-                comp.component_type === "input_field" &&
-                formInputIds.has(comp.id)
-              ),
-          );
-          const frameEntering = enteringFrames.has(frame.id);
+        );
+        const frameEntering = enteringFrames.has(frame.id);
 
-          return (
-            <section
-              key={frame.id}
-              data-frame-id={frame.id}
-              onClick={(e) => controls.choose(e, frame.id)}
-              onDragOver={(e) => {
-                if (e.dataTransfer.types.includes("application/x-athena"))
-                  e.preventDefault();
-              }}
-              onDrop={(e) => {
-                const target = (e.target as Element).closest<HTMLElement>(
-                  "[data-component-id]",
-                )?.dataset.componentId;
-                const src = e.dataTransfer.getData("application/x-athena");
-                if (
-                  !target ||
-                  !src ||
-                  controls.disabled ||
-                  !components.some(
-                    (w) => w.id === src && w.component_type === "input_field",
-                  ) ||
-                  !components.some((w) => w.id === target && w.dataset_id)
-                )
-                  return;
+        return (
+          <section
+            key={frame.id}
+            hidden={!!controls.expanded && controls.expanded !== frame.id}
+            data-frame-id={frame.id}
+            onClick={(e) => controls.choose(e, frame.id)}
+            onDragOver={(e) => {
+              if (
+                !reading &&
+                e.dataTransfer.types.includes("application/x-athena")
+              )
                 e.preventDefault();
-                const ids = inputs.includes(src)
-                  ? [...inputs, target]
-                  : [src, target];
-                selectTargets?.(ids);
-                setSidebarOpen(true);
-                setConnect(ids);
-              }}
-              aria-labelledby={`frame-title-${frame.id}`}
-              data-canvas-interactive
-              className={`relative z-20 rounded-2xl border border-line bg-surface p-4 shadow-[0_2px_10px_rgba(24,35,52,0.03)] sm:p-5 ${
-                frameEntering ? "athena-enter" : ""
-              }`}
-              style={
-                {
-                  translate: controls.expanded
-                    ? "none"
-                    : (frame.x ?? 0) + "px " + (frame.y ?? 0) + "px",
-                  zIndex: controls.selection.includes(frame.id)
-                    ? 25
-                    : undefined,
-                  outline: controls.selection.includes(frame.id)
+            }}
+            onDrop={(e) => {
+              if (reading) return;
+              const target = (e.target as Element).closest<HTMLElement>(
+                "[data-component-id]",
+              )?.dataset.componentId;
+              const src = e.dataTransfer.getData("application/x-athena");
+              if (
+                !target ||
+                !src ||
+                controls.disabled ||
+                !components.some(
+                  (w) => w.id === src && w.component_type === "input_field",
+                ) ||
+                !components.some((w) => w.id === target && w.dataset_id)
+              )
+                return;
+              e.preventDefault();
+              const ids = inputs.includes(src)
+                ? [...inputs, target]
+                : [src, target];
+              selectTargets?.(ids);
+              setSidebarOpen(true);
+              setConnect(ids);
+            }}
+            aria-labelledby={`frame-title-${frame.id}`}
+            data-canvas-interactive
+            className={`relative z-20 rounded-2xl border border-line bg-surface p-4 shadow-[0_2px_10px_rgba(24,35,52,0.03)] sm:p-5 ${
+              frameEntering ? "athena-enter" : ""
+            }`}
+            style={
+              {
+                translate: reading
+                  ? "none"
+                  : (frame.x ?? 0) + "px " + (frame.y ?? 0) + "px",
+                zIndex: controls.selection.includes(frame.id) ? 25 : undefined,
+                outline:
+                  !controls.expanded && controls.selection.includes(frame.id)
                     ? "2px solid #4685fc"
                     : undefined,
-                  "--enter-delay": Math.min(frameIndex, 6) * 55 + "ms",
-                } as CSSProperties
-              }
-            >
-              {inputs.length > 0 &&
-                targets.length === 1 &&
-                targets[0].canvas_id === frame.id && (
-                  <button
-                    disabled={controls.disabled}
-                    className="mb-3 rounded bg-blue-600 px-3 py-1 text-sm text-white"
-                    onClick={() => setConnect([...inputs, targets[0].id])}
-                  >
-                    Hubungkan {inputs.length} bidang ke {targets[0].title}
-                  </button>
-                )}
-              {(controls.selection.includes(frame.id) || controls.expanded) && (
-                <FrameActions
-                  name={frame.nama}
-                  expanded={controls.expanded === frame.id}
+                "--enter-delay": Math.min(frameIndex, 6) * 55 + "ms",
+              } as CSSProperties
+            }
+          >
+            {!controls.expanded &&
+              inputs.length > 0 &&
+              targets.length === 1 &&
+              targets[0].canvas_id === frame.id && (
+                <button
                   disabled={controls.disabled}
-                  onExpand={() =>
-                    controls.expand(controls.expanded ? "" : frame.id)
-                  }
-                  onDelete={() => controls.remove(frame)}
-                />
-              )}
-              {(canvasLoading || controls.saving) && (
-                <div
-                  role="status"
-                  className="absolute right-4 top-1 z-30 rounded bg-blue-50 px-2 text-xs text-blue-700"
+                  className="mb-3 rounded bg-blue-600 px-3 py-1 text-sm text-white"
+                  onClick={() => setConnect([...inputs, targets[0].id])}
                 >
-                  Loading…
-                </div>
+                  Hubungkan {inputs.length} bidang ke {targets[0].title}
+                </button>
               )}
-              <header
-                {...controls.handlers(frame)}
-                title={
-                  frame.x == null
+            {!reading && controls.selection.includes(frame.id) && (
+              <FrameActions
+                name={frame.nama}
+                disabled={controls.disabled}
+                onExpand={() => controls.expand(frame.id)}
+                onDelete={() => controls.remove(frame)}
+              />
+            )}
+            {(canvasLoading || controls.saving) && (
+              <div
+                role="status"
+                className="absolute right-4 top-1 z-30 rounded bg-blue-50 px-2 text-xs text-blue-700"
+              >
+                Loading…
+              </div>
+            )}
+            <header
+              {...(reading ? {} : controls.handlers(frame))}
+              title={
+                reading
+                  ? undefined
+                  : frame.x == null
                     ? "Pilih kanvas. Fitur geser menunggu pembaruan database."
                     : "Geser kanvas atau Shift + klik untuk memilih beberapa"
-                }
-                className={
-                  (frame.x == null
+              }
+              className={
+                (reading
+                  ? ""
+                  : frame.x == null
                     ? "cursor-pointer"
                     : "cursor-grab active:cursor-grabbing") +
-                  " touch-none select-none mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3"
-                }
-              >
-                <div className="min-w-0">
-                  <h2
-                    id={`frame-title-${frame.id}`}
-                    className="text-base font-semibold tracking-tight text-ink"
-                  >
-                    {frame.nama}
-                  </h2>
-                  {frame.deskripsi && (
-                    <p className="mt-0.5 text-xs leading-relaxed text-ink-secondary">
-                      {frame.deskripsi}
-                    </p>
+                (reading ? "" : " touch-none select-none") +
+                " mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3"
+              }
+            >
+              <div className="min-w-0">
+                <h2
+                  id={`frame-title-${frame.id}`}
+                  className="text-base font-semibold tracking-tight text-ink"
+                >
+                  {frame.nama}
+                </h2>
+                {frame.deskripsi && (
+                  <p className="mt-0.5 text-xs leading-relaxed text-ink-secondary">
+                    {frame.deskripsi}
+                  </p>
+                )}
+              </div>
+              {view?.board && !controls.expanded ? (
+                <div className="flex items-center gap-2">
+                  {controls.selection.includes(frame.id) && (
+                    <button
+                      type="button"
+                      disabled={controls.disabled}
+                      aria-label="Hapus kanvas"
+                      className="grid size-11 place-items-center rounded-xl border border-line"
+                      onClick={() => controls.remove(frame)}
+                    >
+                      <Trash2 size={17} />
+                    </button>
                   )}
+                  <button
+                    type="button"
+                    className="inline-flex h-11 items-center gap-2 rounded-xl border border-line bg-white px-3 text-sm font-medium"
+                    data-expand
+                    aria-label={"Perluas " + frame.nama}
+                    onClick={() => controls.expand(frame.id)}
+                  >
+                    <Maximize2 size={16} />
+                    Perluas
+                  </button>
                 </div>
+              ) : (
                 <span className="shrink-0 text-xs font-medium text-ink-secondary tabular-nums">
                   {visibleComponents.length} komponen
                   {frameForms.length > 0 ? ` · ${frameForms.length} form` : ""}
                 </span>
-              </header>
-
-              {frameComponents.length === 0 && frameForms.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-line-strong bg-surface-warm px-4 py-8 text-center text-xs text-ink-secondary">
-                  Belum ada komponen di frame ini.
-                </div>
-              ) : (
-                <>
-                  {visibleComponents.length > 0 && (
-                    <div className={CANVAS_GRID_CLASS}>
-                      {visibleComponents.map((comp, index) => {
-                        const compEntering = enteringComponents.has(comp.id);
-                        return (
-                          <CanvasWidgetItem
-                            key={comp.id}
-                            comp={comp}
-                            frameId={frame.id}
-                            index={index}
-                            canMoveUp={accountActive && index > 0}
-                            canMoveDown={
-                              accountActive &&
-                              index < visibleComponents.length - 1
-                            }
-                            accountActive={accountActive}
-                            busyActionId={busyActionId}
-                            entering={compEntering}
-                            enterDelay={Math.min(index, 8) * 45}
-                            onReorderComponent={reorderComponent}
-                            onDecide={decideAction}
-                            onSaveValue={setInputValue}
-                            onUploadFile={stableUploadHandler}
-                          />
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {frameForms.length > 0 && (
-                    <div
-                      className={`${visibleComponents.length > 0 ? "mt-5" : ""} space-y-4`}
-                    >
-                      {frameForms.map((form) => {
-                        const fieldComponents = [...form.inputs]
-                          .sort((a, b) => a.position - b.position)
-                          .map((input) =>
-                            frameComponents.find(
-                              (comp) =>
-                                comp.id === input.input_component_id &&
-                                comp.component_type === "input_field",
-                            ),
-                          )
-                          .filter((comp): comp is ResolvedCanvasComponent =>
-                            Boolean(comp),
-                          );
-                        const fields = fieldComponents.map((comp) => ({
-                          id: comp.id,
-                          title: comp.title,
-                          data: comp.data as InputFieldData | undefined,
-                        }));
-                        const initialValues: Record<string, InputFieldValue> =
-                          {};
-                        for (const comp of fieldComponents) {
-                          const data = comp.data as InputFieldData | undefined;
-                          initialValues[comp.id] =
-                            data?.value ?? comp.input_value ?? null;
-                        }
-                        return (
-                          <RecordFormWidget
-                            key={form.id}
-                            formId={form.id}
-                            canvasId={form.canvas_id}
-                            title={form.title}
-                            description={form.description}
-                            submitLabel={form.submit_label}
-                            fields={fields}
-                            initialValues={initialValues}
-                            onSubmit={(values) =>
-                              submitForm({
-                                canvasId: form.canvas_id,
-                                formId: form.id,
-                                values,
-                              })
-                            }
-                            onUploadFile={stableUploadHandler}
-                            disabled={!accountActive}
-                          />
-                        );
-                      })}
-                    </div>
-                  )}
-                </>
               )}
-            </section>
-          );
-        })}
+            </header>
 
-      {!controls.expanded && (
+            <FrameContents
+              frameId={frame.id}
+              frameComponents={frameComponents}
+              visibleComponents={visibleComponents}
+              frameForms={frameForms}
+              enteringComponents={enteringComponents}
+            />
+          </section>
+        );
+      })}
+
+      {!reading && (
         <ConnectorLayer
           containerRef={containerRef}
           links={links}
@@ -436,5 +385,118 @@ export function MultiFrameBoard() {
         />
       )}
     </div>
+  );
+}
+
+// Keep form and chart instances mounted across board and full-page navigation.
+function FrameContents({
+  frameId,
+  frameComponents,
+  visibleComponents,
+  frameForms,
+  enteringComponents,
+}: {
+  frameId: string;
+  frameComponents: ResolvedCanvasComponent[];
+  visibleComponents: ResolvedCanvasComponent[];
+  frameForms: CanvasFormDto[];
+  enteringComponents: ReadonlySet<string>;
+}) {
+  const {
+    workspaceId,
+    activeThreadId,
+    decideAction,
+    busyActionId,
+    setInputValue,
+    submitForm,
+    reorderComponent,
+    accountActive,
+  } = useWorkspace();
+  const stableUploadHandler: CanvasFileUploadHandler = (file) =>
+    uploadCanvasFile(file, workspaceId, activeThreadId);
+  return frameComponents.length === 0 && frameForms.length === 0 ? (
+    <div className="rounded-xl border border-dashed border-line-strong bg-surface-warm px-4 py-8 text-center text-xs text-ink-secondary">
+      Belum ada komponen di frame ini.
+    </div>
+  ) : (
+    <>
+      {visibleComponents.length > 0 && (
+        <div className={CANVAS_GRID_CLASS}>
+          {visibleComponents.map((comp, index) => {
+            const compEntering = enteringComponents.has(comp.id);
+            return (
+              <CanvasWidgetItem
+                key={comp.id}
+                comp={comp}
+                frameId={frameId}
+                index={index}
+                canMoveUp={accountActive && index > 0}
+                canMoveDown={
+                  accountActive && index < visibleComponents.length - 1
+                }
+                accountActive={accountActive}
+                busyActionId={busyActionId}
+                entering={compEntering}
+                enterDelay={Math.min(index, 8) * 45}
+                onReorderComponent={reorderComponent}
+                onDecide={decideAction}
+                onSaveValue={setInputValue}
+                onUploadFile={stableUploadHandler}
+              />
+            );
+          })}
+        </div>
+      )}
+
+      {frameForms.length > 0 && (
+        <div
+          className={`${visibleComponents.length > 0 ? "mt-5" : ""} space-y-4`}
+        >
+          {frameForms.map((form) => {
+            const fieldComponents = [...form.inputs]
+              .sort((a, b) => a.position - b.position)
+              .map((input) =>
+                frameComponents.find(
+                  (comp) =>
+                    comp.id === input.input_component_id &&
+                    comp.component_type === "input_field",
+                ),
+              )
+              .filter((comp): comp is ResolvedCanvasComponent => Boolean(comp));
+            const fields = fieldComponents.map((comp) => ({
+              id: comp.id,
+              title: comp.title,
+              data: comp.data as InputFieldData | undefined,
+            }));
+            const initialValues: Record<string, InputFieldValue> = {};
+            for (const comp of fieldComponents) {
+              const data = comp.data as InputFieldData | undefined;
+              initialValues[comp.id] = data?.value ?? comp.input_value ?? null;
+            }
+            return (
+              <RecordFormWidget
+                key={form.id}
+                formId={form.id}
+                canvasId={form.canvas_id}
+                title={form.title}
+                description={form.description}
+                submitLabel={form.submit_label}
+                fields={fields}
+                initialValues={initialValues}
+                onSubmit={(values) =>
+                  submitForm({
+                    canvasId: form.canvas_id,
+                    formId: form.id,
+                    values,
+                  })
+                }
+                onUploadFile={stableUploadHandler}
+                disabled={!accountActive}
+              />
+            );
+          })}
+        </div>
+      )}
+    </>
   );
 }

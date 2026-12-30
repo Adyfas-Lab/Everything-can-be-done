@@ -117,7 +117,10 @@ export const CanvasWidgetItem = memo(function CanvasWidgetItem({
           : undefined
       }
     >
-      <div className="flex items-center justify-between gap-2 px-0.5">
+      <div
+        data-widget-tools
+        className="flex items-center justify-between gap-2 px-0.5"
+      >
         <div className="flex min-w-0 items-center gap-1.5">
           {comp.linked_from && comp.component_type !== "input_field" && (
             <span className="inline-flex items-center rounded border border-accent/25 bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent-hover">

@@ -1,11 +1,12 @@
 import {
-  useEffect,
+  useContext,
   useRef,
   useState,
   type PointerEvent,
   type MouseEvent,
 } from "react";
-import { getCamera, setCamera } from "@/lib/ai-ui/camera-store";
+import { PagesContext } from "./WorkspacePages";
+import { getCamera } from "@/lib/ai-ui/camera-store";
 import { useWorkspace } from "./WorkspaceContext";
 import type { CanvasFrameDto } from "@/lib/ai-ui/schemas";
 
@@ -22,10 +23,9 @@ export function useFrameControls() {
     pendingApproval,
     sendMessage,
     canvasLoading,
-    snapshot,
   } = useWorkspace();
-  const [focus, setFocus] = useState(""),
-    [saving, setSaving] = useState(false);
+  const view = useContext(PagesContext);
+  const [saving, setSaving] = useState(false);
   const drag = useRef<{
     startX: number;
     startY: number;
@@ -33,26 +33,13 @@ export function useFrameControls() {
     x: number;
     y: number;
   } | null>(null);
-  const camera = useRef<ReturnType<typeof getCamera> | null>(null);
-  const expanded = snapshot?.canvases.some((f) => f.id === focus) ? focus : "";
+  const expanded = view?.expanded;
   function expand(id: string) {
-    if (id) {
-      camera.current = getCamera();
-      setCamera({ scale: 1, tx: 0, ty: 0 });
-    } else if (camera.current) setCamera(camera.current);
-    setFocus(id);
+    view?.expand(id);
   }
-  useEffect(() => {
-    if (!focus) return;
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector("dialog[open]"))
-        expand("");
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [focus]);
   function choose(e: MouseEvent, id: string) {
-    if (activeTool === "hand" || !selectTargets) return;
+    if (expanded || (activeTool === "hand" && !view?.mobile) || !selectTargets)
+      return;
     const el = e.target as Element;
     if (el.closest("button,a,input,textarea,select,label")) return;
     const target =
@@ -78,9 +65,11 @@ export function useFrameControls() {
         if (
           e.button !== 0 ||
           expanded ||
+          view?.mobile ||
           saving ||
           !moveFrame ||
-          frame.x == null || frame.y == null ||
+          frame.x == null ||
+          frame.y == null ||
           !accountActive ||
           e.currentTarget.closest(".tool-hand")
         )
@@ -122,7 +111,7 @@ export function useFrameControls() {
     };
   }
   function remove(frame: CanvasFrameDto) {
-    expand("");
+    view?.returnToChat();
     selectTargets?.([frame.id]);
     setSidebarOpen(true);
     void sendMessage(

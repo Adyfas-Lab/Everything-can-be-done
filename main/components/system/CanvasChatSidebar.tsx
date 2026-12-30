@@ -1,5 +1,7 @@
 "use client";
 
+import { useContext } from "react";
+import { PagesContext, BoardCard } from "./WorkspacePages";
 import { compactTokens, formatUsage } from "@/lib/token-label";
 import { useRouter } from "next/navigation";
 import { PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
@@ -22,8 +24,9 @@ export function CanvasChatSidebar({
   onNewChat,
 }: CanvasChatSidebarProps = {}) {
   const router = useRouter();
+  const view = useContext(PagesContext);
   const {
-    sidebarOpen,
+    sidebarOpen: desktopOpen,
     setSidebarOpen,
     threads,
     activeThread,
@@ -48,6 +51,7 @@ export function CanvasChatSidebar({
     selectTargets,
     snapshot,
   } = useWorkspace();
+  const sidebarOpen = view?.mobile || desktopOpen;
   const values = Object.values(tokenRuns);
   const input = values.reduce((a, b) => a + b.input_tokens, 0),
     output = values.reduce((a, b) => a + b.output_tokens, 0);
@@ -117,6 +121,7 @@ export function CanvasChatSidebar({
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
+            data-collapse-chat
             aria-label="Tutup percakapan"
             title="Tutup percakapan"
             className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border border-[#E5E7EB] bg-white text-[#6B7280] transition-colors duration-150 ease-out hover:bg-[#F3F4F6] hover:text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF]"
@@ -129,6 +134,7 @@ export function CanvasChatSidebar({
           </button>
         </div>
 
+        {view?.mobile && <BoardCard view={view} />}
         <SidebarMessageList
           threads={threads}
           activeThread={activeThread}
@@ -200,7 +206,7 @@ export function CanvasChatSidebar({
           )}
         </SidebarMessageList>
         {targets.length > 0 && (
-          <div className="flex max-h-28 shrink-0 flex-wrap gap-1 overflow-auto px-3 pt-2">
+          <div className="flex max-h-[min(14dvh,112px)] shrink-0 flex-wrap gap-1 overflow-auto px-3 pt-2">
             {targets.map((t) => (
               <button
                 key={t.id}
