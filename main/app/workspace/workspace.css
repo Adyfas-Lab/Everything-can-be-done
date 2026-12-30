@@ -666,3 +666,8 @@
   outline-offset: 3px;
   border-radius: 10px;
 }
+
+/* The chat composer already indicates focus on its outer border. */
+.athena-workspace #sidebar-prompt:focus-visible {
+  outline: none;
+}
