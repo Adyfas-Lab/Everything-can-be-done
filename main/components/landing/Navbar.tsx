@@ -1,5 +1,7 @@
+import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { getSessionUser } from "@/lib/auth/server";
 import { APP_NAME } from "@/lib/brand";
 
 export function Navbar() {
@@ -33,20 +35,34 @@ export function Navbar() {
           >
             Tentang
           </Link>
-          <Link
-            href="/auth/login"
-            className="px-2 text-xs font-medium text-neutral-200 transition-colors hover:text-white sm:px-3 sm:text-[13px]"
-          >
-            Masuk
-          </Link>
-          <Link
-            href="/auth/register"
-            className="rounded-full bg-[#4688F4] px-4 py-1.5 text-xs font-medium text-white shadow-xs transition-colors hover:bg-[#3B79E5] sm:text-[13px]"
-          >
-            Daftar Gratis
-          </Link>
+          <Suspense fallback={null}>
+            <NavbarAccountActions />
+          </Suspense>
         </div>
       </nav>
     </header>
+  );
+}
+
+async function NavbarAccountActions() {
+  const user = await getSessionUser();
+
+  return (
+    <>
+      {!user && (
+        <Link
+          href="/auth/login"
+          className="px-2 text-xs font-medium text-neutral-200 transition-colors hover:text-white sm:px-3 sm:text-[13px]"
+        >
+          Masuk
+        </Link>
+      )}
+      <Link
+        href={user ? "/workspace" : "/auth/register"}
+        className="rounded-full bg-[#4688F4] px-4 py-1.5 text-xs font-medium text-white shadow-xs transition-colors hover:bg-[#3B79E5] sm:text-[13px]"
+      >
+        {user ? "Workspace" : "Daftar Gratis"}
+      </Link>
+    </>
   );
 }
