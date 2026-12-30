@@ -1,0 +1,80 @@
+.athena-composer {
+  width: 100%;
+  max-width: 700px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: white;
+  padding: 16px;
+  text-align: left;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 6%);
+}
+.athena-composer:focus-within {
+  border-color: #0066ff;
+}
+
+.athena-composer-input {
+  display: block;
+  width: 100%;
+  min-height: 68px;
+  max-height: 200px;
+  resize: none;
+  border: 0;
+  outline: none;
+  background: transparent;
+  padding: 2px 4px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.athena-composer-input::placeholder {
+  color: var(--ink-muted);
+}
+
+.athena-composer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 0 4px;
+}
+
+.athena-composer-hint {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.athena-composer-send {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: #0066ff;
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(66, 133, 244, 0.28);
+  transition:
+    background 160ms ease,
+    opacity 160ms ease,
+    transform 160ms ease;
+}
+
+.athena-composer-send:hover:not(:disabled) {
+  background: var(--accent-hover);
+  transform: translateY(-1px);
+}
+
+.athena-composer-send:disabled {
+  opacity: 0.4;
+  box-shadow: none;
+}
+
+@media (max-width: 640px) {
+  .athena-composer-hint {
+    display: none;
+  }
+}

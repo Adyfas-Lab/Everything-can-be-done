@@ -19,7 +19,7 @@ export function BottomCtaSection() {
         </p>
 
         <div className="mt-9 sm:mt-10">
-          <PromptBox idPrefix="bottom-cta" />
+          <PromptBox idPrefix="bottom-cta" lightHint />
         </div>
       </div>
     </section>
