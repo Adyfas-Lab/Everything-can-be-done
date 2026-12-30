@@ -36,7 +36,8 @@ const FOOTER_COLUMNS: FooterColumn[] = [
     links: [
       { label: "Tentang Kami", href: "/about" },
       { label: "Pertanyaan Umum", href: "/#faq" },
-      { label: "Masuk Akun", href: "/auth" },
+      { label: "Masuk Akun", href: "/auth/login" },
+      { label: "Daftar Gratis", href: "/auth/register" },
       { label: "Panduan UMKM", href: "/#cara-kerja" },
     ],
   },
@@ -54,7 +55,7 @@ const FOOTER_COLUMNS: FooterColumn[] = [
 export function Footer() {
   return (
     <footer className="bg-[#111111] text-neutral-400">
-      <div className="mx-auto max-w-6xl px-6 py-16 sm:px-8 lg:py-20">
+      <div className="mx-auto max-w-5xl px-6 py-16 sm:px-8 lg:py-20">
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-8">
           <div className="flex flex-col justify-between gap-6 lg:col-span-4">
             <Link

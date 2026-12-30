@@ -26,6 +26,9 @@ function readPaletteFromElement(el: HTMLElement): ChartThemePalette {
   const positive = pick("--positive", DEFAULT_CHART_PALETTE.positive);
   const danger = pick("--danger", DEFAULT_CHART_PALETTE.danger);
   const neutral = pick("--chart-neutral", DEFAULT_CHART_PALETTE.neutral);
+  const series = DEFAULT_CHART_PALETTE.series.map((fallback, idx) =>
+    pick(`--chart-${idx + 1}`, fallback),
+  );
   return {
     ink,
     inkSecondary,
@@ -34,16 +37,7 @@ function readPaletteFromElement(el: HTMLElement): ChartThemePalette {
     positive,
     danger,
     neutral,
-    series: [
-      accent,
-      "#6366F1",
-      positive,
-      "#B45309",
-      "#0F766E",
-      "#64748B",
-      danger,
-      "#2563EB",
-    ],
+    series,
   };
 }
 
@@ -148,8 +142,8 @@ export function ChartJsChart({
         />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
-        <p id={summaryId} className="leading-relaxed">
+      <div className="flex items-center justify-end gap-2 text-xs text-ink-secondary">
+        <p id={summaryId} className="sr-only">
           {model.summaryText}
         </p>
         <button
@@ -157,7 +151,7 @@ export function ChartJsChart({
           aria-expanded={tableOpen}
           aria-controls={tableId}
           onClick={() => setTableOpen((prev) => !prev)}
-          className="shrink-0 rounded-md border border-line px-2 py-1 font-medium text-ink transition-colors hover:bg-surface-hover"
+          className="shrink-0 rounded-lg px-2 py-1 font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink"
         >
           {tableOpen ? "Sembunyikan data" : "Lihat data"}
         </button>

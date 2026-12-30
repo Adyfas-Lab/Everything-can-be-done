@@ -1,0 +1,111 @@
+order_id,tanggal,produk,kategori,kode_produk,qty,harga_satuan,diskon,hpp_satuan,status
+ORD-0001,2026-01-05,Butter Croissant,Makanan,P04,2,18000,0,8000,selesai
+ORD-0002,2026-01-06,Americano,Minuman,P03,3,20000,0,7000,batal
+ORD-0003,2026-01-06,Matcha Latte,Minuman,P02,3,30000,0,15000,selesai
+ORD-0004,2026-01-06,Americano,Minuman,P03,1,20000,0.1,7000,retur
+ORD-0005,2026-01-07,Butter Croissant,Makanan,P04,1,18000,0.05,8000,retur
+ORD-0006,2026-01-08,Kopi Susu Gula Aren,Minuman,P01,2,25000,0,12000,selesai
+ORD-0007,2026-01-08,Butter Croissant,Makanan,P04,3,18000,0,8000,batal
+ORD-0008,2026-01-09,Kopi Susu Gula Aren,Minuman,P01,2,25000,0.05,12000,selesai
+ORD-0009,2026-01-10,Kopi Susu Gula Aren,Minuman,P01,3,25000,0,12000,selesai
+ORD-0010,2026-01-11,Matcha Latte,Minuman,P02,3,30000,0,15000,selesai
+ORD-0011,2026-01-11,Paket Kopi + Croissant,Paket,P05,1,40000,0,19000,selesai
+ORD-0012,2026-01-11,Paket Kopi + Croissant,Paket,P05,2,40000,0,19000,selesai
+ORD-0013,2026-01-12,Paket Kopi + Croissant,Paket,P05,2,40000,0,19000,selesai
+ORD-0014,2026-01-13,Matcha Latte,Minuman,P02,1,30000,0.1,15000,selesai
+ORD-0015,2026-01-13,Butter Croissant,Makanan,P04,1,18000,0.05,8000,selesai
+ORD-0016,2026-01-13,Butter Croissant,Makanan,P04,2,18000,0,8000,selesai
+ORD-0017,2026-01-14,Butter Croissant,Makanan,P04,3,18000,0,8000,selesai
+ORD-0018,2026-01-14,Paket Kopi + Croissant,Paket,P05,3,40000,0,19000,selesai
+ORD-0019,2026-01-15,Kopi Susu Gula Aren,Minuman,P01,2,25000,0,12000,selesai
+ORD-0020,2026-01-15,Americano,Minuman,P03,3,20000,0,7000,selesai
+ORD-0021,2026-01-16,Kopi Susu Gula Aren,Minuman,P01,3,25000,0,12000,batal
+ORD-0022,2026-01-17,Butter Croissant,Makanan,P04,2,18000,0.05,8000,selesai
+ORD-0023,2026-01-17,Paket Kopi + Croissant,Paket,P05,2,40000,0,19000,selesai
+ORD-0024,2026-01-18,Americano,Minuman,P03,1,20000,0,7000,batal
+ORD-0025,2026-01-18,Americano,Minuman,P03,3,20000,0,7000,selesai
+ORD-0026,2026-01-19,Americano,Minuman,P03,1,20000,0,7000,selesai
+ORD-0027,2026-01-19,Kopi Susu Gula Aren,Minuman,P01,1,25000,0,12000,selesai
+ORD-0028,2026-01-20,Butter Croissant,Makanan,P04,1,18000,0,8000,selesai
+ORD-0029,2026-01-20,Matcha Latte,Minuman,P02,1,30000,0,15000,selesai
+ORD-0030,2026-01-20,Paket Kopi + Croissant,Paket,P05,3,40000,0,19000,selesai
+ORD-0031,2026-01-21,Paket Kopi + Croissant,Paket,P05,3,40000,0,19000,selesai
+ORD-0032,2026-01-21,Americano,Minuman,P03,2,20000,0,7000,selesai
+ORD-0033,2026-01-21,Matcha Latte,Minuman,P02,1,30000,0,15000,retur
+ORD-0034,2026-01-22,Americano,Minuman,P03,2,20000,0.05,7000,selesai
+ORD-0035,2026-01-23,Matcha Latte,Minuman,P02,1,30000,0,15000,selesai
+ORD-0036,2026-01-24,Kopi Susu Gula Aren,Minuman,P01,1,25000,0,12000,batal
+ORD-0037,2026-01-24,Americano,Minuman,P03,3,20000,0,7000,selesai
+ORD-0038,2026-01-25,Butter Croissant,Makanan,P04,2,18000,0,8000,selesai
+ORD-0039,2026-01-26,Paket Kopi + Croissant,Paket,P05,3,40000,0,19000,retur
+ORD-0040,2026-01-26,Paket Kopi + Croissant,Paket,P05,3,40000,0,19000,selesai
+ORD-0041,2026-01-27,Americano,Minuman,P03,1,20000,0,7000,selesai
+ORD-0042,2026-01-27,Americano,Minuman,P03,1,20000,0,7000,selesai
+ORD-0043,2026-01-28,Americano,Minuman,P03,1,20000,0,7000,selesai
+ORD-0044,2026-01-29,Americano,Minuman,P03,2,20000,0,7000,batal
+ORD-0045,2026-01-29,Butter Croissant,Makanan,P04,3,18000,0,8000,selesai
+ORD-0046,2026-01-29,Americano,Minuman,P03,1,20000,0,7000,selesai
+ORD-0047,2026-01-30,Matcha Latte,Minuman,P02,1,30000,0,15000,selesai
+ORD-0048,2026-01-30,Americano,Minuman,P03,1,20000,0,7000,selesai
+ORD-0049,2026-01-30,Butter Croissant,Makanan,P04,2,18000,0.1,8000,selesai
+ORD-0050,2026-01-31,Matcha Latte,Minuman,P02,3,30000,0,15000,selesai
+ORD-0051,2026-01-31,Kopi Susu Gula Aren,Minuman,P01,2,25000,0,12000,selesai
+ORD-0052,2026-02-01,Butter Croissant,Makanan,P04,3,18000,0,8000,selesai
+ORD-0053,2026-02-01,Matcha Latte,Minuman,P02,1,30000,0,15000,selesai
+ORD-0054,2026-02-01,Americano,Minuman,P03,1,20000,0,7000,selesai
+ORD-0055,2026-02-02,Matcha Latte,Minuman,P02,3,30000,0.1,15000,selesai
+ORD-0056,2026-02-03,Matcha Latte,Minuman,P02,2,30000,0,15000,selesai
+ORD-0057,2026-02-04,Matcha Latte,Minuman,P02,2,30000,0,15000,selesai
+ORD-0058,2026-02-04,Paket Kopi + Croissant,Paket,P05,1,40000,0,19000,selesai
+ORD-0059,2026-02-04,Butter Croissant,Makanan,P04,3,18000,0,8000,selesai
+ORD-0060,2026-02-05,Americano,Minuman,P03,2,20000,0,7000,batal
+ORD-0061,2026-02-05,Paket Kopi + Croissant,Paket,P05,1,40000,0,19000,selesai
+ORD-0062,2026-02-06,Paket Kopi + Croissant,Paket,P05,3,40000,0,19000,selesai
+ORD-0063,2026-02-06,Matcha Latte,Minuman,P02,1,30000,0,15000,selesai
+ORD-0064,2026-02-06,Matcha Latte,Minuman,P02,2,30000,0,15000,selesai
+ORD-0065,2026-02-07,Americano,Minuman,P03,2,20000,0,7000,selesai
+ORD-0066,2026-02-08,Americano,Minuman,P03,2,20000,0,7000,selesai
+ORD-0067,2026-02-08,Americano,Minuman,P03,1,20000,0.05,7000,selesai
+ORD-0068,2026-02-08,Americano,Minuman,P03,1,20000,0,7000,selesai
+ORD-0069,2026-02-09,Kopi Susu Gula Aren,Minuman,P01,2,25000,0,12000,selesai
+ORD-0070,2026-02-10,Americano,Minuman,P03,2,20000,0.1,7000,retur
+ORD-0071,2026-02-10,Kopi Susu Gula Aren,Minuman,P01,2,25000,0,12000,selesai
+ORD-0072,2026-02-11,Kopi Susu Gula Aren,Minuman,P01,2,25000,0,12000,selesai
+ORD-0073,2026-02-11,Americano,Minuman,P03,3,20000,0,7000,selesai
+ORD-0074,2026-02-11,Paket Kopi + Croissant,Paket,P05,2,40000,0.1,19000,selesai
+ORD-0075,2026-02-12,Kopi Susu Gula Aren,Minuman,P01,2,25000,0,12000,selesai
+ORD-0076,2026-02-13,Butter Croissant,Makanan,P04,1,18000,0,8000,selesai
+ORD-0077,2026-02-13,Matcha Latte,Minuman,P02,3,30000,0.1,15000,selesai
+ORD-0078,2026-02-14,Butter Croissant,Makanan,P04,3,18000,0,8000,selesai
+ORD-0079,2026-02-15,Kopi Susu Gula Aren,Minuman,P01,1,25000,0,12000,selesai
+ORD-0080,2026-02-16,Butter Croissant,Makanan,P04,1,18000,0,8000,selesai
+ORD-0081,2026-02-16,Americano,Minuman,P03,1,20000,0,7000,selesai
+ORD-0082,2026-02-17,Kopi Susu Gula Aren,Minuman,P01,2,25000,0.05,12000,retur
+ORD-0083,2026-02-17,Americano,Minuman,P03,3,20000,0.1,7000,batal
+ORD-0084,2026-02-18,Butter Croissant,Makanan,P04,3,18000,0,8000,selesai
+ORD-0085,2026-02-18,Butter Croissant,Makanan,P04,3,18000,0,8000,selesai
+ORD-0086,2026-02-19,Butter Croissant,Makanan,P04,1,18000,0,8000,selesai
+ORD-0087,2026-02-19,Americano,Minuman,P03,1,20000,0.05,7000,selesai
+ORD-0088,2026-02-19,Kopi Susu Gula Aren,Minuman,P01,2,25000,0,12000,selesai
+ORD-0089,2026-02-20,Matcha Latte,Minuman,P02,1,30000,0,15000,selesai
+ORD-0090,2026-02-20,Americano,Minuman,P03,1,20000,0,7000,selesai
+ORD-0091,2026-02-21,Matcha Latte,Minuman,P02,3,30000,0,15000,selesai
+ORD-0092,2026-02-22,Butter Croissant,Makanan,P04,3,18000,0,8000,selesai
+ORD-0093,2026-02-23,Americano,Minuman,P03,1,20000,0,7000,selesai
+ORD-0094,2026-02-23,Paket Kopi + Croissant,Paket,P05,1,40000,0,19000,selesai
+ORD-0095,2026-02-24,Matcha Latte,Minuman,P02,3,30000,0.1,15000,selesai
+ORD-0096,2026-02-24,Americano,Minuman,P03,3,20000,0.05,7000,selesai
+ORD-0097,2026-02-25,Kopi Susu Gula Aren,Minuman,P01,1,25000,0,12000,retur
+ORD-0098,2026-02-25,Matcha Latte,Minuman,P02,2,30000,0,15000,selesai
+ORD-0099,2026-02-26,Matcha Latte,Minuman,P02,1,30000,0.05,15000,selesai
+ORD-0100,2026-02-27,Americano,Minuman,P03,2,20000,0,7000,selesai
+ORD-0101,2026-02-28,Paket Kopi + Croissant,Paket,P05,3,40000,0,19000,selesai
+ORD-0102,2026-03-01,Americano,Minuman,P03,3,20000,0,7000,batal
+ORD-0103,2026-03-01,Matcha Latte,Minuman,P02,3,30000,0,15000,selesai
+ORD-0104,2026-03-01,Matcha Latte,Minuman,P02,1,30000,0,15000,selesai
+ORD-0105,2026-03-02,Paket Kopi + Croissant,Paket,P05,1,40000,0,19000,selesai
+ORD-0106,2026-03-03,Butter Croissant,Makanan,P04,1,18000,0,8000,selesai
+ORD-0107,2026-03-04,Butter Croissant,Makanan,P04,3,18000,0,8000,selesai
+ORD-0108,2026-03-05,Matcha Latte,Minuman,P02,3,30000,0,15000,selesai
+ORD-0109,2026-03-05,Americano,Minuman,P03,2,20000,0,7000,retur
+ORD-0110,2026-03-05,Matcha Latte,Minuman,P02,1,30000,0.1,15000,selesai

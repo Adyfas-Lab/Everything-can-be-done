@@ -21,7 +21,7 @@ export const DEFAULT_CHART_PALETTE: ChartThemePalette = {
   positive: "#18865B",
   danger: "#BE123C",
   neutral: "#CBDCF8",
-  series: ["#4285F4", "#6366F1", "#18865B", "#B45309", "#0F766E", "#64748B", "#BE123C", "#2563EB"],
+  series: ["#4285F4", "#8FB4F5", "#5B6571", "#CBDCF8", "#18865B"],
 };
 
 function formatTickValue(raw: number | string, unit: ChartModel["unit"]): string {

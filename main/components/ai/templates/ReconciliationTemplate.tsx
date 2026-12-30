@@ -57,7 +57,7 @@ export function ReconciliationTemplate({
   return (
     <TemplateShell
       title="Rekonsiliasi & audit selisih dana"
-      description="Pencocokan estimasi bersih dengan pencairan aktual marketplace per nomor pesanan."
+      description="Estimasi bersih vs pencairan aktual per pesanan."
       selfCheck={snapshot?.selfCheck}
     >
       <div className="col-span-1 md:col-span-8 lg:col-span-8">

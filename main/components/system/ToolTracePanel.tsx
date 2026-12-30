@@ -17,17 +17,16 @@ export type ToolTraceEntry = {
 function traceMeta(status: ToolTraceEntry["status"]): {
   label: string;
   dot: string;
-  text: string;
 } {
   switch (status) {
     case "ok":
-      return { label: "Selesai", dot: "bg-positive", text: "text-positive" };
+      return { label: "Selesai", dot: "bg-positive" };
     case "running":
-      return { label: "Berjalan", dot: "bg-accent", text: "text-accent" };
+      return { label: "Berjalan", dot: "bg-accent" };
     case "rejected":
-      return { label: "Ditolak", dot: "bg-warning", text: "text-warning" };
+      return { label: "Ditolak", dot: "bg-warning" };
     case "error":
-      return { label: "Gagal", dot: "bg-danger", text: "text-danger" };
+      return { label: "Gagal", dot: "bg-danger" };
   }
 }
 
@@ -81,9 +80,7 @@ export function ToolTracePanel({
                         {trace.durasiMs} ms
                       </span>
                     )}
-                    <span
-                      className={`inline-flex items-center gap-1.5 font-medium ${meta.text}`}
-                    >
+                    <span className="inline-flex items-center gap-1.5 font-normal text-ink-secondary">
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${meta.dot}`}
                       />

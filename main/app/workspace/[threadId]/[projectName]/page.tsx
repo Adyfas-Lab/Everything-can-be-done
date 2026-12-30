@@ -1,8 +1,9 @@
 import { Suspense } from "react";
-import Link from "next/link";
+import { redirect } from "next/navigation";
 import "../../workspace.css";
 import { AppShell } from "@/components/system/AppShell";
 import { WorkspaceLoadingSkeleton } from "@/components/system/WorkspaceLoadingSkeleton";
+import { buildPathWithSearch } from "@/lib/auth/safe-next";
 import { getSessionUser } from "@/lib/auth/server";
 import { resolveAccountContext } from "@/lib/db/services/account";
 
@@ -11,28 +12,28 @@ type WorkspaceCanvasParams = {
   projectName: string;
 };
 
+type WorkspaceCanvasSearchParams = Promise<
+  Record<string, string | string[] | undefined>
+>;
+
 async function WorkspaceCanvasContent({
   params,
+  searchParams,
 }: {
   params: Promise<WorkspaceCanvasParams>;
+  searchParams: WorkspaceCanvasSearchParams;
 }) {
-  const { threadId, projectName } = await params;
+  const [{ threadId, projectName }, query] = await Promise.all([
+    params,
+    searchParams,
+  ]);
   const user = await getSessionUser();
   if (!user) {
-    const nextPath = `/workspace/${encodeURIComponent(threadId)}/${encodeURIComponent(projectName)}`;
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-paper px-4 text-center">
-        <p className="text-sm text-ink-secondary">
-          Sesi tidak ditemukan. Silakan masuk untuk melanjutkan.
-        </p>
-        <Link
-          href={`/auth/login?next=${encodeURIComponent(nextPath)}`}
-          className="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
-        >
-          Masuk
-        </Link>
-      </div>
+    const nextPath = buildPathWithSearch(
+      `/workspace/${encodeURIComponent(threadId)}/${encodeURIComponent(projectName)}`,
+      query,
     );
+    redirect(`/auth/login?next=${encodeURIComponent(nextPath)}`);
   }
 
   const context = await resolveAccountContext(user);
@@ -50,14 +51,16 @@ async function WorkspaceCanvasContent({
 
 export default function WorkspaceCanvasPage({
   params,
+  searchParams,
 }: {
   params: Promise<WorkspaceCanvasParams>;
+  searchParams: WorkspaceCanvasSearchParams;
 }) {
   return (
     <Suspense
       fallback={<WorkspaceLoadingSkeleton variant="canvas" />}
     >
-      <WorkspaceCanvasContent params={params} />
+      <WorkspaceCanvasContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

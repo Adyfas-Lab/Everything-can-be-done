@@ -7,19 +7,22 @@ import { WidgetCardShell } from "./WidgetState";
 
 function statusStyle(status: PendingAction["status"]): {
   dot: string;
-  text: string;
   label: string;
 } {
   switch (status) {
     case "diterapkan":
-      return { dot: "bg-positive", text: "text-positive", label: "Diterapkan" };
+      return { dot: "bg-positive", label: "Diterapkan" };
     case "ditolak":
-      return { dot: "bg-danger", text: "text-danger", label: "Ditolak" };
+      return { dot: "bg-danger", label: "Ditolak" };
     case "dibatalkan":
-      return { dot: "bg-ink-muted", text: "text-ink-secondary", label: "Dibatalkan" };
+      return { dot: "bg-ink-muted", label: "Dibatalkan" };
     default:
-      return { dot: "bg-warning", text: "text-warning", label: "Diusulkan" };
+      return { dot: "bg-warning", label: "Diusulkan" };
   }
+}
+
+function humanizeKey(key: string): string {
+  return key.replaceAll("_", " ");
 }
 
 export function ActionProposalWidget({
@@ -67,7 +70,7 @@ export function ActionProposalWidget({
   return (
     <WidgetCardShell
       title={title}
-      subtitle={subtitle ?? "Perubahan hanya diterapkan setelah keputusan Anda"}
+      subtitle={subtitle}
       loading={loading}
       error={error}
       empty={items.length === 0}
@@ -80,7 +83,7 @@ export function ActionProposalWidget({
         ) : null
       }
     >
-      <div className="space-y-3">
+      <div className="divide-y divide-line">
         {items.map((item) => {
           const isPending = item.status === "diusulkan";
           const isBusy = busyActionId === item.id;
@@ -88,10 +91,7 @@ export function ActionProposalWidget({
           const status = statusStyle(item.status);
 
           return (
-            <div
-              key={item.id}
-              className="rounded-lg border border-line bg-surface-warm p-4"
-            >
+            <div key={item.id} className="py-3 first:pt-0 last:pb-0">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-sm leading-snug font-medium text-ink">
@@ -104,9 +104,7 @@ export function ActionProposalWidget({
                     </span>
                   </div>
                 </div>
-                <span
-                  className={`inline-flex shrink-0 items-center gap-1.5 text-xs font-medium ${status.text}`}
-                >
+                <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-normal text-ink-secondary">
                   <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
                   {status.label}
                 </span>
@@ -120,7 +118,7 @@ export function ActionProposalWidget({
                 <dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
                   {Object.entries(item.bukti).map(([k, v]) => (
                     <div key={k} className="inline-flex gap-1">
-                      <dt className="text-ink-muted">{k}</dt>
+                      <dt className="text-ink-muted">{humanizeKey(k)}</dt>
                       <dd className="font-medium text-ink">{String(v)}</dd>
                     </div>
                   ))}
@@ -128,9 +126,9 @@ export function ActionProposalWidget({
               )}
 
               {isEditing && (
-                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface p-3">
+                <div className="mt-3 flex flex-wrap items-center gap-2">
                   <label className="text-xs font-medium text-ink-secondary">
-                    {editKey}
+                    {humanizeKey(editKey)}
                   </label>
                   <input
                     type="text"
@@ -142,7 +140,7 @@ export function ActionProposalWidget({
                     type="button"
                     disabled={isBusy}
                     onClick={() => submitEdit(item)}
-                    className="inline-flex h-8 items-center rounded-lg bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+                    className="inline-flex h-8 items-center rounded-lg bg-accent-hover px-3 text-xs font-medium text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
                   >
                     Simpan
                   </button>
@@ -157,12 +155,12 @@ export function ActionProposalWidget({
               )}
 
               {isPending && onDecide && !isEditing && (
-                <div className="mt-4 flex flex-wrap items-center gap-2">
+                <div className="mt-3 flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     disabled={isBusy}
                     onClick={() => onDecide(item.id, "setuju")}
-                    className="inline-flex h-8 items-center rounded-lg bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+                    className="inline-flex h-8 items-center rounded-lg bg-accent-hover px-3 text-xs font-medium text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
                   >
                     {isBusy ? "Memproses" : "Setuju"}
                   </button>

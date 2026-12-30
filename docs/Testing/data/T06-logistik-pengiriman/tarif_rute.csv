@@ -1,0 +1,7 @@
+kode_rute,asal,tujuan,tarif_per_kg,estimasi_hari
+JKT-BDG,Jakarta,Bandung,9000,1
+JKT-SBY,Jakarta,Surabaya,15000,2
+JKT-MDN,Jakarta,Medan,24000,3
+SBY-MLG,Surabaya,Malang,8000,1
+JKT-DPS,Jakarta,Denpasar,28000,3
+BDG-SMG,Bandung,Semarang,14000,2

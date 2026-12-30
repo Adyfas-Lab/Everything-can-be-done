@@ -25,9 +25,7 @@ export function MetricCard({
       error={error}
       badge={
         statusLabel ? (
-          <span
-            className={`inline-flex items-center gap-1.5 text-xs font-medium ${tone.text}`}
-          >
+          <span className="inline-flex items-center gap-1.5 text-xs font-normal text-ink-secondary">
             <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
             {statusLabel}
           </span>
@@ -37,7 +35,7 @@ export function MetricCard({
       <div className="flex flex-col justify-between gap-3">
         <div>
           <div
-            className={`text-2xl leading-tight font-semibold tracking-tight tabular-nums ${
+            className={`text-2xl leading-tight font-medium tracking-tight tabular-nums ${
               value < 0 ? "text-danger" : "text-ink"
             }`}
           >
@@ -51,21 +49,21 @@ export function MetricCard({
         </div>
 
         {subMetrics && subMetrics.length > 0 && (
-          <div className="grid grid-cols-2 gap-2 border-t border-line pt-3">
+          <dl className="divide-y divide-line border-t border-line">
             {subMetrics.map((item) => (
               <div
                 key={item.label}
-                className="rounded-lg bg-surface-sunken px-3 py-2"
+                className="flex items-baseline justify-between gap-3 py-2"
               >
-                <div className="truncate text-xs font-normal text-ink-secondary">
+                <dt className="truncate text-xs font-normal text-ink-secondary">
                   {item.label}
-                </div>
-                <div className="mt-0.5 truncate text-sm font-medium tabular-nums text-ink">
+                </dt>
+                <dd className="shrink-0 text-sm font-medium tabular-nums text-ink">
                   {formatMetricValue(item.value, item.unit)}
-                </div>
+                </dd>
               </div>
             ))}
-          </div>
+          </dl>
         )}
       </div>
     </WidgetCardShell>

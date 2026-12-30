@@ -74,7 +74,7 @@ export function InputFieldWidget({
     }
   }
   if (isReadOnly) {
-    hintParts.push("Nilai diterima otomatis dari link input lain.");
+    hintParts.push("Terisi otomatis dari input lain.");
   }
 
   async function commitValue(rawDraft: string) {
@@ -162,7 +162,7 @@ export function InputFieldWidget({
           <div
             id={inputId}
             aria-describedby={describedBy}
-            className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-line bg-surface-sunken px-3.5 text-sm font-medium text-ink tabular-nums"
+            className="flex min-h-[44px] items-center justify-between gap-2 rounded-lg border border-line bg-surface-sunken px-3.5 text-sm font-medium text-ink tabular-nums"
           >
             <span>
               {data?.value === null || data?.value === undefined || data.value === ""
@@ -178,7 +178,7 @@ export function InputFieldWidget({
             )}
           </div>
         ) : inputType === "checkbox" ? (
-          <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-ink">
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg border border-line-strong bg-surface px-3.5 text-sm text-ink">
             <input
               id={inputId}
               type="checkbox"
@@ -243,7 +243,7 @@ export function InputFieldWidget({
                   setDraft(uploaded.ref.filename);
                 }
               }}
-              className="block w-full rounded-xl border border-dashed border-line-strong bg-surface px-3 py-2.5 text-xs text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-accent-hover disabled:opacity-60"
+              className="block w-full rounded-lg border border-dashed border-line-strong bg-surface px-3 py-2.5 text-xs text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-accent-hover disabled:opacity-60"
             />
             {draft && (
               <p className="text-xs text-ink-secondary">
@@ -264,7 +264,7 @@ export function InputFieldWidget({
               setDraft(next);
               void commitValue(next);
             }}
-            className="block min-h-[44px] w-full rounded-xl border border-line-strong bg-surface px-3 text-sm text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:bg-surface-sunken disabled:opacity-60"
+            className="block min-h-[44px] w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:bg-surface-sunken disabled:opacity-60"
           >
             <option value="">{data?.placeholder || "Pilih opsi..."}</option>
             {(data?.options ?? []).map((opt) => (
@@ -295,7 +295,7 @@ export function InputFieldWidget({
                   void commitValue(draft);
                 }
               }}
-              className="block min-h-[44px] min-w-0 flex-1 rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-ink placeholder:text-ink-muted tabular-nums focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:bg-surface-sunken disabled:opacity-60"
+              className="block min-h-[44px] min-w-0 flex-1 rounded-lg border border-line-strong bg-surface px-3.5 text-sm text-ink placeholder:text-ink-muted tabular-nums focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:bg-surface-sunken disabled:opacity-60"
             />
             {unitSuffix && inputType === "number" && (
               <span className="shrink-0 text-sm font-medium text-ink-secondary">

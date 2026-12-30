@@ -195,7 +195,7 @@ function FormFieldRow({
         <div
           id={inputId}
           aria-describedby={describedBy}
-          className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-line bg-surface-sunken px-3.5 text-sm font-medium text-ink tabular-nums"
+          className="flex min-h-[44px] items-center justify-between gap-2 rounded-lg border border-line bg-surface-sunken px-3.5 text-sm font-medium text-ink tabular-nums"
         >
           <span>
             {isEmptyValue(value)
@@ -211,7 +211,7 @@ function FormFieldRow({
           )}
         </div>
       ) : inputType === "checkbox" ? (
-        <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-ink">
+        <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg border border-line-strong bg-surface px-3.5 text-sm text-ink">
           <input
             id={inputId}
             type="checkbox"
@@ -239,7 +239,7 @@ function FormFieldRow({
               const file = event.target.files?.[0];
               if (file) onUpload(file);
             }}
-            className="block w-full rounded-xl border border-dashed border-line-strong bg-surface px-3 py-2.5 text-xs text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-accent-hover disabled:opacity-60"
+            className="block w-full rounded-lg border border-dashed border-line-strong bg-surface px-3 py-2.5 text-xs text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-accent-hover disabled:opacity-60"
           />
           {!isEmptyValue(value) && (
             <p className="text-xs text-ink-secondary">
@@ -266,7 +266,7 @@ function FormFieldRow({
           onChange={(event) =>
             onValueChange(event.target.value === "" ? null : event.target.value)
           }
-          className="block min-h-[44px] w-full rounded-xl border border-line-strong bg-surface px-3 text-sm text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:bg-surface-sunken disabled:opacity-60"
+          className="block min-h-[44px] w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:bg-surface-sunken disabled:opacity-60"
         >
           <option value="">{data?.placeholder || "Pilih opsi..."}</option>
           {(data?.options ?? []).map((option) => (
@@ -319,7 +319,7 @@ function FormFieldRow({
                 onValueChange(raw === "" ? null : raw);
               }
             }}
-            className="block min-h-[44px] min-w-0 flex-1 rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-ink placeholder:text-ink-muted tabular-nums focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:bg-surface-sunken disabled:opacity-60"
+            className="block min-h-[44px] min-w-0 flex-1 rounded-lg border border-line-strong bg-surface px-3.5 text-sm text-ink placeholder:text-ink-muted tabular-nums focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:bg-surface-sunken disabled:opacity-60"
           />
           {unitSuffix && inputType === "number" && (
             <span className="shrink-0 text-sm font-medium text-ink-secondary">
@@ -436,7 +436,7 @@ export function RecordFormWidget({
       if (data?.readOnly || data?.linkedFrom) continue;
       const value = values[field.id];
       if (data?.required && isEmptyValue(value)) {
-        errors[field.id] = "Field ini wajib diisi.";
+        errors[field.id] = "Wajib diisi.";
         continue;
       }
       if (
@@ -506,7 +506,7 @@ export function RecordFormWidget({
             </span>
           ) : (
             <span className="text-xs font-normal text-ink-secondary">
-              {fields.length} field
+              {fields.length} isian
             </span>
           )
         }
@@ -515,7 +515,7 @@ export function RecordFormWidget({
           {formError && (
             <div
               role="alert"
-              className="mb-4 rounded-xl border border-danger/20 bg-danger-soft px-3.5 py-2.5 text-xs leading-relaxed text-danger"
+              className="mb-4 rounded-lg border border-danger/20 bg-danger-soft px-3.5 py-2.5 text-xs leading-relaxed text-danger"
             >
               {formError}
             </div>
@@ -523,7 +523,7 @@ export function RecordFormWidget({
           {successMessage && (
             <div
               role="status"
-              className="mb-4 rounded-xl border border-positive/25 bg-positive-soft px-3.5 py-2.5 text-xs leading-relaxed text-positive"
+              className="mb-4 rounded-lg border border-positive/25 bg-positive-soft px-3.5 py-2.5 text-xs leading-relaxed text-positive"
             >
               {successMessage}
             </div>
@@ -531,8 +531,7 @@ export function RecordFormWidget({
 
           {!hasFields ? (
             <div className="rounded-lg border border-dashed border-line-strong bg-surface-warm px-4 py-6 text-center text-xs leading-relaxed text-ink-secondary">
-              Form belum memiliki field. Minta Athena mengatur field form
-              terlebih dahulu.
+              Form belum memiliki isian.
             </div>
           ) : (
             <div className="space-y-4">
@@ -564,7 +563,7 @@ export function RecordFormWidget({
 
           <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-4">
             <p className="text-xs leading-relaxed text-ink-secondary">
-              Data dikirim sebagai baris baru dan tidak menimpa record lama.
+              Data disimpan sebagai baris baru.
             </p>
             <button
               type="submit"
@@ -575,7 +574,7 @@ export function RecordFormWidget({
                 !hasFields ||
                 uploadingFieldId !== null
               }
-              className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-xl bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-lg bg-accent-hover px-4 text-sm font-medium text-white transition-colors hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
             >
               {pending || submitting ? "Menyimpan..." : submitLabel}
             </button>

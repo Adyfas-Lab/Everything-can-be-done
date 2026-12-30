@@ -44,7 +44,7 @@ export function FaqSection() {
 
   return (
     <section id="faq" className="scroll-mt-24 py-16 sm:py-24">
-      <div className="mx-auto max-w-6xl px-5 sm:px-8">
+      <div className="mx-auto max-w-5xl px-5 sm:px-8">
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-14">
           <div className="lg:col-span-5">
             <h2 className="text-3xl font-semibold tracking-tight text-[#111111] sm:text-4xl">

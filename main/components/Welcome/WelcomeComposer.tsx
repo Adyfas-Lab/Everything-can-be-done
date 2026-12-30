@@ -3,11 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp } from "lucide-react";
 import type { PendingChatFile } from "@/lib/chat-attachments";
+import { insertAtSelection } from "@/lib/voice/insert-text";
 import {
   AttachmentChips,
   AttachmentTrigger,
   usePendingAttachments,
 } from "@/components/Sidebar/ChatAttachments";
+import { VoiceMicButton } from "@/components/voice/VoiceMicButton";
+import { VoiceWaveform } from "@/components/voice/VoiceWaveform";
+import { formatVoiceDuration } from "@/components/voice/voice-messages";
+import { useVoiceRecorder } from "@/components/voice/useVoiceRecorder";
 
 const EXAMPLE_INTERVAL_MS = 5000;
 const PLACEHOLDER_EXAMPLES = [
@@ -20,6 +25,7 @@ const PLACEHOLDER_EXAMPLES = [
 
 type WelcomeComposerProps = {
   disabled?: boolean;
+  initialPrompt?: string;
   onSubmit: (
     prompt: string,
     files: PendingChatFile[],
@@ -28,9 +34,10 @@ type WelcomeComposerProps = {
 
 export function WelcomeComposer({
   disabled = false,
+  initialPrompt = "",
   onSubmit,
 }: WelcomeComposerProps) {
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(initialPrompt);
   const [focused, setFocused] = useState(false);
   const hasPrompt = prompt.length > 0;
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -42,6 +49,29 @@ export function WelcomeComposer({
     removeAttachment,
     clearAttachments,
   } = usePendingAttachments();
+
+  const voice = useVoiceRecorder({
+    disabled,
+    onTranscript: (text) => {
+      const el = textareaRef.current;
+      const start = el?.selectionStart ?? prompt.length;
+      const end = el?.selectionEnd ?? prompt.length;
+      const { value, caret } = insertAtSelection(prompt, start, end, text);
+      setPrompt(value);
+      requestAnimationFrame(() => {
+        el?.focus();
+        el?.setSelectionRange(caret, caret);
+      });
+    },
+  });
+
+  function handleMicClick() {
+    if (voice.status === "recording") {
+      voice.stop();
+    } else if (voice.status === "idle") {
+      void voice.start();
+    }
+  }
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -133,6 +163,15 @@ export function WelcomeComposer({
         </p>
       )}
 
+      {voice.message && (
+        <p
+          role="alert"
+          className="mt-1.5 px-1 text-xs font-medium text-[#be123c]"
+        >
+          {voice.message}
+        </p>
+      )}
+
       <div className="athena-composer-footer">
         <div className="flex min-w-0 items-center gap-2">
           <AttachmentTrigger
@@ -141,19 +180,44 @@ export function WelcomeComposer({
             disabled={disabled}
             className="grid h-8 w-8 flex-none place-items-center rounded-md border border-[#e5e8ed] bg-white text-[#5b6571] transition hover:bg-[#f5f7fa] hover:text-[#17191c] disabled:cursor-not-allowed disabled:opacity-45"
           />
-          <span className="athena-composer-hint">
-            CSV/XLSX maks 5 MB · Enter kirim · Shift + Enter baris baru
-          </span>
+          {voice.status === "recording" ? (
+            <>
+              <VoiceWaveform analyser={voice.analyser} active bars={9} />
+              <span className="athena-composer-hint min-w-0 truncate tabular-nums">
+                Merekam… {formatVoiceDuration(voice.elapsedMs)} · klik stop
+                untuk selesai
+              </span>
+            </>
+          ) : voice.status === "transcribing" ? (
+            <span className="athena-composer-hint min-w-0 truncate">
+              Mengubah suara menjadi teks…
+            </span>
+          ) : (
+            <span className="athena-composer-hint">
+              CSV/XLSX maks 5 MB · Enter kirim · Shift + Enter baris baru
+            </span>
+          )}
         </div>
-        <button
-          type="button"
-          aria-label="Kirim pesan"
-          disabled={disabled || (!prompt.trim() && attachments.length === 0)}
-          onClick={() => void submit()}
-          className="athena-composer-send"
-        >
-          <ArrowUp className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-        </button>
+        <div className="flex flex-none items-center gap-2">
+          <VoiceMicButton
+            status={voice.status}
+            unavailable={voice.unavailable}
+            disabled={disabled}
+            supported={voice.supported}
+            onClick={handleMicClick}
+            radius="md"
+            tone="welcome"
+          />
+          <button
+            type="button"
+            aria-label="Kirim pesan"
+            disabled={disabled || (!prompt.trim() && attachments.length === 0)}
+            onClick={() => void submit()}
+            className="athena-composer-send"
+          >
+            <ArrowUp className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </div>
   );

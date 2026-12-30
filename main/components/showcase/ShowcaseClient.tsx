@@ -1,8 +1,15 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Sparkles } from "lucide-react";
+import { ArrowUp } from "lucide-react";
 import { APP_NAME } from "@/lib/brand";
+import { insertAtSelection } from "@/lib/voice/insert-text";
+import { VoiceMicButton } from "@/components/voice/VoiceMicButton";
+import { VoiceWaveform } from "@/components/voice/VoiceWaveform";
+import {
+  MIC_PERMISSION_DENIED_MESSAGE,
+  STT_UNAVAILABLE_MESSAGE,
+} from "@/components/voice/voice-messages";
 import { TEMPLATE_CATALOG } from "@/lib/ai-ui/resolver";
 import { CANVAS_GRID_CLASS } from "@/lib/ai-ui/layout";
 import { TEMPLATE_REGISTRY } from "@/lib/ai-ui/registry";
@@ -121,6 +128,7 @@ const NAV_ITEMS = [
   { id: "chat", label: "Chat & agen" },
   { id: "workspace", label: "Workspace" },
   { id: "sidebar", label: "Sidebar & welcome" },
+  { id: "voice", label: "Suara (STT)" },
   { id: "auth", label: "Auth" },
   { id: "legacy", label: "Legacy & catatan" },
 ];
@@ -249,10 +257,7 @@ function Demo({
 }) {
   return (
     <div className="showcase-demo">
-      <div className="showcase-demo-label">
-        <span className="showcase-demo-dot" aria-hidden="true" />
-        <span>{label}</span>
-      </div>
+      <div className="showcase-demo-label">{label}</div>
       {hint && <p className="showcase-demo-hint">{hint}</p>}
       <div className="showcase-demo-body">{children}</div>
     </div>
@@ -281,7 +286,7 @@ function ConnectedActionProposal() {
   return (
     <ActionProposalWidget
       title="Usulan Tindakan"
-      subtitle="Setujui, ubah, atau tolak usulan — status disimpan di provider demo lokal"
+      subtitle="Setujui, ubah, atau tolak usulan"
       items={snapshot?.pendingActions ?? []}
       onDecide={decideAction}
       busyActionId={busyActionId}
@@ -482,6 +487,114 @@ function WelcomeComposerDemo({ disabled = false }: { disabled?: boolean }) {
   );
 }
 
+const VOICE_WAVE_FIXTURE = [0.18, 0.52, 0.9, 0.64, 1, 0.42, 0.72, 0.3, 0.56];
+const VOICE_MID_INSERT = insertAtSelection(
+  "Analisis margin menu ini",
+  "Analisis margin".length,
+  "Analisis margin".length,
+  "dan omzet",
+);
+
+function VoiceFixture({
+  status = "idle",
+  unavailable = false,
+  disabled = false,
+  showWaveform = false,
+  reducedMotion = false,
+  timer = "0:07",
+  autoStop = false,
+  message = null,
+  inputText = "",
+  caption,
+}: {
+  status?: "idle" | "recording" | "transcribing";
+  unavailable?: boolean;
+  disabled?: boolean;
+  showWaveform?: boolean;
+  reducedMotion?: boolean;
+  timer?: string;
+  autoStop?: boolean;
+  message?: string | null;
+  inputText?: string;
+  caption?: string;
+}) {
+  return (
+    <div className="w-full max-w-[520px]">
+      <div className="rounded-xl border border-line bg-surface p-3">
+        <div
+          className={`min-h-[34px] text-[13px] leading-relaxed ${
+            inputText ? "text-ink" : "text-ink-muted"
+          }`}
+        >
+          {inputText || "Tanya profit, rekonsiliasi, atau minta template kanvas..."}
+          {status === "transcribing" && (
+            <span
+              aria-hidden="true"
+              className="ml-0.5 inline-block h-4 w-px animate-pulse bg-ink align-middle motion-reduce:animate-none"
+            />
+          )}
+        </div>
+
+        {message && (
+          <div
+            role="alert"
+            className="mt-2 rounded-lg border border-danger/20 bg-danger-soft px-2.5 py-1.5 text-xs text-danger"
+          >
+            {message}
+          </div>
+        )}
+
+        <div className="mt-1.5 flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            {showWaveform ? (
+              <>
+                <VoiceWaveform
+                  analyser={null}
+                  active={!reducedMotion}
+                  levels={VOICE_WAVE_FIXTURE}
+                  bars={9}
+                />
+                <span className="truncate text-xs text-ink-secondary tabular-nums">
+                  Merekam… {timer}
+                  {autoStop
+                    ? " · auto-stop"
+                    : reducedMotion
+                      ? ""
+                      : " · klik stop untuk selesai"}
+                </span>
+              </>
+            ) : (
+              <span className="truncate text-xs text-ink-muted">
+                {caption ??
+                  (status === "transcribing"
+                    ? "Mengubah suara menjadi teks…"
+                    : "Ketik atau rekam pesan")}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-none items-center gap-1.5">
+            <VoiceMicButton
+              status={status}
+              unavailable={unavailable}
+              disabled={disabled}
+              onClick={noop}
+            />
+            <button
+              type="button"
+              aria-label="Kirim pesan"
+              disabled={!inputText}
+              onClick={noop}
+              className="grid h-8 w-8 place-items-center rounded-lg bg-accent-hover text-white transition-colors hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ArrowUp className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function WorkspaceComposition() {
   return (
     <ShowcaseWorkspaceProvider scenario="default" auditOpen={false}>
@@ -580,9 +693,6 @@ export function ShowcaseClient() {
       <div className="showcase-shell">
         <header className="showcase-topbar">
           <div className="showcase-brand">
-            <span className="showcase-brand-mark" aria-hidden="true">
-              <Sparkles className="h-3.5 w-3.5" />
-            </span>
             <span>{APP_NAME} · Showcase UI</span>
           </div>
           <nav className="showcase-nav" aria-label="Navigasi bagian showcase">
@@ -595,34 +705,22 @@ export function ShowcaseClient() {
         </header>
 
         <div className="showcase-hero">
-          <p className="showcase-eyebrow">Galeri komponen · mode demo lokal</p>
           <h1>Showcase komponen UI {APP_NAME}</h1>
           <p className="showcase-lead">
-            Semua komponen antarmuka {APP_NAME} dikumpulkan di satu halaman
-            tanpa shell workspace: widget AI beserta state kosong/loading/error,
-            lima template kanvas, komponen chat dan agen, chrome workspace,
-            sidebar, halaman sambutan, formulir autentikasi, serta komponen
-            legacy. Setiap pratinjau berjalan di dalam frame sendiri. Formulir
-            auth dan aksi navigasi dinonaktifkan (inert); interaksi widget,
-            chat, dan sidebar memakai data fixture statis tanpa memanggil agen.
+            Galeri komponen Antarmuka {APP_NAME} dengan data fixture statis.
+            Interaksi berjalan lokal tanpa memanggil agen.
           </p>
-          <ul className="showcase-legend">
-            <li>Tanpa AppShell workspace</li>
-            <li>Data fixture statis</li>
-            <li>Interaksi lokal/demo</li>
-            <li>Form auth inert</li>
-          </ul>
         </div>
 
         <Section
           id="widget"
           index="01"
           title="Widget AI & state"
-          description="Sepuluh widget katalog beserta varian nada, status loading/error/kosong, shell kartu, dan fallback widget tak dikenal."
+          description="Widget katalog, varian state, shell kartu, dan fallback."
         >
           <Group
             title="MetricCard"
-            description="Angka utama dengan garis ledger, badge status semantik, dan submetrik."
+            description="Angka utama, status, dan submetrik."
           >
             <div className="showcase-grid">
               <Demo label="Positif + subMetrik">
@@ -651,7 +749,7 @@ export function ShowcaseClient() {
 
           <Group
             title="DataTable"
-            description="Tabel dengan pencarian, urutan kolom, format angka/rupiah/persen, dan badge status."
+            description="Pencarian, urutan kolom, dan format nilai."
           >
             <div className="showcase-grid showcase-grid--wide">
               <Demo
@@ -677,7 +775,7 @@ export function ShowcaseClient() {
 
           <Group
             title="BarChartWidget & LineChartWidget"
-            description="Grafik batang satu/multi seri dan grafik garis tren, lengkap dengan state kosong."
+            description="Grafik batang dan garis dari Chart.js."
           >
             <div className="showcase-grid showcase-grid--wide">
               <Demo label="BarChart · satu seri">
@@ -746,7 +844,7 @@ export function ShowcaseClient() {
 
           <Group
             title="ComparisonWidget"
-            description="Perbandingan dua nilai dengan selisih dan status semantik."
+            description="Dua nilai dengan selisih dan status."
           >
             <div className="showcase-grid">
               <Demo label="Bahaya (aktual lebih rendah)">
@@ -769,7 +867,7 @@ export function ShowcaseClient() {
 
           <Group
             title="FindingListWidget"
-            description="Daftar temuan dengan empat tingkat severity, jumlah, dan nominal."
+            description="Temuan dengan severity dan nominal."
           >
             <div className="showcase-grid">
               <Demo label="Semua severity">
@@ -805,7 +903,7 @@ export function ShowcaseClient() {
 
           <Group
             title="InsightCard"
-            description="Ringkasan naratif dengan bukti, sorotan, dan variasi tone."
+            description="Ringkasan naratif, sorotan, dan rujukan bukti."
           >
             <div className="showcase-grid showcase-grid--wide">
               <Demo label="Positif + highlights + evidence">
@@ -841,12 +939,12 @@ export function ShowcaseClient() {
 
           <Group
             title="ActionProposalWidget"
-            description="Usulan tindakan HITL: interaktif lewat provider demo, plus tampilan semua status."
+            description="Usulan tindakan HITL dan seluruh statusnya."
           >
             <div className="showcase-grid showcase-grid--wide">
               <Demo
                 label="Interaktif · provider demo lokal"
-                hint="Setujui, ubah, atau tolak usulan. Perubahan status tersimpan di state lokal halaman ini."
+                hint="Setujui, ubah, atau tolak usulan."
               >
                 <ShowcaseWorkspaceProvider scenario="pending" sidebarOpen={false}>
                   <ConnectedActionProposal />
@@ -884,7 +982,7 @@ export function ShowcaseClient() {
 
           <Group
             title="SourceDetailWidget"
-            description="Provenance data, daftar file sumber, rumus, dan hasil pemeriksaan perhitungan."
+            description="File sumber, rumus, dan pemeriksaan."
           >
             <div className="showcase-grid showcase-grid--wide">
               <Demo label="Lengkap · pemeriksaan lulus">
@@ -919,7 +1017,7 @@ export function ShowcaseClient() {
 
           <Group
             title="InputFieldWidget"
-            description="Input angka, teks, select, read-only terhubung, nonaktif, loading, dan error."
+            description="Input angka, teks, select, dan read-only."
           >
             <div className="showcase-grid">
               <Demo label="Number" hint="Coba ubah nilai lalu simpan/blur.">
@@ -979,7 +1077,7 @@ export function ShowcaseClient() {
 
           <Group
             title="RecordFormWidget (produksi)"
-            description="Form record produksi dengan field bertipe, validasi wajib/rentang, error per field, pending, sukses, gagal, loading, dan read-only. Submit memakai callback mock lokal."
+            description="Form record dengan validasi dan state pengiriman."
           >
             <div className="showcase-grid showcase-grid--wide">
               <Demo
@@ -1095,14 +1193,14 @@ export function ShowcaseClient() {
 
           <Group
             title="Interaksi form & tabel record (mock lokal)"
-            description="Input bertipe (date, checkbox, file, required) dan form mock lokal yang menambah baris ke tabel record tanpa menulis ke database."
+            description="Input bertipe dan form mock lokal."
           >
             <InteractionMockDemo />
           </Group>
 
           <Group
             title="WidgetCardShell & UnknownWidgetFallback"
-            description="Shell kartu dasar untuk semua widget dan fallback tipe yang belum terdaftar."
+            description="Shell kartu dasar dan fallback widget."
           >
             <div className="showcase-grid">
               <Demo label="Konten normal + badge">
@@ -1154,7 +1252,7 @@ export function ShowcaseClient() {
 
           <Group
             title="Komponen analisis P0"
-            description="KPI Scorecard, Pivot Table, dan Variance Bridge (Chart.js floating bar) dengan state lengkap."
+            description="KPI Scorecard, Pivot Table, dan Variance Bridge."
           >
             <div className="showcase-grid showcase-grid--wide">
               <Demo label="KpiScorecardWidget · default">
@@ -1232,7 +1330,7 @@ export function ShowcaseClient() {
 
           <Group
             title="Appearance & LEGO Chrome"
-            description="Default transparan tanpa border/background; preset hitam/putih/biru, hex #RRGGBB, border tipis/tebal, serta ring fokus/terpilih di luar chrome AI."
+            description="Default transparan, token warna, hex, dan ring seleksi."
           >
             <div className="showcase-grid">
               <Demo label="Default transparan" hint="background: none, border: none">
@@ -1316,7 +1414,7 @@ export function ShowcaseClient() {
           id="templates"
           index="02"
           title="Template kanvas AI"
-          description="Lima template dari TEMPLATE_REGISTRY yang dirender dengan snapshot fixture berisi widget sumber terkait."
+          description="Lima template kanvas dengan snapshot fixture."
         >
           <ShowcaseWorkspaceProvider scenario="default">
             <div className="showcase-stack">
@@ -1493,11 +1591,11 @@ export function ShowcaseClient() {
           id="workspace"
           index="04"
           title="Workspace & chrome"
-          description="Komposisi workspace penuh di dalam frame, header, toolbar, tab template, panel audit, frame kanvas, renderer node/widget, dan state MultiFrameBoard."
+          description="Workspace utuh, chrome kanvas, renderer, dan state papan."
         >
           <Demo
             label="Komposisi workspace lengkap"
-            hint="CanvasChatSidebar + WorkspaceHeader + CanvasViewport/CanvasRenderer + CanvasToolbar + AuditPanel aktif lewat provider demo. Header dinonaktifkan (inert) agar aksi logout tidak dijalankan."
+            hint="Komposisi workspace lengkap lewat provider demo."
           >
             <Frame
               className="showcase-frame--workspace"
@@ -1509,7 +1607,7 @@ export function ShowcaseClient() {
 
           <Group
             title="Chrome workspace"
-            description="Header admin, toolbar kanvas pada workspace kosong, dan tab navigasi template."
+            description="Header admin, toolbar kanvas, dan tab template."
           >
             <div className="showcase-grid showcase-grid--wide">
               <Demo
@@ -1563,7 +1661,7 @@ export function ShowcaseClient() {
 
           <Group
             title="AuditPanel"
-            description="Panel log audit mengambang dengan aksi batalkan perubahan dan state kosong."
+            description="Log audit mengambang dan state kosong."
           >
             <div className="showcase-grid showcase-grid--wide">
               <Demo
@@ -1594,7 +1692,7 @@ export function ShowcaseClient() {
 
           <Group
             title="CanvasFrame"
-            description="Frame section/group dengan kontrol lipat, loading, dan error."
+            description="Frame section/group dengan kontrol lipat."
           >
             <div className="showcase-grid">
               <Demo label="Section · terbuka">
@@ -1659,7 +1757,7 @@ export function ShowcaseClient() {
 
           <Group
             title="CanvasNodeRenderer & WidgetRenderer"
-            description="Renderer rekursif node section/group/widget dan renderer widget berbasis registry."
+            description="Renderer node dan widget dari registry."
           >
             <div className="showcase-stack">
               <Demo
@@ -1694,7 +1792,7 @@ export function ShowcaseClient() {
 
           <Group
             title="MultiFrameBoard · state"
-            description="State kosong (bisa memuat data demo), loading, dan error dengan tombol coba muat ulang."
+            description="State kosong, loading, dan error."
           >
             <div className="showcase-grid showcase-grid--wide">
               <Demo
@@ -1884,8 +1982,158 @@ export function ShowcaseClient() {
         </Section>
 
         <Section
-          id="auth"
+          id="voice"
           index="06"
+          title="Suara (STT)"
+          description="Semua state tombol mic dan waveform memakai komponen produksi VoiceMicButton dan VoiceWaveform dengan data fixture. Tanpa mikrofon, tanpa API."
+        >
+          <Group
+            title="State tombol mic & waveform"
+            description="Mic selalu di kiri tombol kirim dengan ukuran yang sama (32×32; 28×28 di SidebarComposer)."
+          >
+            <div className="showcase-grid showcase-grid--wide">
+              <Demo label="Idle">
+                <VoiceFixture status="idle" />
+              </Demo>
+              <Demo
+                label="Idle · composer nonaktif"
+                hint="Saat composer disabled, tombol mic ikut nonaktif."
+              >
+                <VoiceFixture status="idle" disabled />
+              </Demo>
+              <Demo
+                label="Recording"
+                hint="Ikon stop, waveform dari fixture, dan teks timer."
+              >
+                <VoiceFixture status="recording" showWaveform timer="0:07" />
+              </Demo>
+              <Demo
+                label="Transcribing"
+                hint="Spinner di tombol; composer tetap bisa diketik."
+              >
+                <VoiceFixture
+                  status="transcribing"
+                  inputText="Analisis margin menu dan omzet"
+                  caption="Mengubah suara menjadi teks…"
+                />
+              </Demo>
+              <Demo label="Error izin mikrofon">
+                <VoiceFixture
+                  status="idle"
+                  message={MIC_PERMISSION_DENIED_MESSAGE}
+                />
+              </Demo>
+              <Demo
+                label="Unavailable (dua provider gagal)"
+                hint="Tombol mic nonaktif + banner gangguan; mengetik tetap bisa."
+              >
+                <VoiceFixture
+                  status="idle"
+                  unavailable
+                  message={STT_UNAVAILABLE_MESSAGE}
+                />
+              </Demo>
+              <Demo
+                label="Batas durasi 60 dtk"
+                hint="Timer mencapai 1:00 dan rekaman dihentikan otomatis."
+              >
+                <VoiceFixture
+                  status="recording"
+                  showWaveform
+                  timer="1:00"
+                  autoStop
+                />
+              </Demo>
+              <Demo
+                label="prefers-reduced-motion"
+                hint="Bar statis dengan tinggi fixture + teks timer."
+              >
+                <VoiceFixture
+                  status="recording"
+                  showWaveform
+                  reducedMotion
+                  timer="0:12"
+                />
+              </Demo>
+            </div>
+          </Group>
+
+          <Group
+            title="Sisip transkrip & tema"
+            description="Contoh sisip di tengah kalimat memakai helper insertAtSelection, serta tampilan tema gelap dan ring fokus."
+          >
+            <div className="showcase-grid showcase-grid--wide">
+              <Demo
+                label="Sisip di tengah kalimat"
+                hint="Spasi pemisah ditambahkan otomatis sebelum dan sesudah teks."
+              >
+                <div className="w-full max-w-[520px] space-y-2 rounded-xl border border-line bg-surface p-3 text-xs">
+                  <div className="rounded-lg bg-surface-warm px-2.5 py-2 text-ink-secondary">
+                    <span className="text-ink-muted">Sebelum: </span>
+                    <span className="font-mono text-ink">
+                      Analisis margin| menu ini
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-surface-warm px-2.5 py-2 text-ink-secondary">
+                    <span className="text-ink-muted">Transkrip: </span>
+                    <span className="font-mono text-ink">dan omzet</span>
+                  </div>
+                  <div className="rounded-lg border border-accent/20 bg-accent-soft px-2.5 py-2 text-ink-secondary">
+                    <span className="text-ink-muted">Sesudah: </span>
+                    <span className="font-mono text-ink">
+                      {VOICE_MID_INSERT.value}
+                    </span>
+                    <span className="ml-2 text-ink-muted tabular-nums">
+                      kursor {VOICE_MID_INSERT.caret}
+                    </span>
+                  </div>
+                </div>
+              </Demo>
+              <Demo
+                label="Tema gelap & fokus keyboard"
+                hint="Tombol dan waveform tetap terbaca di latar gelap; ring fokus memakai outline aksen."
+              >
+                <div
+                  className="w-full max-w-[520px] space-y-3 rounded-xl border border-line p-4"
+                  style={{ background: "#17191c" }}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <VoiceMicButton
+                      status="idle"
+                      unavailable={false}
+                      onClick={noop}
+                      className="outline-2 outline-offset-2 outline-accent"
+                    />
+                    <VoiceMicButton
+                      status="recording"
+                      unavailable={false}
+                      onClick={noop}
+                    />
+                    <VoiceMicButton
+                      status="transcribing"
+                      unavailable={false}
+                      onClick={noop}
+                    />
+                    <VoiceWaveform
+                      analyser={null}
+                      active
+                      levels={VOICE_WAVE_FIXTURE}
+                      bars={9}
+                    />
+                  </div>
+                  <p className="text-xs leading-relaxed text-white/70">
+                    Kiri ke kanan: idle dengan contoh ring fokus keyboard,
+                    recording, transcribing, dan waveform.
+                  </p>
+                </div>
+              </Demo>
+            </div>
+          </Group>
+        </Section>
+
+        <Section
+          id="auth"
+          index="07"
           title="Formulir autentikasi"
           description="LoginForm dan RegisterForm dalam frame terpisah. Keduanya inert sehingga submit server action tidak dapat dipicu dari showcase."
         >
@@ -1921,7 +2169,7 @@ export function ShowcaseClient() {
 
         <Section
           id="legacy"
-          index="07"
+          index="08"
           title="Komponen legacy & catatan cakupan"
           description="WorkspaceSidebar lama tetap ditampilkan sebagai referensi; beberapa berkas sengaja tidak dirender."
         >

@@ -28,11 +28,6 @@ export function VarianceBridgeWidget({
       error={error}
       empty={isEmpty}
       emptyMessage="Belum ada data varians untuk ditampilkan."
-      badge={
-        <span className="text-xs font-normal text-ink-muted">
-          {steps.length} langkah
-        </span>
-      }
     >
       <ChartJsChart model={model} heightClassName="h-60" showLegend={false} />
     </WidgetCardShell>

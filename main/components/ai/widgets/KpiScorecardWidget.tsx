@@ -33,11 +33,6 @@ export function KpiScorecardWidget({
       error={error}
       empty={items.length === 0}
       emptyMessage="Belum ada metrik KPI untuk ditampilkan."
-      badge={
-        <span className="text-xs font-normal text-ink-muted">
-          {items.length} KPI
-        </span>
-      }
     >
       <div className="divide-y divide-line">
         {items.map((item, idx) => {
@@ -56,9 +51,7 @@ export function KpiScorecardWidget({
                   <span className="truncate text-sm font-medium text-ink">
                     {item.metric}
                   </span>
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${tone.border} ${tone.soft} ${tone.text}`}
-                  >
+                  <span className="inline-flex items-center gap-1.5 text-xs font-normal text-ink-secondary">
                     <span
                       className={`h-1.5 w-1.5 rounded-full ${tone.dot}`}
                       aria-hidden="true"
@@ -77,11 +70,11 @@ export function KpiScorecardWidget({
               </div>
 
               <div className="shrink-0 text-left sm:text-right">
-                <p className="text-base font-semibold tabular-nums text-ink">
+                <p className="text-base font-medium tabular-nums text-ink">
                   {formatMetricValue(item.actual, itemUnit)}
                 </p>
                 {pct !== null && (
-                  <p className={`text-xs font-medium tabular-nums ${tone.text}`}>
+                  <p className="text-xs font-normal tabular-nums text-ink-secondary">
                     {Number(pct.toFixed(1)).toLocaleString("id-ID")}% capaian
                   </p>
                 )}

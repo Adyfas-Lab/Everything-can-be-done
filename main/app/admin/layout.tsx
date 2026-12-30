@@ -38,6 +38,12 @@ async function AdminGuardShell({ children }: { children: ReactNode }) {
                 Akun dan Kuota
               </Link>
               <Link
+                href="/admin/stt"
+                className="inline-flex min-h-[44px] items-center text-sm font-medium text-[#0f766e] hover:text-[#115e59] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e]"
+              >
+                Suara (STT)
+              </Link>
+              <Link
                 href="/workspace"
                 className="inline-flex min-h-[44px] items-center text-sm text-[#52525b] hover:text-[#18181b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e]"
               >

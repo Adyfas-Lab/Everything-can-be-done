@@ -8,11 +8,12 @@
   --surface-hover: #eef3fa;
   --ink: #17191c;
   --ink-secondary: #5b6571;
-  --ink-muted: #8c95a0;
+  --ink-muted: #6b7480;
   --line: #e5e8ed;
   --line-strong: #d2dbe8;
   --accent: #4285f4;
   --accent-hover: #2868d7;
+  --accent-strong: #1f56b8;
   --accent-soft: #eaf2ff;
   --positive: #18865b;
   --positive-soft: #ecfdf5;
@@ -21,6 +22,11 @@
   --danger: #be123c;
   --danger-soft: #fff1f2;
   --chart-neutral: #cbdcf8;
+  --chart-1: #4285f4;
+  --chart-2: #8fb4f5;
+  --chart-3: #5b6571;
+  --chart-4: #cbdcf8;
+  --chart-5: #18865b;
   --background: var(--paper);
   --foreground: var(--ink);
 }
@@ -40,6 +46,7 @@
   --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
+  --color-accent-strong: var(--accent-strong);
   --color-accent-soft: var(--accent-soft);
   --color-positive: var(--positive);
   --color-positive-soft: var(--positive-soft);

@@ -193,7 +193,7 @@ export function SidebarFeaturePanels({
                     <span
                       className={`grid h-4 w-4 shrink-0 place-items-center rounded border ${
                         checked
-                          ? "border-accent bg-accent text-white"
+                          ? "border-accent-hover bg-accent-hover text-white"
                           : "border-line-strong bg-surface text-transparent"
                       }`}
                     >
@@ -355,7 +355,7 @@ export function SidebarFeaturePanels({
                     type="button"
                     disabled={isStreaming}
                     onClick={() => onSelectQuickPrompt(item.prompt, true)}
-                    className="rounded-lg bg-accent px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+                    className="rounded-lg bg-accent-hover px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
                   >
                     Jalankan
                   </button>

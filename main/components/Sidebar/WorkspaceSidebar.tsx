@@ -122,16 +122,16 @@ export function WorkspaceSidebar({
           type="button"
           onClick={() => handleSetOpen(true)}
           aria-label="Buka sidebar"
-          className="fixed top-4 left-4 z-[60] flex items-center gap-2 rounded-[12px] border border-[#e5e8ed] bg-white/85 px-3.5 py-2.5 text-[11px] font-semibold text-[#17191c] shadow-[0_12px_36px_rgba(24,35,52,0.10)] backdrop-blur-[18px] transition hover:bg-white"
+          className="fixed top-4 left-4 z-[60] flex items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs font-medium text-ink shadow-sm transition-colors hover:bg-surface-warm"
         >
-          <Menu className="h-3.5 w-3.5 text-[#4d5865]" />
-          <span>Open sidebar</span>
+          <Menu className="h-3.5 w-3.5 text-ink-secondary" />
+          <span>Buka sidebar</span>
         </button>
       )}
 
       <aside
         aria-label="Sidebar percakapan"
-        className={`fixed top-4 bottom-4 left-4 z-[60] flex w-[min(88vw,344px)] flex-col overflow-hidden rounded-[20px] border border-white/85 bg-white/85 shadow-[0_12px_36px_rgba(24,35,52,0.10)] backdrop-blur-[18px] transition-all duration-300 ease-out md:w-[344px] ${
+        className={`fixed top-4 bottom-4 left-4 z-[60] flex w-[min(88vw,344px)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-lg transition-[transform,opacity] duration-300 ease-out md:w-[344px] ${
           open
             ? "translate-x-0 opacity-100"
             : "pointer-events-none -translate-x-[calc(100%+24px)] opacity-0"

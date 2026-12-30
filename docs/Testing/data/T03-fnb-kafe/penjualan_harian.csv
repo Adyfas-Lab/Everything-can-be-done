@@ -1,0 +1,101 @@
+tanggal,cabang,kode_menu,qty,diskon
+2026-02-01,Pusat,M10,11,0
+2026-02-01,Pusat,M06,6,0
+2026-02-01,Pusat,M04,6,0
+2026-02-01,Pusat,M05,8,0
+2026-02-01,Pusat,M07,7,0
+2026-02-01,Cabang Utara,M10,2,0
+2026-02-01,Cabang Utara,M06,7,0
+2026-02-01,Cabang Utara,M08,7,0
+2026-02-01,Cabang Utara,M03,5,0
+2026-02-01,Cabang Utara,M05,2,0.1
+2026-02-02,Pusat,M06,10,0
+2026-02-02,Pusat,M10,9,0
+2026-02-02,Pusat,M03,7,0
+2026-02-02,Pusat,M09,3,0.1
+2026-02-02,Pusat,M02,12,0
+2026-02-02,Cabang Utara,M05,13,0
+2026-02-02,Cabang Utara,M10,3,0
+2026-02-02,Cabang Utara,M04,9,0
+2026-02-02,Cabang Utara,M06,9,0
+2026-02-02,Cabang Utara,M06,12,0
+2026-02-03,Pusat,M02,9,0
+2026-02-03,Pusat,M06,5,0
+2026-02-03,Pusat,M04,11,0
+2026-02-03,Pusat,M09,2,0
+2026-02-03,Pusat,M06,3,0
+2026-02-03,Cabang Utara,M02,9,0.1
+2026-02-03,Cabang Utara,M08,13,0
+2026-02-03,Cabang Utara,M05,10,0
+2026-02-03,Cabang Utara,M08,12,0
+2026-02-03,Cabang Utara,M05,2,0
+2026-02-04,Pusat,M10,8,0
+2026-02-04,Pusat,M06,2,0
+2026-02-04,Pusat,M03,2,0
+2026-02-04,Pusat,M03,8,0
+2026-02-04,Pusat,M07,6,0
+2026-02-04,Cabang Utara,M03,6,0
+2026-02-04,Cabang Utara,M03,6,0
+2026-02-04,Cabang Utara,M08,9,0
+2026-02-04,Cabang Utara,M02,13,0.1
+2026-02-04,Cabang Utara,M09,3,0
+2026-02-05,Pusat,M09,12,0
+2026-02-05,Pusat,M06,9,0
+2026-02-05,Pusat,M05,6,0
+2026-02-05,Pusat,M08,11,0
+2026-02-05,Pusat,M05,11,0
+2026-02-05,Cabang Utara,M08,11,0
+2026-02-05,Cabang Utara,M05,3,0.1
+2026-02-05,Cabang Utara,M06,3,0
+2026-02-05,Cabang Utara,M08,4,0
+2026-02-05,Cabang Utara,M06,12,0
+2026-02-06,Pusat,M01,12,0
+2026-02-06,Pusat,M03,12,0
+2026-02-06,Pusat,M06,6,0.1
+2026-02-06,Pusat,M03,12,0
+2026-02-06,Pusat,M10,13,0
+2026-02-06,Cabang Utara,M10,6,0
+2026-02-06,Cabang Utara,M04,8,0
+2026-02-06,Cabang Utara,M10,12,0
+2026-02-06,Cabang Utara,M10,11,0
+2026-02-06,Cabang Utara,M07,8,0
+2026-02-07,Pusat,M10,2,0
+2026-02-07,Pusat,M03,10,0
+2026-02-07,Pusat,M10,12,0
+2026-02-07,Pusat,M03,5,0
+2026-02-07,Pusat,M07,8,0
+2026-02-07,Cabang Utara,M09,7,0
+2026-02-07,Cabang Utara,M10,12,0
+2026-02-07,Cabang Utara,M08,2,0
+2026-02-07,Cabang Utara,M04,7,0
+2026-02-07,Cabang Utara,M04,7,0
+2026-02-08,Pusat,M01,11,0
+2026-02-08,Pusat,M01,12,0
+2026-02-08,Pusat,M01,8,0
+2026-02-08,Pusat,M10,12,0
+2026-02-08,Pusat,M02,3,0
+2026-02-08,Cabang Utara,M06,8,0
+2026-02-08,Cabang Utara,M07,3,0
+2026-02-08,Cabang Utara,M01,6,0
+2026-02-08,Cabang Utara,M01,6,0
+2026-02-08,Cabang Utara,M07,3,0
+2026-02-09,Pusat,M10,5,0
+2026-02-09,Pusat,M10,2,0
+2026-02-09,Pusat,M06,4,0
+2026-02-09,Pusat,M01,10,0
+2026-02-09,Pusat,M05,7,0
+2026-02-09,Cabang Utara,M09,8,0
+2026-02-09,Cabang Utara,M06,13,0
+2026-02-09,Cabang Utara,M09,4,0
+2026-02-09,Cabang Utara,M07,9,0
+2026-02-09,Cabang Utara,M02,3,0
+2026-02-10,Pusat,M10,9,0
+2026-02-10,Pusat,M08,7,0
+2026-02-10,Pusat,M03,6,0
+2026-02-10,Pusat,M02,4,0
+2026-02-10,Pusat,M05,3,0
+2026-02-10,Cabang Utara,M06,13,0
+2026-02-10,Cabang Utara,M08,4,0
+2026-02-10,Cabang Utara,M05,4,0
+2026-02-10,Cabang Utara,M04,7,0
+2026-02-10,Cabang Utara,M07,4,0.1

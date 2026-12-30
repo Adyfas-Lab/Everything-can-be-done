@@ -46,7 +46,7 @@ export function ApprovalCard({
 
   return (
     <div className="space-y-1 py-2 wrap-anywhere">
-      <div className="text-xs font-medium text-warning">
+      <div className="text-xs font-medium text-ink-secondary">
         Persetujuan diperlukan
       </div>
       <p className="mt-1 text-[13px] leading-snug font-medium text-ink">
@@ -87,7 +87,7 @@ export function ApprovalCard({
               });
               setEditing(false);
             }}
-            className="h-8 rounded-lg bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+            className="h-8 rounded-lg bg-accent-hover px-3 text-xs font-medium text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
           >
             Simpan
           </button>
@@ -100,7 +100,7 @@ export function ApprovalCard({
             type="button"
             disabled={disabled}
             onClick={() => onDecide({ decision: "setuju" })}
-            className="h-8 rounded-lg bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+            className="h-8 rounded-lg bg-accent-hover px-3 text-xs font-medium text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
           >
             {approval.target?.startsWith("delete_canvas:")
               ? "Hapus kanvas"

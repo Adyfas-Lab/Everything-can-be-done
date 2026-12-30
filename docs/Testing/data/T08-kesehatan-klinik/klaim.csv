@@ -1,0 +1,19 @@
+no_klaim,no_kunjungan,penanggung,jumlah_diklaim,jumlah_disetujui,status
+CLM-301,KJ-501,BPJS,590000,590000,pending
+CLM-302,KJ-504,Asuransi Swasta,190000,190000,disetujui
+CLM-303,KJ-507,BPJS,330000,330000,disetujui
+CLM-304,KJ-510,Asuransi Swasta,240000,240000,disetujui
+CLM-305,KJ-513,BPJS,200000,200000,disetujui
+CLM-306,KJ-516,Asuransi Swasta,420000,294000,disetujui
+CLM-307,KJ-519,BPJS,580000,580000,pending
+CLM-308,KJ-522,Asuransi Swasta,280000,280000,disetujui
+CLM-309,KJ-525,BPJS,590000,590000,pending
+CLM-310,KJ-528,Asuransi Swasta,420000,420000,pending
+CLM-311,KJ-531,BPJS,480000,480000,disetujui
+CLM-312,KJ-534,Asuransi Swasta,560000,392000,disetujui
+CLM-313,KJ-537,BPJS,600000,600000,pending
+CLM-314,KJ-540,Asuransi Swasta,170000,170000,disetujui
+CLM-315,KJ-543,BPJS,280000,280000,disetujui
+CLM-316,KJ-546,Asuransi Swasta,290000,290000,pending
+CLM-317,KJ-549,BPJS,430000,301000,disetujui
+CLM-318,KJ-552,Asuransi Swasta,270000,270000,pending

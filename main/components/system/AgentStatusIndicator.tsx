@@ -31,9 +31,9 @@ export function AgentStatusIndicator({
     <div
       role="status"
       aria-live="polite"
-      className="rounded-[12px] border border-[#e1e6ed] bg-[#f8fafc] px-3.5 py-3 text-[11px] leading-[1.6]"
+      className="rounded-xl border border-line bg-surface-warm px-3.5 py-3 text-xs leading-relaxed"
     >
-      <div className="mb-1 flex items-center gap-1.5 font-extrabold text-[#4285f4]">
+      <div className="mb-1 flex items-center gap-1.5 font-medium text-ink">
         <Image
           src="/Logo/Logo-Black-WithoutText.png"
           alt=""
@@ -51,15 +51,15 @@ export function AgentStatusIndicator({
           {sentTargets.map((target, index) => (
             <li
               key={index}
-              className="max-w-full rounded-md bg-blue-50 px-2 py-1 wrap-anywhere text-blue-700"
+              className="max-w-full rounded-md bg-surface-sunken px-2 py-1 wrap-anywhere text-ink-secondary"
             >
               {target}
             </li>
           ))}
         </ul>
       )}
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[#5b6571]">
-        <span className="font-semibold text-[#17191c]">{title}</span>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-secondary">
+        <span className="font-medium text-ink">{title}</span>
         <span
           className="athena-dots inline-flex items-center gap-0.5"
           aria-hidden="true"
@@ -68,9 +68,9 @@ export function AgentStatusIndicator({
           <span />
           <span />
         </span>
-        <span className="text-[#69727d]">{action}</span>
+        <span>{action}</span>
         {seconds !== null && (
-          <span className="ml-auto text-[10px] text-[#9aa2ad] tabular-nums">
+          <span className="ml-auto text-xs text-ink-muted tabular-nums">
             {seconds}s
           </span>
         )}

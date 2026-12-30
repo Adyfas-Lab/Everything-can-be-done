@@ -179,7 +179,7 @@ export function PageNavigation({ view }: { view: WorkspacePages }) {
   return (
     <nav
       aria-label="Navigasi kanvas"
-      className="athena-page-nav sticky top-0 z-50 border-b border-gray-200 bg-white/95 backdrop-blur"
+      className="athena-page-nav sticky top-0 z-50 border-b border-line bg-surface"
     >
       <div className="mx-auto flex max-w-6xl items-center gap-1 px-2 py-1 sm:px-5">
         {expanded ? (

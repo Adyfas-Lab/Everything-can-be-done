@@ -6,7 +6,8 @@ import { registerAction } from "@/app/auth/actions";
 import { APP_NAME } from "@/lib/brand";
 import AuthLayout from "@/components/auth/AuthLayout";
 import PasswordInput from "@/components/auth/PasswordInput";
-import GoogleAuthButton from "@/components/auth/GoogleAuthButton";
+// Login Google disembunyikan sementara sampai integrasi OAuth siap.
+// import GoogleAuthButton from "@/components/auth/GoogleAuthButton";
 
 type RegisterFormProps = {
   nextPath: string;
@@ -26,20 +27,17 @@ export function RegisterForm({ nextPath }: RegisterFormProps) {
   return (
     <AuthLayout
       image="/images/auth/register.webp"
-      imageAlt="Register illustration"
+      imageAlt="Ilustrasi bergabung dengan workspace Athena"
     >
       <div className="w-full">
-        <div className="mb-8">
-          <p className="mb-3 text-sm font-semibold tracking-tight text-gray-900">
-            {APP_NAME}
-          </p>
-
+        <div className="mb-8 text-center">
           <h1 className="text-[28px] font-semibold tracking-tight text-gray-900">
-            Create Account
+            Buat Akun {APP_NAME}
           </h1>
 
           <p className="mt-2 text-sm leading-relaxed text-gray-500">
-            Create your account to get started with your personal workspace.
+            Daftar gratis untuk mulai mencatat, menganalisis, dan memahami
+            bisnis Anda di satu workspace.
           </p>
         </div>
 
@@ -61,13 +59,16 @@ export function RegisterForm({ nextPath }: RegisterFormProps) {
           </div>
         )}
 
-<GoogleAuthButton nextPath={nextPath} />
+        {/* Login Google disembunyikan dulu; komponen tetap disimpan. */}
+        {/*
+        <GoogleAuthButton nextPath={nextPath} />
 
-<div className="my-6 flex items-center gap-4">
-  <div className="h-px flex-1 bg-[#E5E7EB]" />
-  <span className="text-xs font-medium text-gray-400">OR</span>
-  <div className="h-px flex-1 bg-[#E5E7EB]" />
-</div>
+        <div className="my-6 flex items-center gap-4">
+          <div className="h-px flex-1 bg-[#E5E7EB]" />
+          <span className="text-xs font-medium text-gray-400">OR</span>
+          <div className="h-px flex-1 bg-[#E5E7EB]" />
+        </div>
+        */}
 
         <form action={formAction} noValidate className="space-y-5">
           <input type="hidden" name="next" value={nextPath} />
@@ -77,7 +78,7 @@ export function RegisterForm({ nextPath }: RegisterFormProps) {
               htmlFor="register-email"
               className="mb-2 block text-[13px] font-medium text-gray-700"
             >
-              Email Address
+              Email
             </label>
 
             <input
@@ -86,9 +87,12 @@ export function RegisterForm({ nextPath }: RegisterFormProps) {
               type="email"
               autoComplete="email"
               required
-              placeholder="Enter your email"
-              aria-invalid={Boolean(state?.fieldErrors?.email)}
-              className={`h-[44px] w-full rounded-[10px] border bg-[#F9FAFB] px-3 text-[13px] text-gray-900 outline-none transition-all placeholder:text-gray-400 focus:border-gray-400 focus:ring-2 focus:ring-gray-100 ${
+              placeholder="nama@usaha.id"
+              aria-invalid={Boolean(state?.fieldErrors?.email) || undefined}
+              aria-describedby={
+                state?.fieldErrors?.email ? "register-email-error" : undefined
+              }
+              className={`h-[44px] w-full rounded-[10px] border bg-[#F9FAFB] px-3 text-[13px] text-gray-900 outline-none transition-all placeholder:text-gray-400 focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/10 ${
                 state?.fieldErrors?.email
                   ? "border-red-400"
                   : "border-[#E5E7EB]"
@@ -96,7 +100,10 @@ export function RegisterForm({ nextPath }: RegisterFormProps) {
             />
 
             {state?.fieldErrors?.email && (
-              <p className="mt-1 text-xs text-red-500">
+              <p
+                id="register-email-error"
+                className="mt-1 text-xs text-red-500"
+              >
                 {state.fieldErrors.email}
               </p>
             )}
@@ -107,19 +114,30 @@ export function RegisterForm({ nextPath }: RegisterFormProps) {
               htmlFor="new-password"
               className="mb-2 block text-[13px] font-medium text-gray-700"
             >
-              Password
+              Kata sandi
             </label>
 
             <PasswordInput
+              id="new-password"
               name="password"
               value={password}
               onChange={setPassword}
-              placeholder="Enter your password"
+              autoComplete="new-password"
+              placeholder="Minimal 8 karakter"
               hasError={Boolean(state?.fieldErrors?.password)}
+              required
+              describedBy={
+                state?.fieldErrors?.password
+                  ? "new-password-error"
+                  : undefined
+              }
             />
 
             {state?.fieldErrors?.password && (
-              <p className="mt-1 text-xs text-red-500">
+              <p
+                id="new-password-error"
+                className="mt-1 text-xs text-red-500"
+              >
                 {state.fieldErrors.password}
               </p>
             )}
@@ -130,19 +148,30 @@ export function RegisterForm({ nextPath }: RegisterFormProps) {
               htmlFor="confirmPassword"
               className="mb-2 block text-[13px] font-medium text-gray-700"
             >
-              Confirm Password
+              Konfirmasi kata sandi
             </label>
 
             <PasswordInput
+              id="confirmPassword"
               name="confirmPassword"
               value={confirmPassword}
               onChange={setConfirmPassword}
-              placeholder="Confirm your password"
+              autoComplete="new-password"
+              placeholder="Ulangi kata sandi"
               hasError={Boolean(state?.fieldErrors?.confirmPassword)}
+              required
+              describedBy={
+                state?.fieldErrors?.confirmPassword
+                  ? "confirmPassword-error"
+                  : undefined
+              }
             />
 
             {state?.fieldErrors?.confirmPassword && (
-              <p className="mt-1 text-xs text-red-500">
+              <p
+                id="confirmPassword-error"
+                className="mt-1 text-xs text-red-500"
+              >
                 {state.fieldErrors.confirmPassword}
               </p>
             )}
@@ -151,19 +180,19 @@ export function RegisterForm({ nextPath }: RegisterFormProps) {
           <button
             type="submit"
             disabled={isPending}
-            className="mt-2 flex h-[46px] w-full items-center justify-center rounded-[10px] bg-gray-900 px-4 text-sm font-semibold text-white transition-colors hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className="mt-2 flex h-[46px] w-full items-center justify-center rounded-[10px] bg-[#4285F4] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#2868D7] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {isPending ? "Creating account..." : "Create Account"}
+            {isPending ? "Membuat akun..." : "Daftar Gratis"}
           </button>
         </form>
 
         <p className="mt-7 text-center text-[13px] text-gray-500">
-          Already have an account?{" "}
+          Sudah punya akun?{" "}
           <Link
             href={loginHref}
-            className="font-semibold text-gray-900 hover:underline"
+            className="font-semibold text-[#2868D7] hover:underline"
           >
-            Sign in
+            Masuk
           </Link>
         </p>
       </div>

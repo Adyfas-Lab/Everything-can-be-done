@@ -33,7 +33,23 @@ export async function updateSession(request: NextRequest) {
   });
 
   // Trigger session refresh and server-side token validation before rendering Server Components.
-  await supabase.auth.getUser();
+  const { data } = await supabase.auth.getUser();
+
+  const pathname = request.nextUrl.pathname;
+  const isWorkspacePath =
+    pathname === "/workspace" || pathname.startsWith("/workspace/");
+  if (isWorkspacePath && !data.user) {
+    const nextPath = `${pathname}${request.nextUrl.search}`;
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/auth/login";
+    loginUrl.search = "";
+    loginUrl.searchParams.set("next", nextPath);
+    const redirectResponse = NextResponse.redirect(loginUrl);
+    for (const cookie of supabaseResponse.cookies.getAll()) {
+      redirectResponse.cookies.set(cookie);
+    }
+    return redirectResponse;
+  }
 
   return supabaseResponse;
 }

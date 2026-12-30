@@ -1083,15 +1083,16 @@ function createCompiledGraph() {
   return workflow.compile({ checkpointer: getCheckpointer() });
 }
 
-const globalForCompiledGraph = globalThis as typeof globalThis & {
-  __athenaAgentGraphV3?: CompiledAgentGraph;
-};
+// Keep the compiled graph on the module instance, not globalThis: under Next dev
+// HMR a stale cached graph keeps node closures bound to the old trace module,
+// so AsyncLocalStorage run context (SSE events, budget, snapshot) is lost.
+let compiledAgentGraph: CompiledAgentGraph | null = null;
 
 export function getAgentGraph(): CompiledAgentGraph {
-  if (!globalForCompiledGraph.__athenaAgentGraphV3) {
-    globalForCompiledGraph.__athenaAgentGraphV3 = createCompiledGraph();
+  if (!compiledAgentGraph) {
+    compiledAgentGraph = createCompiledGraph();
   }
-  return globalForCompiledGraph.__athenaAgentGraphV3;
+  return compiledAgentGraph;
 }
 
 export async function getThreadPendingInterrupts(

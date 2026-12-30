@@ -84,7 +84,7 @@ export function ExecutiveSummaryTemplate({
   return (
     <TemplateShell
       title="Ringkasan eksekutif bisnis"
-      description="Gambaran KPI inti, perbandingan profit per produk, prioritas masalah, dan usulan keputusan."
+      description="KPI inti, profit per produk, prioritas masalah, dan usulan keputusan."
       selfCheck={snapshot?.selfCheck}
     >
       <div className="col-span-1 md:col-span-4 lg:col-span-3">

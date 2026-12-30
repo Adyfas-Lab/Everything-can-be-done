@@ -31,7 +31,7 @@ export function PricingStrategyTemplate({
   return (
     <TemplateShell
       title="Strategi harga & titik impas"
-      description="Evaluasi titik impas, margin efektif, dan usulan harga jual baru."
+      description="Titik impas, margin efektif, dan usulan harga jual."
       selfCheck={snapshot?.selfCheck}
     >
       <div className="col-span-1 md:col-span-4 lg:col-span-4">

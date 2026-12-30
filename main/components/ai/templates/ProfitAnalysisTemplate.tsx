@@ -23,7 +23,7 @@ export function ProfitAnalysisTemplate({ snapshot }: TemplateComponentProps) {
   const labaBersih =
     estCard?.type === "kartu" ? estCard.data.nilai : 2650000;
   const marginLabel =
-    estCard?.type === "kartu" ? estCard.data.status?.label : "Margin 21.4%";
+    estCard?.type === "kartu" ? estCard.data.status?.label : "Margin 21,4%";
   const marginNumber =
     Number(String(marginLabel ?? "").replace(/[^0-9.-]/g, "")) || 21.4;
 
@@ -55,7 +55,7 @@ export function ProfitAnalysisTemplate({ snapshot }: TemplateComponentProps) {
   return (
     <TemplateShell
       title="Analisis profit & margin SKU"
-      description="Bedah omzet, total HPP, laba bersih, rincian per produk, produk rugi, dan sumber data."
+      description="Omzet, HPP, laba bersih, produk rugi, dan sumber data."
       selfCheck={snapshot?.selfCheck}
     >
       <div className="col-span-1 md:col-span-4 lg:col-span-3">

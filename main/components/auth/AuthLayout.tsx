@@ -1,4 +1,3 @@
-
 import Image from "next/image";
 import type { ReactNode } from "react";
 
@@ -14,30 +13,24 @@ export default function AuthLayout({
   imageAlt,
 }: AuthLayoutProps) {
   return (
-    <main className="min-h-screen w-full bg-white">
-      <div className="grid min-h-screen w-full grid-cols-1 lg:grid-cols-[42%_58%]">
-
-        {/* Left: Authentication Form */}
-        <section className="flex min-h-screen items-center justify-center bg-white px-6 py-12 sm:px-12 lg:px-10 xl:px-16">
-          <div className="w-full max-w-[360px]">
-            {children}
-          </div>
+    <main className="flex min-h-screen w-full items-center justify-center bg-white p-4 sm:p-6 lg:p-8">
+      <div className="grid w-full max-w-[1180px] overflow-hidden rounded-[24px] bg-white shadow-[0_18px_60px_rgba(15,23,42,0.10)] ring-1 ring-black/5 lg:min-h-[640px] lg:grid-cols-[minmax(0,48%)_minmax(0,52%)]">
+        <section className="flex flex-col items-center justify-center px-6 py-10 sm:px-12 lg:px-10 xl:px-14">
+          <div className="w-full max-w-[360px]">{children}</div>
         </section>
 
-        {/* Right: Artwork */}
-        <section className="relative hidden min-h-screen overflow-hidden bg-white p-5 lg:block">
-          <div className="relative h-full min-h-[calc(100vh-40px)] w-full overflow-hidden rounded-[16px]">
+        <section className="relative hidden p-2.5 lg:block">
+          <div className="absolute inset-2.5 overflow-hidden rounded-[20px]">
             <Image
               src={image}
               alt={imageAlt}
               fill
               priority
-              sizes="58vw"
+              sizes="(min-width: 1180px) 600px, 52vw"
               className="object-cover"
             />
           </div>
         </section>
-
       </div>
     </main>
   );

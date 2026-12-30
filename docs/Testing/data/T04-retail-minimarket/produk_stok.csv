@@ -1,0 +1,11 @@
+sku,nama_produk,kategori,harga_jual,hpp,stok_awal,stok_minimum
+SKU-001,Beras 5kg,Sembako,72000,64000,40,10
+SKU-002,Minyak Goreng 2L,Sembako,36000,31500,35,10
+SKU-003,Gula Pasir 1kg,Sembako,18000,15500,50,12
+SKU-004,Teh Celup 25s,Minuman,12000,9000,30,8
+SKU-005,Kopi Sachet 10s,Minuman,15000,11000,28,8
+SKU-006,Susu UHT 1L,Minuman,20000,16500,24,6
+SKU-007,Sabun Mandi 100g,Kebersihan,8000,5500,60,15
+SKU-008,Shampo Sachet,Kebersihan,2000,1300,120,24
+SKU-009,Mie Instan,Makanan,3500,2700,150,30
+SKU-010,Biskuit Coklat,Makanan,11000,8000,45,10

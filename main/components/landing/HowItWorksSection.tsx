@@ -62,7 +62,7 @@ function StepCard({ step }: { step: WorkflowStep }) {
 export function HowItWorksSection() {
   return (
     <section id="cara-kerja" className="scroll-mt-24 py-20 sm:py-24">
-      <div className="mx-auto max-w-6xl px-5 sm:px-8">
+      <div className="mx-auto max-w-5xl px-5 sm:px-8">
         <div className="mx-auto max-w-2xl text-center">
           <h2 className="text-3xl font-semibold tracking-tight text-[#111111] sm:text-4xl">
             Cara {APP_NAME} Mencatat, Menghitung, dan Merapikan Usahamu
