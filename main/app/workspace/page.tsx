@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import "./welcome.css";
 import "./welcome-ascii.css";
@@ -17,6 +18,7 @@ async function WorkspaceWelcomeContent({
 }: {
   searchParams: WorkspaceSearchParams;
 }) {
+  await io();
   const params = await searchParams;
   const user = await getSessionUser();
   if (!user) {
