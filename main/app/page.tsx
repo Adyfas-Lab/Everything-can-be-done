@@ -9,9 +9,9 @@ import { HowItWorksSection } from "@/components/landing/HowItWorksSection";
 import { Navbar } from "@/components/landing/Navbar";
 
 export const metadata: Metadata = {
-  title: `${APP_NAME} — Asisten AI Bisnis & Keuangan untuk UMKM`,
+  title: `${APP_NAME} — Workspace AI untuk Analisis Bisnis`,
   description:
-    "Catat penjualan harian, hitung omzet, HPP, laba rugi, dan susun laporan keuangan usaha UMKM secara otomatis dengan AI.",
+    "Analisis data bisnis, buat visualisasi interaktif, hitung metrik, dan temukan insight untuk mengambil keputusan bisnis bersama Athena.",
 };
 
 export default function LandingPage() {
