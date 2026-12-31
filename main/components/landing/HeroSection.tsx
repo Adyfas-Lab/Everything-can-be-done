@@ -11,8 +11,8 @@ export function HeroSection() {
           Satu Workspace untuk Memahami Bisnis Anda
         </h1>
         <p className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-white/85 sm:text-base">
-          Satu workspace untuk menganalisis penjualan, biaya, laba, dan berbagai
-          hal penting dalam bisnis Anda.
+          AI yang membantu memahami data bisnis, menemukan masalah, dan
+          menyiapkan keputusan yang tetap dikendalikan manusia.
         </p>
 
         <div className="mt-10 sm:mt-12">

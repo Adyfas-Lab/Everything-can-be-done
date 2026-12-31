@@ -1,9 +1,10 @@
 import { APP_NAME } from "@/lib/brand";
+import { ScrollReveal } from "@/components/landing/ScrollReveal";
 
 export function AboutMissionSection() {
   return (
     <section className="py-20 sm:py-24">
-      <div className="mx-auto grid max-w-6xl grid-cols-1 items-start gap-10 px-5 sm:px-8 lg:grid-cols-[360px_1fr] lg:gap-14">
+      <ScrollReveal className="mx-auto grid max-w-6xl grid-cols-1 items-start gap-10 px-5 sm:px-8 lg:grid-cols-[360px_1fr] lg:gap-14">
         <div className="lg:sticky lg:top-24">
           <h2 className="text-3xl font-semibold tracking-tight text-[#111111] sm:text-[34px]">
             Apa yang Bisa Kamu Lakukan dengan {APP_NAME}?
@@ -28,7 +29,7 @@ export function AboutMissionSection() {
             baru lewat formulir, tabel dan grafik yang terhubung ikut diperbarui.
           </p>
         </div>
-      </div>
+      </ScrollReveal>
     </section>
   );
 }

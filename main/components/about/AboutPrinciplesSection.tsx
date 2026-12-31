@@ -1,3 +1,6 @@
+import { APP_NAME } from "@/lib/brand";
+import { ScrollReveal } from "@/components/landing/ScrollReveal";
+
 interface PrincipleItem {
   number: string;
   title: string;
@@ -7,37 +10,33 @@ interface PrincipleItem {
 const PRINCIPLES: PrincipleItem[] = [
   {
     number: "01",
-    title: "Presisi Angka Utama",
-    description:
-      "Setiap omzet, HPP, dan laba bersih dihitung dengan mesin kalkulasi deterministik — bukan sekadar tebakan probabilistik.",
+    title: "Perhitungan dari data usaha",
+    description: `${APP_NAME} menjalankan perhitungan dari data yang tersedia. Misalnya, laba kotor per produk bisa dihitung dari harga jual dan biaya produk.`,
   },
   {
     number: "02",
-    title: "Penalaran Transparan",
-    description:
-      "Setiap temuan selisih dana, penurunan margin, atau saran tindakan dijelaskan dengan bahasa sederhana yang mudah dicek ulang.",
+    title: "Hasil yang bisa kamu periksa",
+    description: `${APP_NAME} dapat menampilkan hasil analisis dalam tabel dan grafik di kanvas, supaya kamu bisa membandingkan angka antarproduk atau antarperiode.`,
   },
   {
     number: "03",
-    title: "Privasi & Keamanan Data",
-    description:
-      "Data penjualan usaha tidak pernah dipakai melatih model publik. Isolasi ruang kerja dan riwayat audit dibangun sejak awal.",
+    title: "Akses sesuai akun",
+    description: `${APP_NAME} memeriksa apakah akunmu punya akses ke workspace sebelum memuat percakapan dan data analisis di dalamnya.`,
   },
   {
     number: "04",
-    title: "Dirancang untuk Pelaku Usaha",
-    description:
-      "Pemilik usaha tetap memegang kendali penuh atas setiap keputusan, sementara sistem mempercepat pekerjaan operasional harian.",
+    title: "Persetujuan sebelum menghapus",
+    description: `Saat kamu meminta ${APP_NAME} menghapus kanvas, ${APP_NAME} menampilkan kanvas yang akan dihapus dan menunggu persetujuanmu.`,
   },
 ];
 
 export function AboutPrinciplesSection() {
   return (
     <section className="pb-20 sm:pb-28">
-      <div className="mx-auto max-w-6xl px-5 sm:px-8">
+      <ScrollReveal className="mx-auto max-w-6xl px-5 sm:px-8">
         <div className="max-w-xl">
           <h2 className="text-3xl font-semibold tracking-tight text-[#111111] sm:text-4xl">
-            Cara Kami Merancang Kecerdasan
+            Cara {APP_NAME} Bekerja dengan Data Usahamu
           </h2>
         </div>
 
@@ -45,7 +44,7 @@ export function AboutPrinciplesSection() {
           {PRINCIPLES.map((item) => (
             <article
               key={item.number}
-              className="flex flex-col justify-between gap-7 border-r border-b border-neutral-200 bg-white p-6"
+              className="flex flex-col justify-between gap-7 border-r border-b border-neutral-200 bg-white p-6 transition-colors duration-200 hover:bg-[#F8FAFF]"
             >
               <div className="flex items-center justify-between border-b border-neutral-200 pb-3">
                 <span
@@ -68,7 +67,7 @@ export function AboutPrinciplesSection() {
             </article>
           ))}
         </div>
-      </div>
+      </ScrollReveal>
     </section>
   );
 }

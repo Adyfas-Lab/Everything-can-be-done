@@ -12,7 +12,7 @@ export function PromptBox({ idPrefix, lightHint = false }: PromptBoxProps) {
   const router = useRouter();
 
   return (
-    <div className="mx-auto w-full max-w-[700px]">
+    <div className="mx-auto w-full max-w-175">
       <WelcomeComposer
         inputId={`${idPrefix}-prompt`}
         textOnly
@@ -22,7 +22,11 @@ export function PromptBox({ idPrefix, lightHint = false }: PromptBoxProps) {
         }}
       />
       <p
-        className={`mt-3 text-center text-xs leading-relaxed ${lightHint ? "text-white" : "text-black"}`}
+        className={`mt-3 text-xs leading-relaxed ${
+          lightHint
+            ? "text-left text-white sm:text-center"
+            : "text-center text-black"
+        }`}
       >
         Anda akan diarahkan untuk masuk atau mendaftar gratis terlebih dahulu.
         Prompt yang ditulis tetap tersimpan.

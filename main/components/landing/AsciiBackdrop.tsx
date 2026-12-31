@@ -156,12 +156,12 @@ export function AsciiBackdrop({ variant }: AsciiBackdropProps) {
       <canvas
         ref={canvasRef}
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-[1] h-full w-full"
+        className="pointer-events-none absolute inset-0 z-1 h-full w-full"
       />
       <div
         aria-hidden="true"
         style={variant === "hero" ? HERO_VIGNETTE_STYLE : CTA_VIGNETTE_STYLE}
-        className="pointer-events-none absolute inset-0 z-[2]"
+        className="pointer-events-none absolute inset-0 z-2"
       />
     </>
   );

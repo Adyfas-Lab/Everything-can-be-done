@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Minus, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { APP_NAME } from "@/lib/brand";
+import { ScrollReveal } from "./ScrollReveal";
 
 interface FaqItem {
   question: string;
@@ -12,26 +13,26 @@ interface FaqItem {
 const FAQ_ITEMS: FaqItem[] = [
   {
     question: `Apa itu ${APP_NAME}?`,
-    answer: `${APP_NAME} adalah platform asisten AI bisnis untuk pedagang UMKM yang membantu mencatat penjualan harian, menghitung omzet, HPP, serta laba rugi secara otomatis dan akurat.`,
+    answer: `${APP_NAME} adalah workspace AI yang membantu memahami data bisnis, menemukan masalah, dan menyiapkan keputusan yang tetap dikendalikan manusia.`,
   },
   {
     question: "Apakah mudah dipakai untuk pemula yang belum paham akuntansi?",
     answer:
-      "Sangat mudah. Kamu cukup mengetik catatan jualan seperti chat biasa atau mengunggah file rekap Excel/CSV. Semua istilah dan ringkasan disajikan dalam bahasa yang sederhana dan langsung bisa dipahami.",
+      "Sangat mudah. Kamu cukup mengetik pertanyaan bisnis seperti chat biasa atau mengunggah file CSV/Excel. Semua ringkasan dan tabel disajikan dalam bahasa yang sederhana dan langsung bisa dipahami.",
   },
   {
-    question: "Apakah bisa dipakai untuk berbagai jenis usaha UMKM?",
-    answer: `Bisa. Mulai dari kedai kopi, warung makan, toko sembako, fesyen, hingga toko online di marketplace dapat memakai ${APP_NAME} untuk mencatat transaksi, memantau stok, dan mengecek margin produk.`,
+    question: "Apakah bisa dipakai untuk berbagai jenis bisnis?",
+    answer: `Bisa. Mulai dari kedai kopi, kuliner, ritel, jasa, hingga toko online dapat memakai ${APP_NAME} untuk menganalisis penjualan, memantau biaya, dan mengecek margin tiap produk.`,
   },
   {
     question: "Seberapa akurat perhitungan omzet dan laba rugi di sini?",
     answer:
-      "Setiap hitungan angka diproses dengan mesin kalkulasi deterministik presisi tinggi, bukan sekadar tebakan AI. Sistem juga melakukan pengecekan ulang otomatis sebelum menampilkan laporan akhir.",
+      "Setiap hitungan angka diproses dengan mesin kalkulasi deterministik presisi tinggi dari data yang tersedia, bukan sekadar tebakan AI. Sistem juga melakukan pengecekan ulang otomatis sebelum menampilkan laporan akhir.",
   },
   {
-    question: "Apakah data penjualan dan keuangan usaha saya aman?",
+    question: "Apakah data penjualan dan keuangan bisnis saya aman?",
     answer:
-      "Ya. Data transaksi dan laporan keuangan tersimpan secara terisolasi untuk ruang kerja usahamu sendiri, dengan perlindungan privasi agar informasi sensitif tetap terjaga.",
+      "Ya. Data transaksi dan laporan keuangan tersimpan secara terisolasi sesuai akses akun workspace kamu sendiri, dengan perlindungan privasi dan persetujuan pengguna sebelum perubahan penting dijalankan.",
   },
 ];
 
@@ -44,7 +45,7 @@ export function FaqSection() {
 
   return (
     <section id="faq" className="scroll-mt-24 py-16 sm:py-24">
-      <div className="mx-auto max-w-5xl px-5 sm:px-8">
+      <ScrollReveal className="mx-auto max-w-5xl px-5 sm:px-8">
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-14">
           <div className="lg:col-span-5">
             <h2 className="text-3xl font-semibold tracking-tight text-[#111111] sm:text-4xl">
@@ -52,7 +53,7 @@ export function FaqSection() {
             </h2>
             <p className="mt-4 text-sm leading-relaxed text-neutral-500 sm:text-[15px]">
               Jawaban ringkas tentang cara kerja {APP_NAME}, keakuratan hitungan
-              laba rugi, dan bagaimana asisten ini membantu pembukuan usahamu
+              laba rugi, dan bagaimana asisten ini membantu analisis bisnismu
               setiap hari.
             </p>
           </div>
@@ -66,31 +67,41 @@ export function FaqSection() {
                     type="button"
                     onClick={() => toggleItem(index)}
                     aria-expanded={isOpen}
-                    className="flex w-full items-start justify-between gap-4 text-left"
+                    className="group flex w-full items-start justify-between gap-4 text-left"
                   >
-                    <span className="text-sm font-semibold text-[#111111] sm:text-[15px]">
+                    <span className="text-sm font-semibold text-[#111111] transition-colors group-hover:text-[#4285F4] sm:text-[15px]">
                       {item.question}
                     </span>
-                    <span className="mt-0.5 shrink-0 text-neutral-500">
-                      {isOpen ? (
-                        <Minus className="h-4 w-4" />
-                      ) : (
-                        <Plus className="h-4 w-4" />
-                      )}
+                    <span
+                      className={`mt-0.5 shrink-0 transition-all duration-300 ${
+                        isOpen
+                          ? "rotate-45 text-[#4285F4]"
+                          : "rotate-0 text-neutral-500 group-hover:text-[#111111]"
+                      }`}
+                    >
+                      <Plus className="h-4 w-4" />
                     </span>
                   </button>
 
-                  {isOpen && (
-                    <p className="mt-3 pr-8 text-xs leading-relaxed text-neutral-500 sm:text-[14px]">
-                      {item.answer}
-                    </p>
-                  )}
+                  <div
+                    className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+                      isOpen
+                        ? "grid-rows-[1fr] opacity-100"
+                        : "grid-rows-[0fr] opacity-0"
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                      <p className="pt-3 pr-8 text-xs leading-relaxed text-neutral-500 sm:text-sm">
+                        {item.answer}
+                      </p>
+                    </div>
+                  </div>
                 </div>
               );
             })}
           </div>
         </div>
-      </div>
+      </ScrollReveal>
     </section>
   );
 }

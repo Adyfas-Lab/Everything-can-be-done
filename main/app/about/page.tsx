@@ -5,13 +5,12 @@ import { AboutHeroSection } from "@/components/about/AboutHeroSection";
 import { AboutMissionSection } from "@/components/about/AboutMissionSection";
 import { AboutPrinciplesSection } from "@/components/about/AboutPrinciplesSection";
 import { AboutTeamSection } from "@/components/about/AboutTeamSection";
-import { AboutTrajectorySection } from "@/components/about/AboutTrajectorySection";
 import { Footer } from "@/components/landing/Footer";
 import { Navbar } from "@/components/landing/Navbar";
 
 export const metadata: Metadata = {
-  title: `Tentang ${APP_NAME} — Asisten AI Bisnis untuk UMKM`,
-  description: `Kenali misi, prinsip, tim, dan perjalanan ${APP_NAME} dalam membangun infrastruktur analisis bisnis cerdas untuk pelaku UMKM.`,
+  title: `Tentang ${APP_NAME} — Workspace AI Analisis Bisnis`,
+  description: `Kenali misi, prinsip, dan tim ${APP_NAME} dalam membangun workspace analisis data bisnis yang tetap dikendalikan manusia.`,
 };
 
 export default function AboutPage() {
@@ -23,7 +22,6 @@ export default function AboutPage() {
         <AboutMissionSection />
         <AboutPrinciplesSection />
         <AboutTeamSection />
-        <AboutTrajectorySection />
         <BottomCtaSection />
       </main>
       <Footer />
