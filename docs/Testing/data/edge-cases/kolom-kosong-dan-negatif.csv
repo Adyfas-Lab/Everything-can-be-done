@@ -1,0 +1,9 @@
+tanggal,produk,qty,harga_satuan,diskon,hpp_satuan,status
+2026-01-05,Produk A,2,10000,0,6000,selesai
+,Produk B,,15000,0,9000,selesai
+2026-01-07,,3,8000,0,5000,selesai
+2026-01-08,Produk D,-1,12000,0,7000,retur
+2026-01-09,Produk E,2,-15000,0,6000,selesai
+2026-01-10,Produk F,2,10000,1.5,6000,selesai
+2026-01-11,Produk G,0,8000,0,5000,selesai
+2026-01-12,Produk H,1,0,0,0,selesai

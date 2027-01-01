@@ -1,0 +1,7 @@
+﻿tanggal;produk;qty;harga_satuan;diskon;hpp_satuan;status
+05/01/2026;Kopi Susu;2;Rp75.000;0;Rp25.000;selesai
+06/01/2026;Teh Tarik;3;"Rp18.500,50";0,1;8.000,25;selesai
+07/01/2026;Roti Bakar;1;1.234,56;0;500,00;selesai
+08/01/2026;Kopi Susu;1;(5.000);0;Rp10.000;retur
+09/01/2026;Nasi Goreng;2;Rp 30.000;-;Rp15.000;selesai
+10/01/2026;Es Teh;4;12,000.50;0;3,000.25;selesai

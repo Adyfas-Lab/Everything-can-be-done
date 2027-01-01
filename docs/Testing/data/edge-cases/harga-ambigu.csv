@@ -1,0 +1,4 @@
+order_id,tanggal,produk,qty,harga,harga_jual,harga_beli,status
+ORD-A01,2026-01-05,Produk A,2,10000,10000,6000,selesai
+ORD-A02,2026-01-06,Produk B,1,15000,15000,9000,selesai
+ORD-A03,2026-01-07,Produk A,3,10000,10000,6000,selesai
