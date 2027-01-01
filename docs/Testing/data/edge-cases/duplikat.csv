@@ -1,0 +1,13 @@
+order_id,tanggal,produk,qty,harga_satuan,diskon,hpp_satuan,status
+ORD-D01,2026-01-05,Produk A,2,10000,0,6000,selesai
+ORD-D02,2026-01-06,Produk B,1,15000,0,9000,selesai
+ORD-D03,2026-01-07,Produk C,3,8000,0,5000,selesai
+ORD-D01,2026-01-05,Produk A,2,10000,0,6000,selesai
+ORD-D04,2026-01-08,Produk B,2,15000,0.1,9000,selesai
+ORD-D02,2026-01-06,Produk B,1,15000,0,9000,selesai
+ORD-D05,2026-01-09,Produk D,1,12000,0,7000,selesai
+ORD-D06,2026-01-10,Produk A,4,10000,0,6000,selesai
+ORD-D03,2026-01-07,Produk C,3,8000,0,5000,selesai
+ORD-D07,2026-01-11,Produk E,1,20000,0,11000,selesai
+ORD-D08,2026-01-12,Produk C,2,8000,0.05,5000,selesai
+ORD-D04,2026-01-08,Produk B,2,15000,0.1,9000,selesai

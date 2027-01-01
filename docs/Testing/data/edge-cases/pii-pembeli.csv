@@ -1,0 +1,4 @@
+order_id,tanggal,pembeli,hp,email,alamat,resi,produk,qty,harga_satuan
+ORD-P01,2026-01-05,Budi Pembeli,0812-0000-0001,budi.pembeli@contoh.test,Jl. Contoh No. 1 Jakarta,RESI-UMUM-0001,Produk A,1,10000
+ORD-P02,2026-01-06,Siti Pembeli,0812-0000-0002,siti.pembeli@contoh.test,Jl. Contoh No. 2 Bandung,RESI-UMUM-0002,Produk B,2,15000
+ORD-P03,2026-01-07,Andi Pembeli,0812-0000-0003,andi.pembeli@contoh.test,Jl. Contoh No. 3 Surabaya,RESI-UMUM-0003,Produk A,1,10000
