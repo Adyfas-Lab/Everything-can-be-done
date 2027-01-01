@@ -11,9 +11,9 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "db:check": "drizzle-kit check",
-    "db:seed-accounts": "tsx scripts/seed-accounts.ts",
-    "db:seed-demo": "tsx scripts/seed-demo.ts",
-    "db:setup-checkpointer": "tsx scripts/setup-checkpointer.ts",
+    "db:seed-accounts": "tsx --conditions=react-server scripts/seed-accounts.ts",
+    "db:seed-demo": "tsx --conditions=react-server scripts/seed-demo.ts",
+    "db:setup-checkpointer": "tsx --conditions=react-server scripts/setup-checkpointer.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -35,6 +35,7 @@
     "postgres": "^4.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

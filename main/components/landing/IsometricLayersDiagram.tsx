@@ -42,7 +42,7 @@ export function IsometricLayersDiagram({
         {/* Layer 1: Pertanyaan & Data */}
         <g
           transform={topActive ? "translate(0, 1)" : "translate(0, 6)"}
-          className="transition-all duration-300"
+          className="transition-transform duration-300"
         >
           <polygon
             points="110,16 174,48 110,80 46,48"
@@ -94,7 +94,7 @@ export function IsometricLayersDiagram({
         {/* Layer 2: Periksa & Hitung */}
         <g
           transform={midActive ? "translate(0, 113)" : "translate(0, 118)"}
-          className="transition-all duration-300"
+          className="transition-transform duration-300"
         >
           <polygon
             points="110,16 174,48 110,80 46,48"
@@ -135,7 +135,7 @@ export function IsometricLayersDiagram({
         {/* Layer 3: Kanvas & Perbarui Analisis */}
         <g
           transform={botActive ? "translate(0, 225)" : "translate(0, 230)"}
-          className="transition-all duration-300"
+          className="transition-transform duration-300"
         >
           <polygon
             points="110,16 174,48 110,80 46,48"

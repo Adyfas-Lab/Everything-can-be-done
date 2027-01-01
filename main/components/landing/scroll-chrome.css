@@ -1,0 +1,18 @@
+@keyframes athena-scroll-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  .athena-scroll-progress-bar {
+    animation-name: athena-scroll-progress;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: scroll(root);
+    animation-range: 0% 100%;
+  }
+}

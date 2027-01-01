@@ -70,7 +70,7 @@ export function ThreadList({
                       onDeleteThread(thread.id);
                     }}
                     aria-label={`Hapus percakapan ${thread.title}`}
-                    className="rounded-md p-1 text-ink-muted opacity-0 transition group-hover:opacity-100 hover:bg-surface hover:text-danger focus-visible:opacity-100"
+                    className="rounded-md p-1 text-ink-muted opacity-0 transition group-hover:opacity-100 focus-within:opacity-100 focus-visible:opacity-100 hover:bg-surface hover:text-danger"
                   >
                     <Trash2
                       className="h-4 w-4"

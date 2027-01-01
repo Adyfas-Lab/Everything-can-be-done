@@ -57,19 +57,27 @@ async function UsersTableContent() {
           </p>
         </section>
       ) : (
-        <div className="overflow-x-auto rounded-md border border-[#e4e2dc] bg-white">
+        <div
+          role="region"
+          tabIndex={0}
+          aria-label="Tabel daftar akun dan kuota"
+          className="overflow-x-auto rounded-md border border-[#e4e2dc] bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e]"
+        >
           <table className="w-full min-w-[900px] border-collapse text-left text-sm">
+            <caption className="sr-only">
+              Daftar akun terdaftar beserta kuota dan pemakaian
+            </caption>
             <thead className="border-b border-[#e4e2dc] bg-[#f7f6f2] text-xs font-semibold text-[#52525b]">
               <tr>
-                <th className="px-4 py-3">Email</th>
-                <th className="px-4 py-3">Bergabung</th>
-                <th className="px-4 py-3">Limit token</th>
-                <th className="px-4 py-3">Limit run</th>
-                <th className="px-4 py-3">Maks output</th>
-                <th className="px-4 py-3">Pemakaian hari ini</th>
-                <th className="px-4 py-3">Pemakaian bulan ini</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Aksi</th>
+                <th scope="col" className="px-4 py-3">Email</th>
+                <th scope="col" className="px-4 py-3">Bergabung</th>
+                <th scope="col" className="px-4 py-3">Limit token</th>
+                <th scope="col" className="px-4 py-3">Limit run</th>
+                <th scope="col" className="px-4 py-3">Maks output</th>
+                <th scope="col" className="px-4 py-3">Pemakaian hari ini</th>
+                <th scope="col" className="px-4 py-3">Pemakaian bulan ini</th>
+                <th scope="col" className="px-4 py-3">Status</th>
+                <th scope="col" className="px-4 py-3 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e4e2dc]">

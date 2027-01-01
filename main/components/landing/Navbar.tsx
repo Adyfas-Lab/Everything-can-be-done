@@ -15,11 +15,10 @@ export function Navbar() {
       <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden">
         <Image
           src="/Logo/Logo-White-WithoutText.png"
-          alt={APP_NAME}
+          alt=""
           width={48}
           height={48}
           className="h-full w-full scale-[1.9] object-contain"
-          priority
         />
       </span>
       <span>{APP_NAME}</span>
@@ -50,7 +49,7 @@ async function NavbarAccountActions() {
       )}
       <Link
         href={user ? "/workspace" : "/auth/register"}
-        className="rounded-full bg-[#4688F4] px-3 py-1.5 text-xs font-medium whitespace-nowrap text-white shadow-xs transition-colors hover:bg-[#3B79E5] sm:px-4 sm:text-[13px]"
+        className="rounded-full bg-[#2868D7] px-3 py-1.5 text-xs font-medium whitespace-nowrap text-white shadow-xs transition-colors hover:bg-[#1f56b8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:px-4 sm:text-[13px]"
       >
         {user ? "Workspace" : "Daftar Gratis"}
       </Link>

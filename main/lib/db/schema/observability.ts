@@ -45,6 +45,7 @@ export const agentRuns = pgTable(
     uniqueIndex("agent_runs_one_running_per_thread")
       .on(table.threadId)
       .where(sql`${table.status} = 'running'`),
+    index("agent_runs_thread_idx").on(table.threadId),
     index("agent_runs_workspace_idx").on(
       table.workspaceId,
       desc(table.startedAt),
@@ -87,6 +88,7 @@ export const toolTraces = pgTable(
   },
   (table) => [
     index("tool_traces_run_idx").on(table.runId),
+    index("tool_traces_thread_idx").on(table.threadId),
     index("tool_traces_workspace_idx").on(
       table.workspaceId,
       desc(table.createdAt),
@@ -153,6 +155,7 @@ export const messages = pgTable(
   },
   (table) => [
     index("messages_thread_created_idx").on(table.threadId, table.createdAt),
+    index("messages_run_idx").on(table.runId),
     index("messages_workspace_idx").on(table.workspaceId),
     check(
       "messages_role_check",

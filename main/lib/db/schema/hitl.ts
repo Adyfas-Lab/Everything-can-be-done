@@ -4,6 +4,7 @@ import {
   index,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -72,6 +73,7 @@ export const pendingActions = pgTable(
       table.status,
       desc(table.createdAt),
     ),
+    index("pending_actions_thread_idx").on(table.threadId),
     check(
       "pending_actions_kind_check",
       sql`${table.kind} in ('perbarui_tarif_potongan', 'usulkan_harga_baru', 'buat_draf_komplain')`,
@@ -189,8 +191,21 @@ export const auditLogs = pgTable(
   ],
 );
 
+export const chatCleanup = pgTable(
+  "chat_cleanup",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    target: text("target").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.kind, table.target] })],
+);
+
 export type ThreadRow = typeof threads.$inferSelect;
 export type PendingActionRow = typeof pendingActions.$inferSelect;
 export type ApprovalDecisionRow = typeof approvalDecisions.$inferSelect;
 export type DraftRow = typeof drafts.$inferSelect;
 export type AuditLogRow = typeof auditLogs.$inferSelect;
+export type ChatCleanupRow = typeof chatCleanup.$inferSelect;

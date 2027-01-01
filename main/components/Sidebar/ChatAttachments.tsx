@@ -148,7 +148,7 @@ export function AttachmentChips({
             <div className="truncate text-[11px] font-medium text-[#17191c]">
               {item.file.name}
             </div>
-            <div className="text-[10px] text-[#8c95a0]">
+            <div className="text-[10px] text-[#5f6874]">
               {formatFileSize(item.file.size)}
             </div>
           </div>
@@ -158,7 +158,7 @@ export function AttachmentChips({
             disabled={disabled}
             onClick={() => onRemove(item.id)}
             aria-label={`Hapus lampiran ${item.file.name}`}
-            className="grid h-5 w-5 shrink-0 place-items-center rounded text-[#8c95a0] transition hover:bg-white hover:text-[#be123c] disabled:opacity-40"
+            className="grid h-6 w-6 min-h-6 min-w-6 shrink-0 place-items-center rounded text-[#5f6874] transition hover:bg-white hover:text-[#be123c] disabled:opacity-40 max-md:min-h-11 max-md:min-w-11"
           >
             <X className="h-3 w-3" aria-hidden="true" />
           </button>

@@ -1,3 +1,5 @@
+import { hasValidAudioMagicBytes } from "@/app/api/_lib/audio";
+import { checkSlidingWindowRateLimit } from "@/app/api/_lib/rate-limit";
 import { apiErrorToResponse, AppApiError } from "@/lib/api-error";
 import { checkSameOrigin, requireUser } from "@/lib/auth/server";
 import { resolveAccountContext } from "@/lib/db/services/account";
@@ -70,14 +72,36 @@ export async function POST(request: Request) {
     return apiErrorToResponse(err);
   }
 
+  let userId = "";
   try {
     const user = await requireUser();
+    userId = user.id;
     const context = await resolveAccountContext(user);
     if (!context.limits.isActive) {
       throw new AppApiError("ACCOUNT_INACTIVE", "Account is inactive.", 403);
     }
   } catch (err) {
     return apiErrorToResponse(err);
+  }
+
+  const rate = checkSlidingWindowRateLimit({
+    key: `voice-transcribe:${userId}`,
+    limit: 20,
+    windowMs: 60_000,
+  });
+  if (!rate.ok) {
+    return Response.json(
+      {
+        error: {
+          code: "RATE_LIMITED",
+          message: "Terlalu banyak permintaan suara. Coba lagi dalam 1 menit.",
+        },
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rate.retryAfterSeconds) },
+      },
+    );
   }
 
   let formData: FormData;
@@ -107,6 +131,10 @@ export async function POST(request: Request) {
   const mimeType = resolveAudioMime(file, providedName);
 
   if (!mimeType) {
+    return sttErrorResponse("INVALID_AUDIO", INVALID_AUDIO_MESSAGE, 400);
+  }
+  const headerBytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  if (!hasValidAudioMagicBytes(headerBytes)) {
     return sttErrorResponse("INVALID_AUDIO", INVALID_AUDIO_MESSAGE, 400);
   }
   const filename = providedName || fallbackFilename(mimeType);

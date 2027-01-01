@@ -74,22 +74,25 @@ async function uploadCanvasFile(
 
 function useEnteringIds(ids: string[]) {
   const seenRef = useRef<Set<string> | null>(null);
-  const timersRef = useRef<number[]>([]);
   const [entering, setEntering] = useState<Set<string>>(() => new Set());
+  const idsKey = ids.join("\0");
 
   useEffect(() => {
+    const currentIds = idsKey ? idsKey.split("\0") : [];
     if (seenRef.current === null) {
-      seenRef.current = new Set(ids);
-      if (ids.length === 0) return;
-      const raf = requestAnimationFrame(() => setEntering(new Set(ids)));
+      seenRef.current = new Set(currentIds);
+      if (currentIds.length === 0) return;
+      const raf = requestAnimationFrame(() => setEntering(new Set(currentIds)));
       const timer = window.setTimeout(
         () => setEntering(new Set()),
         ENTER_DURATION_MS,
       );
-      timersRef.current.push(timer);
-      return () => cancelAnimationFrame(raf);
+      return () => {
+        cancelAnimationFrame(raf);
+        window.clearTimeout(timer);
+      };
     }
-    const fresh = ids.filter((id) => !seenRef.current!.has(id));
+    const fresh = currentIds.filter((id) => !seenRef.current!.has(id));
     if (fresh.length === 0) return;
     fresh.forEach((id) => seenRef.current!.add(id));
     const raf = requestAnimationFrame(() => {
@@ -102,20 +105,15 @@ function useEnteringIds(ids: string[]) {
     const timer = window.setTimeout(() => {
       setEntering((prev) => {
         const next = new Set(prev);
-        fresh.forEach((id) => next.delete(id));
+        currentIds.forEach((id) => next.delete(id));
         return next;
       });
     }, ENTER_DURATION_MS);
-    timersRef.current.push(timer);
-    return () => cancelAnimationFrame(raf);
-  }, [ids]);
-
-  useEffect(
-    () => () => {
-      timersRef.current.forEach((timer) => window.clearTimeout(timer));
-    },
-    [],
-  );
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [idsKey]);
 
   return entering;
 }

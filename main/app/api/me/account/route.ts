@@ -55,7 +55,16 @@ export async function DELETE(request: Request) {
     const user = await requireUser(),
       { workspaceId } = await resolveAccountContext(user),
       sql = getSqlClient();
-    const body = await request.json();
+    let body: { confirm?: unknown; revision?: unknown };
+    try {
+      const parsed = await request.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("not-object");
+      }
+      body = parsed as { confirm?: unknown; revision?: unknown };
+    } catch {
+      throw new AppApiError("INVALID_JSON", "Invalid JSON body.", 400);
+    }
     await sql.begin(async (tx) => {
       await tx`select id from workspaces where id=${workspaceId} for update`;
       const rows =
@@ -78,19 +87,82 @@ export async function DELETE(request: Request) {
       await tx`delete from pending_actions where workspace_id=${workspaceId} and thread_id is not null and status='diusulkan'`;
       await tx`delete from threads where workspace_id=${workspaceId}`;
     });
-    for (const row of await sql`select kind,target from chat_cleanup where user_id=${user.id}`) {
+    const CLEANUP_BATCH_SIZE = 100;
+    const claimed = await sql<{ kind: string; target: string }[]>`
+      delete from chat_cleanup c
+      where (c.user_id, c.kind, c.target) in (
+        select user_id, kind, target
+        from chat_cleanup
+        where user_id = ${user.id}
+        limit ${CLEANUP_BATCH_SIZE}
+        for update skip locked
+      )
+      returning c.kind, c.target
+    `;
+
+    const requeue: Array<{ kind: string; target: string }> = [];
+    const fileTargets: string[] = [];
+
+    for (const row of claimed) {
       if (row.kind === "memory") {
-        clearThreadQueryCache(row.target);
-        await getCheckpointer().deleteThread(row.target);
+        try {
+          clearThreadQueryCache(row.target);
+          await getCheckpointer().deleteThread(row.target);
+        } catch (err) {
+          console.warn("[ACCOUNT_CLEANUP_MEMORY_FAILED]", {
+            userId: user.id,
+            target: row.target,
+            reason: err instanceof Error ? err.message : "unknown",
+          });
+          requeue.push(row);
+        }
+      } else if (row.target.startsWith(workspaceId + "/")) {
+        fileTargets.push(row.target);
       } else {
-        if (!row.target.startsWith(workspaceId + "/"))
-          throw new Error("Invalid path");
-        const { error } = await createAdminClient()
-          .storage.from(BUSINESS_FILES_BUCKET)
-          .remove([row.target]);
-        if (error) throw error;
+        console.warn("[ACCOUNT_CLEANUP_INVALID_PATH]", {
+          userId: user.id,
+          target: row.target,
+        });
       }
-      await sql`delete from chat_cleanup where user_id=${user.id} and kind=${row.kind} and target=${row.target}`;
+    }
+
+    if (fileTargets.length > 0) {
+      try {
+        const storage = createAdminClient().storage.from(BUSINESS_FILES_BUCKET);
+        for (let i = 0; i < fileTargets.length; i += CLEANUP_BATCH_SIZE) {
+          const batch = fileTargets.slice(i, i + CLEANUP_BATCH_SIZE);
+          const { error } = await storage.remove(batch);
+          if (error) {
+            console.warn("[ACCOUNT_CLEANUP_STORAGE_FAILED]", {
+              userId: user.id,
+              count: batch.length,
+              reason: error.message,
+            });
+            for (const target of batch) {
+              requeue.push({ kind: "file", target });
+            }
+          }
+        }
+      } catch (err) {
+        console.warn("[ACCOUNT_CLEANUP_STORAGE_FAILED]", {
+          userId: user.id,
+          count: fileTargets.length,
+          reason: err instanceof Error ? err.message : "unknown",
+        });
+        for (const target of fileTargets) {
+          requeue.push({ kind: "file", target });
+        }
+      }
+    }
+
+    if (requeue.length > 0) {
+      for (const item of requeue) {
+        await sql`
+          insert into chat_cleanup (user_id, kind, target)
+          values (${user.id}, ${item.kind}, ${item.target})
+          on conflict do nothing
+        `.catch(() => {});
+      }
     }
     return Response.json({ ok: true });
   } catch (e) {

@@ -152,14 +152,10 @@ export function WelcomeComposer({
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onKeyDown={(event) => {
-          if (
-            event.key === "Enter" &&
-            !event.shiftKey &&
-            !event.nativeEvent.isComposing
-          ) {
-            event.preventDefault();
-            void submit();
-          }
+          if (event.key !== "Enter" || event.shiftKey) return;
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          event.preventDefault();
+          void submit();
         }}
         placeholder={focused ? "Tulis pesan…" : "Contoh: "}
         rows={3}

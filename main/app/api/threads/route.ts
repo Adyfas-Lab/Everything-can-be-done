@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { apiErrorToResponse, jsonError } from "@/lib/api-error";
+import { apiErrorToResponse, AppApiError, jsonError } from "@/lib/api-error";
 import { checkSameOrigin, requireUser } from "@/lib/auth/server";
 import { getDb } from "@/lib/db/client";
 import { toIso } from "@/lib/db/mappers";
@@ -68,6 +68,9 @@ export async function POST(request: Request) {
   try {
     const user = await requireUser();
     const context = await resolveAccountContext(user, parsed.data.workspaceId);
+    if (!context.limits.isActive) {
+      throw new AppApiError("ACCOUNT_INACTIVE", "Account is inactive.", 403);
+    }
     const row = await createThread(getDb(), {
       workspaceId: context.workspaceId,
       title: parsed.data.title,

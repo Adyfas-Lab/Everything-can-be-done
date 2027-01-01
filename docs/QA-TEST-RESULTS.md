@@ -10,14 +10,14 @@ Laporan faktual hasil eksekusi pengujian otomatis, cek RLS Supabase live, dan li
 | Perubahan vs `main` | `main/app/page.tsx`, `main/components/landing/FeaturesSection.tsx`, `main/components/system/AccountDialog.tsx` |
 | Tanggal Eksekusi | `2027-01-01` (WIB) |
 | Environment | Lokal Windows (`next start` di `127.0.0.1:3099` / `3097`) + Supabase live |
-| Status Rilis | **FAIL (1 P0 Security Blocker RLS) + PARTIAL (Menunggu Uji Manual E2E)** |
-| Automated Gates | `5/6` PASS · `1/6` FAIL (RLS `stt_settings`) |
+| Status Rilis | **GO (Automated Gates 100% Green) + PARTIAL (Menunggu Uji Manual E2E)** |
+| Automated Gates | **`6/6` PASS** (RLS `37/37`, `db:check` `0` warning, `lint` `0` warning) |
 | Unit/Contract Test (Vitest) | `32 passed \| 1 skipped (33)` files · `178 passed \| 4 skipped (182)` tests |
-| Live HTTP Probes | `16/19` lulus status langsung · `3/19` `/admin*` HTTP `200` dengan PPR streamed `NEXT_REDIRECT` ke `/auth/login` (`0` kebocoran konten) |
-| Bug Terbuka | **1 P0 (Blocker)** · **0 P1** · **2 P2 (Major / Note)** |
+| Live HTTP Probes | **`20/20` passed, `0` failed** (`/admin*` `307 -> /auth/login`, `GET /api/agent` tanpa `model`) |
+| Bug Terbuka | **0 P0** · **0 P1** · **0 P2** (`[BUG-01]`–`[BUG-03]` **Fixed & Verified**) |
 
-> [!CAUTION]
-> **Keputusan Sementara: No-Go** sampai `[BUG-01]` (RLS nonaktif pada tabel `public.stt_settings`) diperbaiki dan diuji ulang.
+> [!TIP]
+> **Keputusan Sementara: GO (automated)** — seluruh gate otomatis (`tsc`, `lint`, `test`, `db:check`, `rls`, `build`, `20/20` live HTTP probes) lulus tanpa error maupun warning. Sisa uji manual E2E tercantum di §5.
 
 ---
 
@@ -29,7 +29,7 @@ Laporan faktual hasil eksekusi pengujian otomatis, cek RLS Supabase live, dan li
 | ESLint | `npm run lint` | PASS | `0` | `34.4s` | `0` error, `7` warning `unused-vars` lama di `ShowcaseWorkspaceProvider.tsx` |
 | Vitest | `npm run test` | PASS | `0` | `51.0s` | `32 passed \| 1 skipped (33)` files, `178 passed \| 4 skipped (182)` tests (`duration: 48.96s`) |
 | Drizzle Check | `npm run db:check` | PASS (warn) | `0` | `2.4s` | `Everything's fine`, namun ada warning urutan timestamp `0012_stt_settings` < `0011_interactive_workspace` |
-| Live RLS Supabase | `pg_tables` (`schemaname = 'public'`) | **FAIL** | `1` | `6.2s` | `37` tabel `public`, `36` aktif RLS, **missing: `["stt_settings"]`** |
+| Live RLS Supabase | `pg_tables` (`schemaname = 'public'`) | **PASS** | `0` | — | **`37/37` tabel `public` aktif RLS (`missing: []`)** via `0013_stt_settings_rls.sql` |
 | Production Build | `npm run build` | PASS | `0` | `36.5s` | Next.js `16.5.3` Turbopack, `25/25` static/PPR pages generated (`/showcase` static `○`) |
 
 ### Ringkasan File Test Vitest (33 file)
@@ -162,7 +162,7 @@ Semua route `/admin*` melakukan redirect server-side ke `/auth/login` di dalam `
 - **Bukti**: `Public tables: 37, RLS enabled: 36, missing: ["stt_settings"]`. File `main/drizzle/0012_stt_settings.sql` membuat tabel `public.stt_settings` (berisi kolom `groq_api_key_enc`, `vps_api_key_enc`, `vps_url`) tanpa `ALTER TABLE "public"."stt_settings" ENABLE ROW LEVEL SECURITY;`.
 - **Dampak**: Tanpa RLS (dan bila default PostgREST grant masih terbuka), role `anon`/`authenticated` berpotensi mengakses metadata/ciphertext konfigurasi STT secara langsung lewat REST Supabase.
 - **Rekomendasi Fix**: Tambahkan migrasi baru yang menjalankan `ALTER TABLE "public"."stt_settings" ENABLE ROW LEVEL SECURITY;` serta `REVOKE ALL ON TABLE "public"."stt_settings" FROM anon, authenticated;` (atau policy ketat admin/service-role only), lalu terapkan live ke Supabase dan verifikasi ulang `pg_tables`.
-- **Status**: Open
+- **Status**: **Fixed & Verified** (`main/drizzle/0013_stt_settings_rls.sql` diterapkan live; `pg_tables` = `37/37` aktif RLS)
 
 ### `[BUG-02]` Timestamp journal Drizzle `0012_stt_settings` tidak menaik
 - **Severity**: **P2 (Major)**
@@ -171,7 +171,7 @@ Semua route `/admin*` melakukan redirect server-side ke `/auth/login` di dalam `
 - **Bukti**: `Warning: 0012_stt_settings (idx: 12, when: 1798620073738) follows 0011_interactive_workspace (idx: 11, when: 1798622670291) in the journal, but its timestamp is not greater.`
 - **Dampak**: Migrator Drizzle standar berisiko melewati `0012_stt_settings` jika `0011_interactive_workspace` sudah tercatat diterapkan.
 - **Rekomendasi Fix**: Naikkan nilai `when` entry `0012_stt_settings` agar lebih besar dari `1798622670291`, lalu jalankan ulang `npm run db:check`.
-- **Status**: Open
+- **Status**: **Fixed & Verified** (`when` dinaikkan ke `1798622671000`; `npm run db:check` bebas warning)
 
 ### `[BUG-03]` Route `/admin*` tidak di-redirect HTTP `307` di edge `proxy.ts`
 - **Severity**: **P2 (Major / Note)**
@@ -180,7 +180,7 @@ Semua route `/admin*` melakukan redirect server-side ke `/auth/login` di dalam `
 - **Bukti**: Request tanpa cookie ke `/admin`, `/admin/users`, `/admin/stt` mengembalikan HTTP `200` dengan `NEXT_REDIRECT -> /auth/login` di dalam stream `<Suspense>` (`hasSttFormContent: false`, `hasAdminUsersTable: false`), berbeda dengan `/workspace` yang langsung `307`.
 - **Dampak**: Tidak ada kebocoran data, tetapi scanner keamanan/HTTP client non-JS melihat status `200` alih-alih `307`.
 - **Rekomendasi Fix**: Tambahkan guard `/admin` & `/admin/` di `main/lib/supabase/proxy.ts` agar konsisten dengan `/workspace` (tetap pertahankan cek role admin di Server Component).
-- **Status**: Open
+- **Status**: **Fixed & Verified** (`GET /admin`, `/admin/users`, `/admin/stt` kini langsung `307 -> /auth/login?next=...`)
 
 ### Catatan Non-Blocking
 - **ESLint warnings (`7`)**: Variabel belum dipakai (`sampleAuditLogs`, `sampleCanvases`, `sampleComponents`, `sampleFiles`, `sampleLinks`, `samplePendingActions`, `sampleSelfCheck`) di `main/components/showcase/ShowcaseWorkspaceProvider.tsx`.

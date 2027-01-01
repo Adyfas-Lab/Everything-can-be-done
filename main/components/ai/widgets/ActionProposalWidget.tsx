@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { ActionProposalWidgetProps } from "@/lib/ai-ui/schemas";
 import type { PendingAction } from "@/lib/analysis/types";
 import { WidgetCardShell } from "./WidgetState";
@@ -34,6 +34,7 @@ export function ActionProposalWidget({
   loading,
   error,
 }: ActionProposalWidgetProps) {
+  const editInputPrefix = useId();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState<string>("");
   const [editKey, setEditKey] = useState<string>("");
@@ -127,14 +128,18 @@ export function ActionProposalWidget({
 
               {isEditing && (
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <label className="text-xs font-medium text-ink-secondary">
+                  <label
+                    htmlFor={`${editInputPrefix}-${item.id}`}
+                    className="text-xs font-medium text-ink-secondary"
+                  >
                     {humanizeKey(editKey)}
                   </label>
                   <input
+                    id={`${editInputPrefix}-${item.id}`}
                     type="text"
                     value={editValue}
                     onChange={(e) => setEditValue(e.target.value)}
-                    className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+                    className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-hover"
                   />
                   <button
                     type="button"

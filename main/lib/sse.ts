@@ -47,14 +47,21 @@ function parseSseFrame(rawFrame: string): AgentSseEvent | null {
   }
 }
 
+export type StreamAgentSseOptions = {
+  signal?: AbortSignal;
+};
+
 export async function streamAgentSse(
   payload: AgentStreamPayload,
   onEvent: (ev: AgentSseEvent) => void,
+  options?: StreamAgentSseOptions,
 ): Promise<void> {
+  const signal = options?.signal;
   const response = await fetch("/api/agent/stream", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+    signal,
   });
 
   if (!response.ok) {
@@ -78,26 +85,44 @@ export async function streamAgentSse(
   }
 
   const reader = response.body.getReader();
+  const onAbort = () => {
+    void reader.cancel().catch(() => {});
+  };
+  if (signal) {
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
+  }
+
   const decoder = new TextDecoder();
   let buffer = "";
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
+  try {
+    while (true) {
+      if (signal?.aborted) break;
+      const { done, value } = await reader.read();
+      if (done || signal?.aborted) break;
 
-    buffer += decoder.decode(value, { stream: true });
-    let separatorIdx = buffer.indexOf("\n\n");
+      buffer += decoder.decode(value, { stream: true });
+      let separatorIdx = buffer.indexOf("\n\n");
 
-    while (separatorIdx !== -1) {
-      const frame = buffer.slice(0, separatorIdx);
-      buffer = buffer.slice(separatorIdx + 2);
-      dispatch(frame);
-      separatorIdx = buffer.indexOf("\n\n");
+      while (separatorIdx !== -1) {
+        const frame = buffer.slice(0, separatorIdx);
+        buffer = buffer.slice(separatorIdx + 2);
+        dispatch(frame);
+        separatorIdx = buffer.indexOf("\n\n");
+      }
     }
-  }
 
-  buffer += decoder.decode();
-  if (buffer.trim()) {
-    dispatch(buffer);
+    if (!signal?.aborted) {
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        dispatch(buffer);
+      }
+    }
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
   }
 }

@@ -6,11 +6,15 @@ import {
   getWorkspaceDatasetMetasByIds,
   loadDatasetsRowsByIds,
 } from "@/lib/db/repositories/generic-datasets";
-import { loadWorkspaceData } from "@/lib/db/repositories/workspaces";
+import {
+  loadWorkspaceData,
+  type DbOrTx,
+} from "@/lib/db/repositories/workspaces";
 import { log } from "@/lib/observability/log";
 
 async function loadBoundDatasetsForComponents(
   ws: WorkspaceData,
+  db: DbOrTx = getDb(),
 ): Promise<Map<string, BoundDataset>> {
   const datasetIds = Array.from(
     new Set(
@@ -22,7 +26,6 @@ async function loadBoundDatasetsForComponents(
   const map = new Map<string, BoundDataset>();
   if (datasetIds.length === 0) return map;
 
-  const db = getDb();
   const [metas, rowsMap] = await Promise.all([
     getWorkspaceDatasetMetasByIds(db, ws.workspaceId, datasetIds),
     loadDatasetsRowsByIds(db, ws.workspaceId, datasetIds),
@@ -91,10 +94,17 @@ export async function loadWorkspaceSnapshot(
   options: { threadId?: string | null } = {},
 ) {
   const startMs = performance.now();
-  const ws = await loadWorkspaceData(getDb(), workspaceId, {
-    threadId: options.threadId,
-  });
-  const boundDatasets = await loadBoundDatasetsForComponents(ws);
+  const { ws, boundDatasets } = await getDb().transaction(
+    async (tx) => {
+      const ws = await loadWorkspaceData(tx, workspaceId, {
+        inTransaction: true,
+        threadId: options.threadId,
+      });
+      const boundDatasets = await loadBoundDatasetsForComponents(ws, tx);
+      return { ws, boundDatasets };
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
   const snapshot = buildWorkspaceSnapshot(ws, boundDatasets);
   log.debug("hydrate", {
     workspace_id: workspaceId,

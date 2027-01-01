@@ -1,6 +1,8 @@
 import { agentRuns } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
 import { getThreadPendingInterrupts } from "@/lib/agent";
+import { getCheckpointer } from "@/lib/agent/checkpointer";
+import { clearThreadQueryCache } from "@/lib/agent/snapshot";
 import { latestFollowup } from "@/lib/db/repositories/runs";
 import { z } from "zod";
 import { apiErrorToResponse, AppApiError } from "@/lib/api-error";
@@ -116,14 +118,46 @@ export async function DELETE(
     if (!parsedId.success) {
       throw new AppApiError("VALIDATION_ERROR", "Invalid threadId.", 400);
     }
-    const deleted = await deleteOwnedThread(
-      getDb(),
-      account.workspaceId,
-      parsedId.data,
-    );
+    const deleted = await getDb().transaction(async (tx) => {
+      const [running] = await tx
+        .select({ id: agentRuns.id })
+        .from(agentRuns)
+        .where(
+          and(
+            eq(agentRuns.workspaceId, account.workspaceId),
+            eq(agentRuns.threadId, parsedId.data),
+            eq(agentRuns.status, "running"),
+          ),
+        )
+        .limit(1);
+      if (running) {
+        throw new AppApiError(
+          "RUN_IN_PROGRESS",
+          "Percakapan masih memproses analisis. Tunggu hingga selesai sebelum menghapus.",
+          409,
+        );
+      }
+      return deleteOwnedThread(tx, account.workspaceId, parsedId.data);
+    });
     if (!deleted) {
       throw new AppApiError("THREAD_NOT_FOUND", "Conversation not found.", 404);
     }
+    try {
+      clearThreadQueryCache(parsedId.data);
+    } catch (err) {
+      console.warn("[THREAD_CACHE_CLEAR_FAILED]", {
+        threadId: parsedId.data,
+        reason: err instanceof Error ? err.message : "unknown",
+      });
+    }
+    await getCheckpointer()
+      .deleteThread(parsedId.data)
+      .catch((err) => {
+        console.warn("[THREAD_CHECKPOINTER_DELETE_FAILED]", {
+          threadId: parsedId.data,
+          reason: err instanceof Error ? err.message : "unknown",
+        });
+      });
     return Response.json({ ok: true, id: parsedId.data });
   } catch (err) {
     return apiErrorToResponse(err);

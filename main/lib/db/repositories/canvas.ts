@@ -3,9 +3,9 @@ import { and, asc, eq, or } from "drizzle-orm";
 import {
   canvasComponents,
   canvasLinks,
+  type CanvasBaseRow,
   type CanvasComponentRow,
   type CanvasLinkRow,
-  type CanvasRow,
 } from "@/lib/db/schema";
 import type { DbOrTx, DbTx } from "./workspaces";
 
@@ -13,7 +13,7 @@ export async function listFrames(
   db: DbOrTx,
   workspaceId: string,
   options: { threadId?: string } = {},
-): Promise<CanvasRow[]> {
+): Promise<CanvasBaseRow[]> {
   return db
     .select()
     .from(canvases)
@@ -32,7 +32,7 @@ export async function findFrameById(
   db: DbOrTx,
   workspaceId: string,
   canvasId: string,
-): Promise<CanvasRow | null> {
+): Promise<CanvasBaseRow | null> {
   const [row] = await db
     .select()
     .from(canvases)
@@ -51,7 +51,7 @@ export async function insertFrame(
     position: number;
     createdBy: string | null;
   },
-): Promise<CanvasRow> {
+): Promise<CanvasBaseRow> {
   const [row] = await tx
     .insert(canvases)
     .values({

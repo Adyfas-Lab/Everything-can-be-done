@@ -2204,9 +2204,7 @@ export function ShowcaseClient() {
                 <li>
                   <strong>Sidebar/sidebarFeaturePanels.tsx</strong> dan
                   <strong> sidebar-types.ts</strong> adalah WIP yang belum
-                  dilacak git; tidak ditampilkan. Barrel
-                  <strong> sidebarMessageListt.tsx</strong> hanya re-export dari
-                  SidebarMessageList dan WorkspaceSidebar yang sudah tampil.
+                  dilacak git; tidak ditampilkan.
                 </li>
                 <li>
                   <strong>system/EmptyState.tsx</strong>,

@@ -2,6 +2,8 @@ import type { ChartConfiguration, ChartType } from "chart.js";
 import type { ChartModel } from "@/lib/ai-ui/chart-spec";
 import { formatCompactRupiah, formatMetricValue } from "@/lib/ai-ui/format";
 
+export type ChartDataValue = number | [number, number] | null;
+
 export type ChartThemePalette = {
   ink: string;
   inkSecondary: string;
@@ -48,7 +50,7 @@ export function buildChartConfiguration(
     reducedMotion?: boolean;
     showLegend?: boolean;
   },
-): ChartConfiguration<ChartType> {
+): ChartConfiguration<ChartType, ChartDataValue[]> {
   const palette = options?.palette ?? DEFAULT_CHART_PALETTE;
   const reducedMotion = Boolean(options?.reducedMotion);
   const showLegend = options?.showLegend ?? model.series.length > 1;
@@ -71,7 +73,7 @@ export function buildChartConfiguration(
         datasets: [
           {
             label: "Varians",
-            data: ranges as unknown as number[],
+            data: ranges,
             backgroundColor: colors,
             borderRadius: 4,
             borderSkipped: false,

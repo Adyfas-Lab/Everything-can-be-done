@@ -15,9 +15,8 @@ export async function GET() {
   }
 
   const { url, publishableKey } = getSupabaseEnv();
-  let host = "";
   try {
-    host = new URL(url).host;
+    new URL(url);
   } catch {
     return Response.json(
       { status: "error", configured: true, error: "Format NEXT_PUBLIC_SUPABASE_URL tidak valid." },
@@ -37,10 +36,9 @@ export async function GET() {
         {
           status: "error",
           configured: true,
-          host,
           authHealthy: false,
           authStatus: authRes.status,
-          error: `Supabase Auth health check mengembalikan HTTP ${authRes.status}.`,
+          error: "Supabase Auth health check gagal.",
         },
         { status: 502 },
       );
@@ -52,15 +50,17 @@ export async function GET() {
     return Response.json({
       status: "ok",
       configured: true,
-      host,
       authHealthy: true,
       authenticated: Boolean(!sessionError && data?.claims?.sub),
     });
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Gagal terhubung ke Supabase.";
+  } catch {
     return Response.json(
-      { status: "error", configured: true, host, authHealthy: false, error: message },
+      {
+        status: "error",
+        configured: true,
+        authHealthy: false,
+        error: "Gagal terhubung ke Supabase.",
+      },
       { status: 503 },
     );
   }

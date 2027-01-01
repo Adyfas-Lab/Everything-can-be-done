@@ -57,7 +57,7 @@ function StepCard({
       type="button"
       onClick={onSelect}
       onMouseEnter={onSelect}
-      className={`w-full rounded-xl p-4 text-left transition-all duration-300 ${
+      className={`w-full rounded-xl p-4 text-left transition-[background-color,box-shadow] duration-300 ${
         active
           ? "bg-white shadow-[0_8px_28px_rgba(66,133,244,0.1)] ring-1 ring-[#4285F4]/25"
           : "hover:bg-white/60"
@@ -76,7 +76,7 @@ function StepCard({
         />
         <span
           className={`font-mono text-[11px] font-medium transition-colors ${
-            active ? "text-[#4285F4]" : "text-neutral-400"
+            active ? "text-[#2868D7]" : "text-neutral-600"
           }`}
         >
           {step.number}

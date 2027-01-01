@@ -138,10 +138,10 @@ function toLimitDto(row: UserLimit) {
 export async function getUsageSummary(
   userId: string,
   now = new Date(),
+  db: import("./workspaces").DbOrTx = getDb(),
 ): Promise<UsageSummary> {
   const day = jakartaDay(now);
   const monthStart = jakartaMonthStart(day);
-  const db = getDb();
 
   const [row] = await db
     .select({

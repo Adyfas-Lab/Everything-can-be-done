@@ -10,10 +10,12 @@ const ServerEnvSchema = z.object({
   DATABASE_URL: z.string().url().optional(),
   DIRECT_URL: z.string().url().optional(),
   CHECKPOINTER_DATABASE_URL: z.string().url().optional(),
+  DATABASE_CA_CERT: z.string().min(1).optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
   DEEPSEEK_API_KEY: z.string().min(1).optional(),
   DEEPSEEK_MODEL: z.string().min(1).default("deepseek-chat"),
   DEEPSEEK_BASE_URL: z.string().url().default("https://api.deepseek.com"),
+  STT_ALLOW_PRIVATE_HOSTS: z.string().optional(),
   ATHENA_LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 });
 
@@ -69,12 +71,16 @@ export function getServerEnv() {
     CHECKPOINTER_DATABASE_URL: emptyToUndefined(
       process.env.CHECKPOINTER_DATABASE_URL,
     ),
+    DATABASE_CA_CERT: emptyToUndefined(process.env.DATABASE_CA_CERT),
     SUPABASE_SERVICE_ROLE_KEY: emptyToUndefined(
       process.env.SUPABASE_SERVICE_ROLE_KEY,
     ),
     DEEPSEEK_API_KEY: emptyToUndefined(process.env.DEEPSEEK_API_KEY),
     DEEPSEEK_MODEL: emptyToUndefined(process.env.DEEPSEEK_MODEL),
     DEEPSEEK_BASE_URL: emptyToUndefined(process.env.DEEPSEEK_BASE_URL),
+    STT_ALLOW_PRIVATE_HOSTS: emptyToUndefined(
+      process.env.STT_ALLOW_PRIVATE_HOSTS,
+    ),
     ATHENA_LOG_LEVEL: emptyToUndefined(process.env.ATHENA_LOG_LEVEL),
   });
 

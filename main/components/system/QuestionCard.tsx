@@ -89,13 +89,23 @@ export function QuestionCard({
 
       {!question.decision_id?.startsWith("records:") &&
         !question.decision_id?.startsWith("source:") && (
-          <div className="mt-3 flex items-center gap-1.5">
+          <form
+            className="mt-3 flex items-center gap-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (disabled || !customInput.trim()) return;
+              void onAnswer(customInput.trim());
+              setCustomInput("");
+            }}
+          >
             <input
               type="text"
+              aria-label="Jawaban klarifikasi"
               value={customInput}
               disabled={disabled}
               onChange={(e) => setCustomInput(e.target.value)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === "Enter" && customInput.trim()) {
                   e.preventDefault();
                   void onAnswer(customInput.trim());
@@ -103,21 +113,16 @@ export function QuestionCard({
                 }
               }}
               placeholder="Atau tulis jawaban..."
-              className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 text-[13px] text-ink placeholder:text-ink-muted outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
+              className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 text-[13px] text-ink placeholder:text-ink-muted focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-hover"
             />
             <button
-              type="button"
+              type="submit"
               disabled={disabled || !customInput.trim()}
-              onClick={() => {
-                if (!customInput.trim()) return;
-                void onAnswer(customInput.trim());
-                setCustomInput("");
-              }}
               className="h-8 rounded-lg bg-accent-hover px-3 text-xs font-medium text-white transition-colors hover:bg-accent-strong disabled:opacity-40"
             >
               Kirim
             </button>
-          </div>
+          </form>
         )}
     </div>
   );

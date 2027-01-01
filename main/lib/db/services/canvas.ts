@@ -40,6 +40,7 @@ import {
   updateComponentRow,
 } from "@/lib/db/repositories/canvas";
 import { insertCanvasRevision } from "@/lib/db/repositories/revisions";
+import { getWorkspaceDatasetMeta } from "@/lib/db/repositories/generic-datasets";
 import { lockWorkspace } from "@/lib/db/repositories/workspaces";
 import { log } from "@/lib/observability/log";
 
@@ -404,6 +405,17 @@ export async function addComponentService(params: {
       );
     }
 
+    if (datasetId) {
+      const ds = await getWorkspaceDatasetMeta(tx, params.workspaceId, datasetId);
+      if (!ds) {
+        throw new AppApiError(
+          "DATASET_NOT_FOUND",
+          `Dataset "${datasetId}" not found in workspace.`,
+          404,
+        );
+      }
+    }
+
     const existing = await listComponentsByCanvas(
       tx,
       params.workspaceId,
@@ -584,6 +596,17 @@ export async function updateComponentService(params: {
         ? params.patch.provenance
         : (existing.provenance as Record<string, unknown>) ?? {};
     validateSourceForType(nextType, nextSourceKey, nextDatasetId);
+
+    if (nextDatasetId) {
+      const ds = await getWorkspaceDatasetMeta(tx, params.workspaceId, nextDatasetId);
+      if (!ds) {
+        throw new AppApiError(
+          "DATASET_NOT_FOUND",
+          `Dataset "${nextDatasetId}" not found in workspace.`,
+          404,
+        );
+      }
+    }
 
     let nextProps = (existing.props as Record<string, unknown>) ?? {};
     if (params.patch.props !== undefined) {

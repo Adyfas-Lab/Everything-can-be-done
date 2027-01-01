@@ -29,9 +29,9 @@ import {
   saveFileMappingAndRows,
 } from "@/lib/db/repositories/files";
 import { upsertProductsFromSalesRows } from "@/lib/db/repositories/products";
-import { loadWorkspaceData, lockWorkspace } from "@/lib/db/repositories/workspaces";
-import { fileMappings } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { lockWorkspace } from "@/lib/db/repositories/workspaces";
+import { fileMappings, products, salesRows } from "@/lib/db/schema";
+import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import {
   createSupabaseFileStorage,
   type FileStorageAdapter,
@@ -338,19 +338,29 @@ export async function applyColumnMappingService(params: {
       ]);
       await cancelAllOpenActions(tx, params.workspaceId);
 
-      const ws = await loadWorkspaceData(tx, params.workspaceId, {
-        inTransaction: true,
-      });
-      const produkHppKosong: string[] = [];
-      for (const row of ws.salesRows) {
-        if (row.excluded) continue;
-        const prod = ws.products.get(row.produk);
-        if (!prod || prod.hpp === null || prod.hpp < 0) {
-          if (!produkHppKosong.includes(row.produk)) {
-            produkHppKosong.push(row.produk);
-          }
-        }
-      }
+      const missingHppRows = await tx
+        .selectDistinct({ product: salesRows.product })
+        .from(salesRows)
+        .leftJoin(
+          products,
+          and(
+            eq(products.workspaceId, salesRows.workspaceId),
+            eq(products.name, salesRows.product),
+          ),
+        )
+        .where(
+          and(
+            eq(salesRows.workspaceId, params.workspaceId),
+            eq(salesRows.excluded, false),
+            or(
+              isNull(products.id),
+              isNull(products.hpp),
+              sql`${products.hpp} < 0`,
+            ),
+          ),
+        )
+        .orderBy(asc(salesRows.product));
+      const produkHppKosong = missingHppRows.map((r) => r.product);
 
       return {
         ok: true as const,

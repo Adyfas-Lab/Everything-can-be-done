@@ -1,9 +1,11 @@
 export { profiles, type NewProfile, type Profile } from "./identity";
 
 export {
+  archivedUsage,
   limitAuditLog,
   usageDaily,
   userLimits,
+  type ArchivedUsageRow,
   type LimitAuditLogRow,
   type UsageDailyRow,
   type UserLimit,
@@ -40,6 +42,7 @@ export {
   datasetRows,
   datasets,
   recipes,
+  type CanvasBaseRow,
   type CanvasComponentRow,
   type CanvasFormInputRow,
   type CanvasFormRow,
@@ -55,11 +58,13 @@ export {
 export {
   approvalDecisions,
   auditLogs,
+  chatCleanup,
   drafts,
   pendingActions,
   threads,
   type ApprovalDecisionRow,
   type AuditLogRow,
+  type ChatCleanupRow,
   type DraftRow,
   type PendingActionRow,
   type ThreadRow,

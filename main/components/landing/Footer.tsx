@@ -14,7 +14,7 @@ export function Footer() {
             <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden">
               <Image
                 src="/Logo/Logo-White-WithoutText.png"
-                alt={APP_NAME}
+                alt=""
                 width={48}
                 height={48}
                 className="h-full w-full scale-[1.9] object-contain"

@@ -9,17 +9,17 @@ const FRAME_INTERVAL_MS = 50;
 
 const BAND_BG_STYLE = {
   background:
-    "radial-gradient(ellipse 85% 70% at 50% 42%, #3375E6 0%, #4285F4 60%, #5B95F5 100%), #4285F4",
+    "radial-gradient(ellipse 85% 70% at 50% 42%, #1f56b8 0%, #245ec7 60%, #2868D7 100%), #2868D7",
 };
 
 const HERO_VIGNETTE_STYLE = {
   background:
-    "radial-gradient(ellipse 58% 54% at 50% 40%, rgba(26, 78, 192, 0.82) 0%, rgba(66, 133, 244, 0.25) 58%, rgba(66, 133, 244, 0) 100%), linear-gradient(to bottom, rgba(43, 107, 224, 0.25) 0%, rgba(66, 133, 244, 0) 18%, rgba(247, 247, 248, 0) 68%, #F7F7F8 84%, #F7F7F8 100%)",
+    "radial-gradient(ellipse 58% 54% at 50% 40%, rgba(21, 58, 138, 0.72) 0%, rgba(31, 86, 184, 0.28) 58%, rgba(40, 104, 215, 0) 100%), linear-gradient(to bottom, rgba(21, 58, 138, 0.28) 0%, rgba(40, 104, 215, 0) 18%, rgba(247, 247, 248, 0) 68%, #F7F7F8 84%, #F7F7F8 100%)",
 };
 
 const CTA_VIGNETTE_STYLE = {
   background:
-    "radial-gradient(ellipse 56% 52% at 50% 48%, rgba(43, 107, 224, 0.78) 0%, rgba(66, 133, 244, 0.3) 60%, rgba(66, 133, 244, 0) 100%), linear-gradient(to bottom, rgba(43, 107, 224, 0.25) 0%, rgba(66, 133, 244, 0) 20%, rgba(20, 21, 19, 0.35) 100%)",
+    "radial-gradient(ellipse 56% 52% at 50% 48%, rgba(21, 58, 138, 0.72) 0%, rgba(31, 86, 184, 0.3) 60%, rgba(40, 104, 215, 0) 100%), linear-gradient(to bottom, rgba(21, 58, 138, 0.28) 0%, rgba(40, 104, 215, 0) 20%, rgba(20, 21, 19, 0.35) 100%)",
 };
 
 interface AsciiBackdropProps {

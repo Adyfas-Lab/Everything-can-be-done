@@ -329,6 +329,7 @@ export function WorkspaceProvider({
 
   const counterRef = useRef(1);
   const streamSeqRef = useRef(0);
+  const streamAbortRef = useRef<AbortController | null>(null);
   const historySeqRef = useRef(0);
   const backendThreadIdsRef = useRef<Record<string, string>>({});
   const snapshotCacheRef = useRef<Map<string, WorkspaceSnapshotData>>(
@@ -358,6 +359,8 @@ export function WorkspaceProvider({
 
   useEffect(() => {
     return () => {
+      streamAbortRef.current?.abort();
+      streamAbortRef.current = null;
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
@@ -663,6 +666,9 @@ export function WorkspaceProvider({
         (UUID_RE.test(targetThreadId) ? targetThreadId : undefined);
       ++historySeqRef.current;
       const streamSeq = ++streamSeqRef.current;
+      streamAbortRef.current?.abort();
+      const controller = new AbortController();
+      streamAbortRef.current = controller;
       const ssePayload: AgentStreamPayload =
         payload.kind === "message"
           ? {
@@ -740,8 +746,10 @@ export function WorkspaceProvider({
       };
 
       try {
-        await streamAgentSse(ssePayload, (ev) => {
-          if (streamSeq !== streamSeqRef.current) return;
+        await streamAgentSse(
+          ssePayload,
+          (ev) => {
+            if (streamSeq !== streamSeqRef.current) return;
           if (ev.event === "run_completed") {
             const { followup, run_id, usage } = ev.data;
             if (run_id && usage)
@@ -924,7 +932,9 @@ export function WorkspaceProvider({
             appendMessage(targetThreadId, "assistant", ev.data.pesan, true);
             setAgentStatus("error");
           }
-        });
+        },
+        { signal: controller.signal },
+        );
 
         if (streamSeq !== streamSeqRef.current) return;
         if (refreshHistory) {
@@ -946,13 +956,18 @@ export function WorkspaceProvider({
           setAgentStatus((prev) => (prev === "error" ? "error" : "siap"));
         }
       } catch (err) {
-        if (streamSeq !== streamSeqRef.current) return;
+        if (controller.signal.aborted || streamSeq !== streamSeqRef.current) {
+          return;
+        }
         const message =
           err instanceof Error ? err.message : "Gagal terhubung ke agen.";
         setAgentError(message);
         appendMessage(targetThreadId, "assistant", message, true);
         setAgentStatus("error");
       } finally {
+        if (streamAbortRef.current === controller) {
+          streamAbortRef.current = null;
+        }
         if (streamSeq === streamSeqRef.current) {
           if (canvasDirtyRef.current) {
             canvasDirtyRef.current = false;
@@ -1446,6 +1461,10 @@ export function WorkspaceProvider({
   );
 
   const createThread = useCallback(() => {
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
+    ++streamSeqRef.current;
+    setAgentStatus("siap");
     const timeLabel = currentTimeLabel();
     const newThread: SidebarThread = {
       id: nextId("thread"),
@@ -1485,6 +1504,8 @@ export function WorkspaceProvider({
       )
         return;
       ++streamSeqRef.current;
+      streamAbortRef.current?.abort();
+      streamAbortRef.current = null;
       setAgentStatus("siap");
       setSentTargets([]);
       selectTargets([]);

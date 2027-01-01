@@ -1,3 +1,5 @@
+import { checkSlidingWindowRateLimit } from "@/app/api/_lib/rate-limit";
+import { MAX_UPLOAD_BYTES } from "@/lib/analysis/files";
 import { apiErrorToResponse, AppApiError, jsonError } from "@/lib/api-error";
 import { checkSameOrigin, requireUser } from "@/lib/auth/server";
 import { getDb } from "@/lib/db/client";
@@ -36,6 +38,37 @@ export async function POST(request: Request) {
     return apiErrorToResponse(err);
   }
 
+  const rate = checkSlidingWindowRateLimit({
+    key: `files-upload:${user.id}`,
+    limit: 30,
+    windowMs: 60_000,
+  });
+  if (!rate.ok) {
+    return Response.json(
+      {
+        error: "Terlalu banyak unggahan file. Coba lagi dalam 1 menit.",
+        code: "RATE_LIMITED",
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rate.retryAfterSeconds) },
+      },
+    );
+  }
+
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declared = Number(contentLengthHeader);
+    // Allow small overhead for multipart boundaries and form fields.
+    if (Number.isFinite(declared) && declared > MAX_UPLOAD_BYTES + 64 * 1024) {
+      return jsonError(
+        "FILE_TOO_LARGE",
+        `File exceeds maximum ${Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))} MB.`,
+        413,
+      );
+    }
+  }
+
   let formData: FormData;
   try {
     formData = await request.formData();
@@ -53,6 +86,14 @@ export async function POST(request: Request) {
 
   if (!(fileEntry instanceof File)) {
     return jsonError("VALIDATION_ERROR", "Field 'file' is required.", 400);
+  }
+
+  if (fileEntry.size > MAX_UPLOAD_BYTES) {
+    return jsonError(
+      "FILE_TOO_LARGE",
+      `File exceeds maximum ${Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))} MB.`,
+      413,
+    );
   }
 
   let threadId: string | undefined;

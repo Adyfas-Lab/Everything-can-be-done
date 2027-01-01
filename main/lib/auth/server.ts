@@ -37,21 +37,52 @@ export async function requireUser(): Promise<SessionUser> {
 }
 
 export function checkSameOrigin(request: Request): void {
-  const originHeader = request.headers.get("origin");
-  if (!originHeader) {
-    return;
+  const secFetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
+  if (secFetchSite === "cross-site") {
+    throw new AppApiError(
+      "FORBIDDEN",
+      "Permintaan lintas situs tidak diizinkan.",
+      403,
+    );
   }
+
   let requestOrigin: string;
   try {
     requestOrigin = new URL(request.url).origin;
   } catch {
     throw new AppApiError("FORBIDDEN", "Origin permintaan tidak valid.", 403);
   }
-  if (originHeader !== requestOrigin) {
-    throw new AppApiError(
-      "FORBIDDEN",
-      "Origin permintaan tidak diizinkan.",
-      403,
-    );
+
+  const originHeader = request.headers.get("origin")?.trim();
+  if (originHeader) {
+    if (originHeader !== requestOrigin) {
+      throw new AppApiError(
+        "FORBIDDEN",
+        "Origin permintaan tidak diizinkan.",
+        403,
+      );
+    }
+    return;
+  }
+
+  const refererHeader = request.headers.get("referer")?.trim();
+  if (refererHeader) {
+    let refererOrigin: string;
+    try {
+      refererOrigin = new URL(refererHeader).origin;
+    } catch {
+      throw new AppApiError(
+        "FORBIDDEN",
+        "Referer permintaan tidak valid.",
+        403,
+      );
+    }
+    if (refererOrigin !== requestOrigin) {
+      throw new AppApiError(
+        "FORBIDDEN",
+        "Origin permintaan tidak diizinkan.",
+        403,
+      );
+    }
   }
 }

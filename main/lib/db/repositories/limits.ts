@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { AppApiError } from "@/lib/api-error";
 import { getDb } from "@/lib/db/client";
+import type { DbOrTx } from "./workspaces";
 import {
   limitAuditLog,
   userLimits,
@@ -67,8 +68,10 @@ export function validateAdminLimitUpdate(params: {
   return parsed.data;
 }
 
-export async function getLimits(userId: string): Promise<UserLimit | null> {
-  const db = getDb();
+export async function getLimits(
+  userId: string,
+  db: DbOrTx = getDb(),
+): Promise<UserLimit | null> {
   const [row] = await db
     .select()
     .from(userLimits)

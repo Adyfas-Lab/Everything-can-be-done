@@ -110,8 +110,16 @@ async function AdminOverviewContent() {
             Tidak ada akun aktif yang mendekati limit hari ini.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-md border border-[#e4e2dc] bg-white">
+          <div
+            role="region"
+            tabIndex={0}
+            aria-label="Tabel akun mendekati limit"
+            className="overflow-x-auto rounded-md border border-[#e4e2dc] bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e]"
+          >
             <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+              <caption className="sr-only">
+                Akun aktif yang mendekati limit token atau run hari ini
+              </caption>
               <thead className="border-b border-[#e4e2dc] bg-[#f7f6f2] text-xs font-semibold text-[#52525b]">
                 <tr>
                   <th scope="col" className="px-4 py-3">
@@ -168,8 +176,16 @@ async function AdminOverviewContent() {
             Tidak ada akun nonaktif saat ini.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-md border border-[#e4e2dc] bg-white">
+          <div
+            role="region"
+            tabIndex={0}
+            aria-label="Tabel akun nonaktif terbaru"
+            className="overflow-x-auto rounded-md border border-[#e4e2dc] bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e]"
+          >
             <table className="w-full min-w-[480px] border-collapse text-left text-sm">
+              <caption className="sr-only">
+                Daftar akun nonaktif terbaru
+              </caption>
               <thead className="border-b border-[#e4e2dc] bg-[#f7f6f2] text-xs font-semibold text-[#52525b]">
                 <tr>
                   <th scope="col" className="px-4 py-3">

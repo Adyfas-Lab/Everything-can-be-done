@@ -134,6 +134,7 @@ type RunTraceContext = {
   runTotal: UsageTokens;
   metrics: RunMetricsTracker;
   lastEventAtMs: number;
+  signal?: AbortSignal;
   pendingWrites: Array<Promise<unknown>>;
 };
 
@@ -161,6 +162,7 @@ export function runWithTraceContext<T>(
     quotaManager?: QuotaManager;
     snapshot?: RunSnapshot;
     budget?: RunBudget;
+    signal?: AbortSignal;
   },
   fn: () => Promise<T>,
 ): Promise<T> {
@@ -183,6 +185,7 @@ export function runWithTraceContext<T>(
       runTotal: { input_tokens: 0, output_tokens: 0, total_tokens: 0 },
       metrics: tracker,
       lastEventAtMs: performance.now(),
+      signal: options.signal,
       pendingWrites: [],
     },
     fn,
@@ -230,6 +233,10 @@ export function getRunSnapshot(): RunSnapshot | null {
 
 export function getRunBudget(): RunBudget | null {
   return runContextStorage.getStore()?.budget ?? null;
+}
+
+export function getRunSignal(): AbortSignal | undefined {
+  return runContextStorage.getStore()?.signal;
 }
 
 export function incrementRunStep(): number {

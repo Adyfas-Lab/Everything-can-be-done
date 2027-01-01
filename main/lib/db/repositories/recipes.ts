@@ -52,7 +52,12 @@ export async function saveThreadRecipe(
       maxVersion: sql<number>`coalesce(max(${recipes.version}), 0)`,
     })
     .from(recipes)
-    .where(and(eq(recipes.threadId, input.threadId), eq(recipes.name, safeName)));
+    .where(
+      and(
+        eq(recipes.threadId, input.threadId),
+        sql`lower(${recipes.name}) = ${safeName.toLowerCase()}`,
+      ),
+    );
 
   const nextVersion = Number(maxRow?.maxVersion ?? 0) + 1;
   const now = new Date();
@@ -123,7 +128,7 @@ export async function getThreadRecipeByName(
       and(
         eq(recipes.workspaceId, workspaceId),
         eq(recipes.threadId, threadId),
-        eq(recipes.name, name.trim()),
+        sql`lower(${recipes.name}) = ${name.trim().toLowerCase()}`,
       ),
     )
     .orderBy(desc(recipes.version))

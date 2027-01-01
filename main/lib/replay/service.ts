@@ -6,6 +6,7 @@ import { listThreadRecipes } from "@/lib/db/repositories/recipes";
 import { listCanvasRevisions } from "@/lib/db/repositories/revisions";
 import type { DbOrTx } from "@/lib/db/repositories/workspaces";
 import { toolTraces, userAnswers } from "@/lib/db/schema";
+import { frameBase as canvases } from "@/lib/db/schema/datasets";
 
 export type ReplaySnapshotResult = {
   threadId: string;
@@ -33,7 +34,7 @@ export async function replayThreadSession(
   workspaceId: string,
   threadId: string,
 ): Promise<ReplaySnapshotResult> {
-  const [messages, datasets, recipes, answersRows, traceRows, revisions] =
+  const [messages, datasets, recipes, answersRows, traceRows, threadCanvases, allRevisions] =
     await Promise.all([
       listThreadMessages(db, workspaceId, threadId),
       listThreadDatasets(db, workspaceId, threadId),
@@ -48,8 +49,17 @@ export async function replayThreadSession(
         .from(toolTraces)
         .where(and(eq(toolTraces.workspaceId, workspaceId), eq(toolTraces.threadId, threadId)))
         .orderBy(asc(toolTraces.createdAt)),
+      db
+        .select({ id: canvases.id })
+        .from(canvases)
+        .where(and(eq(canvases.workspaceId, workspaceId), eq(canvases.threadId, threadId))),
       listCanvasRevisions(db, workspaceId),
     ]);
+
+  const threadCanvasIds = new Set(threadCanvases.map((c) => c.id));
+  const revisions = allRevisions.filter(
+    (rev) => rev.canvasId !== null && threadCanvasIds.has(rev.canvasId),
+  );
 
   const finalRevision = revisions.length > 0 ? revisions[revisions.length - 1] : null;
 

@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { parse as parseCsv } from "csv-parse/sync";
+import { parse as createCsvParser } from "csv-parse";
 import ExcelJS from "exceljs";
 import { jakartaDay } from "@/lib/time";
+export { neutralizeFormulaCell } from "@/lib/data/tabular-import";
 import type {
   AmbiguousColumnInfo,
   ColumnProfile,
@@ -13,7 +14,10 @@ import type {
 } from "./types";
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+export const MAX_UPLOAD_UNCOMPRESSED_BYTES = 25 * 1024 * 1024;
+export const MAX_UPLOAD_ZIP_ENTRIES = 200;
 export const MAX_UPLOAD_ROWS = 5000;
+export const MAX_UPLOAD_COLS = 200;
 export const MAX_FIELD_LENGTH = 200;
 export const MAX_MONEY_AMOUNT = 999_999_999_999.99;
 
@@ -234,6 +238,159 @@ function cellToString(val: ExcelJS.CellValue): string {
   return "";
 }
 
+function inspectZipLimits(buffer: Buffer): void {
+  const minEocdSize = 22;
+  const maxCommentSize = 65535;
+  if (buffer.length < minEocdSize) {
+    throw new Error("File .xlsx tidak valid atau rusak.");
+  }
+
+  const searchStart = Math.max(0, buffer.length - minEocdSize - maxCommentSize);
+  let eocdOffset = -1;
+  for (let i = buffer.length - minEocdSize; i >= searchStart; i -= 1) {
+    if (buffer.readUInt32LE(i) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset === -1) {
+    throw new Error("Struktur ZIP .xlsx tidak valid.");
+  }
+
+  const totalEntries = buffer.readUInt16LE(eocdOffset + 10);
+  const cdSize = buffer.readUInt32LE(eocdOffset + 12);
+  const cdOffset = buffer.readUInt32LE(eocdOffset + 16);
+
+  if (
+    totalEntries === 0xffff ||
+    cdSize === 0xffffffff ||
+    cdOffset === 0xffffffff
+  ) {
+    throw new Error("Arsip .xlsx ZIP64 tidak didukung.");
+  }
+  if (totalEntries === 0 || totalEntries > MAX_UPLOAD_ZIP_ENTRIES) {
+    throw new Error(
+      `Jumlah entri arsip .xlsx (${totalEntries}) melebihi batas maksimum ${MAX_UPLOAD_ZIP_ENTRIES}.`,
+    );
+  }
+  if (cdOffset + cdSize > buffer.length) {
+    throw new Error("Central directory .xlsx tidak valid.");
+  }
+
+  let cursor = cdOffset;
+  let totalUncompressed = 0;
+  let seenEntries = 0;
+
+  while (cursor < cdOffset + cdSize) {
+    if (cursor + 46 > buffer.length) {
+      throw new Error("Header entri .xlsx terpotong.");
+    }
+    if (buffer.readUInt32LE(cursor) !== 0x02014b50) {
+      throw new Error("Signature central directory .xlsx tidak valid.");
+    }
+    const uncompressedSize = buffer.readUInt32LE(cursor + 24);
+    const nameLen = buffer.readUInt16LE(cursor + 28);
+    const extraLen = buffer.readUInt16LE(cursor + 30);
+    const commentLen = buffer.readUInt16LE(cursor + 32);
+
+    if (uncompressedSize === 0xffffffff) {
+      throw new Error("Ukuran entri ZIP64 .xlsx tidak didukung.");
+    }
+
+    totalUncompressed += uncompressedSize;
+    if (totalUncompressed > MAX_UPLOAD_UNCOMPRESSED_BYTES) {
+      throw new Error(
+        `Ukuran hasil dekompresi .xlsx melebihi batas maksimum ${MAX_UPLOAD_UNCOMPRESSED_BYTES / (1024 * 1024)} MB.`,
+      );
+    }
+
+    seenEntries += 1;
+    if (seenEntries > MAX_UPLOAD_ZIP_ENTRIES) {
+      throw new Error(
+        `Jumlah entri arsip .xlsx melebihi batas maksimum ${MAX_UPLOAD_ZIP_ENTRIES}.`,
+      );
+    }
+
+    cursor += 46 + nameLen + extraLen + commentLen;
+  }
+
+  if (seenEntries !== totalEntries) {
+    throw new Error("Jumlah entri central directory .xlsx tidak konsisten.");
+  }
+}
+
+async function parseCsvBounded(
+  buffer: Buffer,
+  delimiter: "," | ";",
+): Promise<string[][]> {
+  const rows: string[][] = [];
+  const parser = createCsvParser({
+    columns: false,
+    relax_column_count: true,
+    skip_empty_lines: true,
+    trim: true,
+    bom: true,
+    delimiter,
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const fail = (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      parser.destroy();
+      reject(err);
+    };
+
+    parser.on("data", (record: string[]) => {
+      if (record.length > MAX_UPLOAD_COLS) {
+        fail(
+          new Error(
+            `Jumlah kolom (${record.length}) melebihi batas maksimum ${MAX_UPLOAD_COLS}.`,
+          ),
+        );
+        return;
+      }
+      if (rows.length >= MAX_UPLOAD_ROWS + 1) {
+        fail(
+          new Error(
+            `Jumlah baris melebihi batas maksimum ${MAX_UPLOAD_ROWS} baris.`,
+          ),
+        );
+        return;
+      }
+      rows.push(record);
+    });
+
+    parser.on("error", fail);
+    parser.on("end", () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    });
+
+    const chunkSize = 64 * 1024;
+    let offset = 0;
+    const pump = () => {
+      while (!settled && offset < buffer.length) {
+        const end = Math.min(offset + chunkSize, buffer.length);
+        const canContinue = parser.write(buffer.subarray(offset, end));
+        offset = end;
+        if (!canContinue) {
+          parser.once("drain", pump);
+          return;
+        }
+      }
+      if (!settled) {
+        parser.end();
+      }
+    };
+    pump();
+  });
+
+  return rows;
+}
+
 export async function parseSpreadsheetBuffer(
   fileName: string,
   buffer: Buffer,
@@ -245,6 +402,7 @@ export async function parseSpreadsheetBuffer(
     if (!isXlsxZipBuffer(buffer)) {
       throw new Error("File .xlsx tidak valid atau rusak.");
     }
+    inspectZipLimits(buffer);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(
       buffer as unknown as Parameters<typeof wb.xlsx.load>[0],
@@ -254,11 +412,21 @@ export async function parseSpreadsheetBuffer(
       throw new Error("Workbook XLSX tidak memiliki worksheet.");
     }
     sheet.eachRow({ includeEmpty: false }, (row) => {
+      if (row.cellCount > MAX_UPLOAD_COLS) {
+        throw new Error(
+          `Jumlah kolom (${row.cellCount}) melebihi batas maksimum ${MAX_UPLOAD_COLS}.`,
+        );
+      }
       const cells: string[] = [];
       for (let col = 1; col <= row.cellCount; col += 1) {
         cells.push(cellToString(row.getCell(col).value));
       }
       if (cells.some((c) => c !== "")) {
+        if (matrix.length >= MAX_UPLOAD_ROWS + 1) {
+          throw new Error(
+            `Jumlah baris melebihi batas maksimum ${MAX_UPLOAD_ROWS} baris.`,
+          );
+        }
         matrix.push(cells);
       }
     });
@@ -266,16 +434,9 @@ export async function parseSpreadsheetBuffer(
     if (looksBinary(buffer)) {
       throw new Error("File bukan CSV teks yang valid.");
     }
-    const text = buffer.toString("utf8");
-    const delimiter = detectCsvDelimiter(text);
-    matrix = parseCsv(text, {
-      columns: false,
-      relax_column_count: true,
-      skip_empty_lines: true,
-      trim: true,
-      bom: true,
-      delimiter,
-    }) as string[][];
+    const sampleText = buffer.subarray(0, 16384).toString("utf8");
+    const delimiter = detectCsvDelimiter(sampleText);
+    matrix = await parseCsvBounded(buffer, delimiter);
   } else {
     throw new Error("Format file harus .csv atau .xlsx.");
   }

@@ -42,7 +42,7 @@ export function LoginForm({ nextPath }: LoginFormProps) {
         {state?.error && (
           <div
             role="alert"
-            className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-600"
+            className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700"
           >
             {state.error}
           </div>
@@ -81,17 +81,17 @@ export function LoginForm({ nextPath }: LoginFormProps) {
               aria-describedby={
                 state?.fieldErrors?.email ? "login-email-error" : undefined
               }
-              className={`h-[44px] w-full rounded-[10px] border bg-[#F9FAFB] px-3 text-[13px] text-gray-900 outline-none transition-all placeholder:text-gray-400 focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/10 ${
+              className={`h-[44px] w-full rounded-[10px] border bg-[#F9FAFB] px-3 text-[13px] text-gray-900 transition-colors placeholder:text-[#5f6874] focus:border-[#2868D7] focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#2868D7] ${
                 state?.fieldErrors?.email
-                  ? "border-red-400"
-                  : "border-[#E5E7EB]"
+                  ? "border-red-700"
+                  : "border-[#7d8794]"
               }`}
             />
 
             {state?.fieldErrors?.email && (
               <p
                 id="login-email-error"
-                className="mt-1 text-xs text-red-500"
+                className="mt-1 text-xs text-red-700"
               >
                 {state.fieldErrors.email}
               </p>
@@ -125,7 +125,7 @@ export function LoginForm({ nextPath }: LoginFormProps) {
             {state?.fieldErrors?.password && (
               <p
                 id="login-password-error"
-                className="mt-1 text-xs text-red-500"
+                className="mt-1 text-xs text-red-700"
               >
                 {state.fieldErrors.password}
               </p>
@@ -135,7 +135,7 @@ export function LoginForm({ nextPath }: LoginFormProps) {
           <button
             type="submit"
             disabled={isPending}
-            className="mt-2 flex h-[46px] w-full items-center justify-center rounded-[10px] bg-[#4285F4] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#2868D7] disabled:cursor-not-allowed disabled:opacity-60"
+            className="mt-2 flex h-[46px] w-full items-center justify-center rounded-[10px] bg-[#2868D7] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#1f56b8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2868D7] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isPending ? "Memproses..." : "Masuk"}
           </button>

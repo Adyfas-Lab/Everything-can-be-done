@@ -100,12 +100,15 @@ export async function findUndoOfAudit(
 export async function listAuditLogsByWorkspace(
   db: DbOrTx,
   workspaceId: string,
+  limit = 200,
 ): Promise<AuditLogEntry[]> {
+  const safeLimit = Math.max(1, Math.min(1000, Math.trunc(limit)));
   const rows = await db
     .select()
     .from(auditLogs)
     .where(eq(auditLogs.workspaceId, workspaceId))
-    .orderBy(desc(auditLogs.createdAt));
+    .orderBy(desc(auditLogs.createdAt))
+    .limit(safeLimit);
 
   const undoneById = new Map<string, string>();
   for (const r of rows) {

@@ -85,7 +85,16 @@ export function ChatComposer({
         </div>
       )}
 
-      <div className="rounded-xl border border-line bg-surface p-3 transition-colors focus-within:border-line-strong">
+      <form
+        className="rounded-xl border border-line bg-surface p-3 transition-colors focus-within:border-line-strong"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <label htmlFor="athena-chat-composer" className="sr-only">
+          Pesan untuk Athena
+        </label>
         <textarea
           ref={textareaRef}
           id="athena-chat-composer"
@@ -93,6 +102,7 @@ export function ChatComposer({
           disabled={disabled}
           onChange={(e) => setPrompt(e.target.value)}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               submit();
@@ -150,9 +160,8 @@ export function ChatComposer({
               onClick={handleMicClick}
             />
             <button
-              type="button"
+              type="submit"
               disabled={!prompt.trim() || disabled}
-              onClick={submit}
               aria-label="Kirim pesan"
               className="grid h-8 w-8 place-items-center rounded-lg bg-accent-hover text-white transition-colors hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-40"
             >
@@ -160,7 +169,7 @@ export function ChatComposer({
             </button>
           </div>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

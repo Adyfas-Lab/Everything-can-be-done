@@ -1,3 +1,4 @@
+import "server-only";
 import postgres, { type Sql } from "postgres";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getDatabaseUrl, hasDatabaseUrl } from "@/lib/env";
@@ -25,7 +26,6 @@ export function getSqlClient(): Sql {
       max_lifetime: 60 * 5,
       query_timeout: 30,
       queue_timeout: 20,
-      connection: { statement_timeout: 20000 },
     });
   }
   return globalForDb.__athenaSql;

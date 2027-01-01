@@ -1,3 +1,4 @@
+import { readJsonBodyWithLimit } from "@/app/api/_lib/body";
 import { safeFailure } from "@/lib/tool-presentation";
 import { missingSchema, schemaNotice } from "@/lib/api-error";
 import { z } from "zod";
@@ -28,10 +29,13 @@ import {
   preFlightCheckAndIncrementRun,
 } from "@/lib/quota";
 
+const MAX_AGENT_BODY_BYTES = 64 * 1024;
+const RUN_TIMEOUT_MS = Number(process.env.RUN_TIMEOUT_MS) || 90_000;
+
 const InvokeSchema = z.object({
   threadId: z.string().uuid().optional(),
   workspaceId: z.string().min(1).optional(),
-  message: z.string().trim().min(1),
+  message: z.string().trim().min(1).max(8000),
   selection: z.array(z.string().uuid()).max(50).optional(),
 });
 
@@ -49,7 +53,6 @@ export async function GET() {
     status: "ok",
     engine: "@langchain/langgraph",
     mode: isLlm ? "llm" : "mock",
-    ...(isLlm ? { model: getAgentModelName() } : {}),
   });
 }
 
@@ -60,14 +63,12 @@ export async function POST(request: Request) {
     return apiErrorToResponse(err);
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return jsonError("INVALID_JSON", "Invalid JSON body.", 400);
+  const rawBody = await readJsonBodyWithLimit(request, MAX_AGENT_BODY_BYTES);
+  if (!rawBody.ok) {
+    return rawBody.response;
   }
 
-  const parsed = RequestSchema.safeParse(body);
+  const parsed = RequestSchema.safeParse(rawBody.data);
   if (!parsed.success) {
     return jsonError(
       "VALIDATION_ERROR",
@@ -178,28 +179,44 @@ export async function POST(request: Request) {
       );
     }
 
-    if (quotaManager) {
-      await preFlightCheckAndIncrementRun({
-        userId: user.id,
-        isLlmMode,
-        manager: quotaManager,
-      });
-    } else if (!context.limits.isActive) {
-      throw new AppApiError("ACCOUNT_INACTIVE", "Account is inactive.", 403);
-    }
+    const runRow = await db.transaction(async (tx) => {
+      if (limiterEnabled) {
+        await preFlightCheckAndIncrementRun({
+          userId: user.id,
+          isLlmMode,
+          manager: createDbQuotaManager(tx),
+        });
+      } else if (!context.limits.isActive) {
+        throw new AppApiError("ACCOUNT_INACTIVE", "Account is inactive.", 403);
+      }
 
-    const runRow = await startAgentRun(db, {
-      workspaceId: context.workspaceId,
-      threadId: threadId!,
-      userId: user.id,
-      mode,
-      model: modelName,
+      return startAgentRun(tx, {
+        workspaceId: context.workspaceId,
+        threadId: threadId!,
+        userId: user.id,
+        mode,
+        model: modelName,
+      });
     });
     runId = runRow.id;
 
-    const result =
+    const runAbort = new AbortController();
+    const onRequestAbort = () => runAbort.abort(request.signal.reason);
+    if (request.signal.aborted) {
+      runAbort.abort(request.signal.reason);
+    } else {
+      request.signal.addEventListener("abort", onRequestAbort, { once: true });
+    }
+    let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
+    const timeoutError = new AppApiError(
+      "RUN_TIMEOUT",
+      `Proses menjalankan agen melewati batas waktu ${Math.round(RUN_TIMEOUT_MS / 1000)} detik.`,
+      504,
+    );
+
+    const agentPromise =
       mode === "message" && "message" in parsed.data
-        ? await invokeAgent({
+        ? invokeAgent({
             runId,
             userId: user.id,
             quotaManager,
@@ -207,15 +224,30 @@ export async function POST(request: Request) {
             workspaceId: context.workspaceId,
             message: parsed.data.message,
             selection: parsed.data.selection,
+            signal: runAbort.signal,
           })
-        : await resumeAgent({
+        : resumeAgent({
             runId,
             userId: user.id,
             quotaManager,
             threadId: threadId!,
             workspaceId: context.workspaceId,
             resume: normalizedResume,
+            signal: runAbort.signal,
           });
+
+    const result = await Promise.race([
+      agentPromise,
+      new Promise<never>((_, reject) => {
+        timeoutTimer = setTimeout(() => {
+          runAbort.abort(timeoutError);
+          reject(timeoutError);
+        }, RUN_TIMEOUT_MS);
+      }),
+    ]).finally(() => {
+      if (timeoutTimer) clearTimeout(timeoutTimer);
+      request.signal.removeEventListener("abort", onRequestAbort);
+    });
 
     const runErrorCode = result.errorCode ?? result.budgetCode;
     await finishAgentRun(db, runId, {

@@ -6,6 +6,8 @@ import { formatMetricValue } from "@/lib/ai-ui/format";
 import type { DataTableColumn, DataTableProps } from "@/lib/ai-ui/schemas";
 import { WidgetCardShell } from "./WidgetState";
 
+const idCollator = new Intl.Collator("id");
+
 function isNumericColumn(col: DataTableColumn): boolean {
   return col.format === "rupiah" || col.format === "persen" || col.format === "angka";
 }
@@ -112,8 +114,8 @@ export function DataTable({
       const as = String(av ?? "");
       const bs = String(bv ?? "");
       return sortDir === "asc"
-        ? as.localeCompare(bs, "id")
-        : bs.localeCompare(as, "id");
+        ? idCollator.compare(as, bs)
+        : idCollator.compare(bs, as);
     });
   }, [rows, columns, query, sortKey, sortDir]);
 
@@ -129,6 +131,15 @@ export function DataTable({
       setSortDir("desc");
     }
   }
+
+  const sortedColumn = sortKey
+    ? columns.find((col) => col.key === sortKey)
+    : undefined;
+  const sortAnnouncement = sortedColumn
+    ? `Tabel ${title} diurutkan berdasarkan ${sortedColumn.label}, ${
+        sortDir === "asc" ? "naik" : "turun"
+      }.`
+    : "";
 
   return (
     <WidgetCardShell
@@ -146,21 +157,37 @@ export function DataTable({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cari baris"
             aria-label={`Cari di tabel ${title}`}
-            className="h-8 w-40 rounded-lg border border-line bg-surface px-2.5 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+            className="h-8 w-40 rounded-lg border border-line bg-surface px-2.5 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-hover"
           />
         ) : null
       }
     >
-      <div className="overflow-x-auto rounded-lg border border-line">
+      <div role="status" aria-live="polite" className="sr-only">
+        {sortAnnouncement}
+      </div>
+      <div
+        role="region"
+        tabIndex={0}
+        aria-label={`Tabel ${title}`}
+        className="overflow-x-auto rounded-lg border border-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-hover"
+      >
         <table className="w-full border-collapse text-left text-xs">
+          <caption className="sr-only">{title}</caption>
           <thead>
             <tr className="border-b border-line bg-surface-warm text-xs font-medium text-ink-secondary">
               {columns.map((col) => {
                 const isSorted = sortKey === col.key;
                 const numeric = isNumericColumn(col);
+                const ariaSort = isSorted
+                  ? sortDir === "asc"
+                    ? "ascending"
+                    : "descending"
+                  : "none";
                 return (
                   <th
                     key={col.key}
+                    scope="col"
+                    aria-sort={ariaSort}
                     className={`px-3 py-2 font-medium whitespace-nowrap ${
                       numeric ? "text-right" : "text-left"
                     }`}

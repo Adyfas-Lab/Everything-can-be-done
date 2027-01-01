@@ -89,9 +89,24 @@ export const limitAuditLog = pgTable(
   },
   (table) => [
     index("limit_audit_log_user_idx").on(table.userId, desc(table.createdAt)),
+    index("limit_audit_log_changed_by_idx").on(table.changedBy),
   ],
+);
+
+export const archivedUsage = pgTable(
+  "archived_usage",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    tokensIn: bigint("tokens_in", { mode: "number" }).notNull(),
+    tokensOut: bigint("tokens_out", { mode: "number" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.day] })],
 );
 
 export type UserLimit = typeof userLimits.$inferSelect;
 export type UsageDailyRow = typeof usageDaily.$inferSelect;
 export type LimitAuditLogRow = typeof limitAuditLog.$inferSelect;
+export type ArchivedUsageRow = typeof archivedUsage.$inferSelect;

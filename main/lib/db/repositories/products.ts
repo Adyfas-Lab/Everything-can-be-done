@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { toNumericString, toRupiahNumber } from "@/lib/db/mappers";
 import { products, type ProductRow } from "@/lib/db/schema";
 import type { DbOrTx, DbTx } from "./workspaces";
@@ -27,31 +27,65 @@ export async function findProductByName(
   return row ?? null;
 }
 
+const PRODUCT_UPSERT_BATCH_SIZE = 500;
+
 export async function upsertProductsFromSalesRows(
   tx: DbTx,
   workspaceId: string,
   rows: Array<{ produk: string; hargaSatuan: number; isDuplicate: boolean }>,
 ): Promise<void> {
-  const now = new Date();
+  if (rows.length === 0) return;
+
+  const deduped = new Map<string, { salePrice: string; shouldUpdate: boolean }>();
   for (const row of rows) {
     const priceStr = toNumericString(row.hargaSatuan);
-    const existing = await findProductByName(tx, workspaceId, row.produk);
-    if (!existing) {
-      await tx.insert(products).values({
-        workspaceId,
-        name: row.produk,
-        hpp: null,
-        salePrice: priceStr,
-        createdAt: now,
-        updatedAt: now,
-      });
+    const prev = deduped.get(row.produk);
+    if (!prev) {
+      deduped.set(row.produk, { salePrice: priceStr, shouldUpdate: !row.isDuplicate });
     } else if (!row.isDuplicate) {
-      // Only non-duplicate rows update sale price; HPP and previousPrice stay untouched.
-      await tx
-        .update(products)
-        .set({ salePrice: priceStr, updatedAt: now })
-        .where(eq(products.id, existing.id));
+      deduped.set(row.produk, { salePrice: priceStr, shouldUpdate: true });
     }
+  }
+
+  const now = new Date();
+  const insertOnly: Array<typeof products.$inferInsert> = [];
+  const upsertUpdate: Array<typeof products.$inferInsert> = [];
+
+  for (const [name, entry] of deduped.entries()) {
+    const payload: typeof products.$inferInsert = {
+      workspaceId,
+      name,
+      hpp: null,
+      salePrice: entry.salePrice,
+      createdAt: now,
+      updatedAt: now,
+    };
+    // Only non-duplicate rows update existing sale prices; HPP and previousPrice stay untouched.
+    if (entry.shouldUpdate) {
+      upsertUpdate.push(payload);
+    } else {
+      insertOnly.push(payload);
+    }
+  }
+
+  for (let i = 0; i < insertOnly.length; i += PRODUCT_UPSERT_BATCH_SIZE) {
+    await tx
+      .insert(products)
+      .values(insertOnly.slice(i, i + PRODUCT_UPSERT_BATCH_SIZE))
+      .onConflictDoNothing({ target: [products.workspaceId, products.name] });
+  }
+
+  for (let i = 0; i < upsertUpdate.length; i += PRODUCT_UPSERT_BATCH_SIZE) {
+    await tx
+      .insert(products)
+      .values(upsertUpdate.slice(i, i + PRODUCT_UPSERT_BATCH_SIZE))
+      .onConflictDoUpdate({
+        target: [products.workspaceId, products.name],
+        set: {
+          salePrice: sql`excluded.sale_price`,
+          updatedAt: now,
+        },
+      });
   }
 }
 

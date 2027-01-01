@@ -68,7 +68,7 @@ export function WelcomeSidebar({
 
       <aside
         aria-label="Sidebar percakapan"
-        className={`fixed top-4 bottom-4 left-4 z-[60] flex w-[min(88vw,344px)] flex-col overflow-hidden rounded-[20px] border border-white/85 bg-white/90 shadow-[0_12px_36px_rgba(24,35,52,0.10)] backdrop-blur-[18px] transition-all duration-300 ease-out md:w-[344px] ${
+        className={`fixed top-4 bottom-4 left-4 z-[60] flex w-[min(88vw,344px)] flex-col overflow-hidden rounded-[20px] border border-white/85 bg-white/90 shadow-[0_12px_36px_rgba(24,35,52,0.10)] backdrop-blur-[18px] transition-[transform,opacity] duration-300 ease-out md:w-[344px] ${
           open
             ? "translate-x-0 opacity-100"
             : "pointer-events-none -translate-x-[calc(100%+24px)] opacity-0"
@@ -81,7 +81,7 @@ export function WelcomeSidebar({
 
         <nav
           aria-label="Riwayat percakapan"
-          className="min-h-0 flex-1 overflow-y-auto px-4 pt-3.5 pb-4 [scrollbar-color:rgba(148,163,184,0.35)_transparent] [scrollbar-width:thin]"
+          className="athena-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pt-3.5 pb-4"
         >
           <div className="mb-2 flex w-full items-center justify-between text-left">
             <span className="text-[11px] font-semibold text-ink-secondary">

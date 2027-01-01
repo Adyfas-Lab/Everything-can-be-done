@@ -179,21 +179,37 @@ function FormFieldRow({
 
   return (
     <div className="space-y-1.5">
-      <label
-        htmlFor={fileInputId}
-        className="block text-xs font-medium text-ink-secondary"
-      >
-        {field.title}
-        {data?.required && (
-          <span className="ml-1 text-danger" aria-hidden="true">
-            *
-          </span>
-        )}
-      </label>
+      {isReadOnly ? (
+        <span
+          id={inputId}
+          className="block text-xs font-medium text-ink-secondary"
+        >
+          {field.title}
+          {data?.required && (
+            <span className="ml-1 text-danger" aria-hidden="true">
+              *
+            </span>
+          )}
+        </span>
+      ) : inputType === "checkbox" ? null : (
+        <label
+          htmlFor={fileInputId}
+          className="block text-xs font-medium text-ink-secondary"
+        >
+          {field.title}
+          {data?.required && (
+            <span className="ml-1 text-danger" aria-hidden="true">
+              *
+            </span>
+          )}
+        </label>
+      )}
 
       {isReadOnly ? (
         <div
-          id={inputId}
+          role="textbox"
+          aria-readonly="true"
+          aria-labelledby={inputId}
           aria-describedby={describedBy}
           className="flex min-h-[44px] items-center justify-between gap-2 rounded-lg border border-line bg-surface-sunken px-3.5 text-sm font-medium text-ink tabular-nums"
         >
@@ -211,7 +227,10 @@ function FormFieldRow({
           )}
         </div>
       ) : inputType === "checkbox" ? (
-        <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg border border-line-strong bg-surface px-3.5 text-sm text-ink">
+        <label
+          htmlFor={inputId}
+          className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg border border-line-strong bg-surface px-3.5 text-sm text-ink"
+        >
           <input
             id={inputId}
             type="checkbox"
@@ -223,7 +242,14 @@ function FormFieldRow({
             onChange={(event) => onValueChange(event.target.checked)}
             className="h-4 w-4 rounded border-line-strong accent-accent"
           />
-          <span>{data?.placeholder || field.title}</span>
+          <span>
+            {data?.placeholder || field.title}
+            {data?.required && (
+              <span className="ml-1 text-danger" aria-hidden="true">
+                *
+              </span>
+            )}
+          </span>
         </label>
       ) : inputType === "file" ? (
         <div className="space-y-1.5">

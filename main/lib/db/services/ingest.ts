@@ -10,6 +10,7 @@ import {
 } from "@/lib/analysis/files";
 import type { UploadedFileSummary } from "@/lib/analysis/types";
 import { profileTabularData } from "@/lib/data/profiler";
+export { neutralizeFormulaCell } from "@/lib/data/tabular-import";
 import type { GenericDatasetMeta } from "@/lib/data/types";
 import { AppApiError, isDbConnectionError } from "@/lib/api-error";
 import { getDb } from "@/lib/db/client";

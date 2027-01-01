@@ -41,8 +41,11 @@ export function SidebarMessageList({
 
   useEffect(() => {
     if (!autoScroll) return;
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     bottomAnchorRef.current?.scrollIntoView({
-      behavior: "smooth",
+      behavior: reduced ? "auto" : "smooth",
       block: "end",
     });
   }, [
@@ -56,13 +59,14 @@ export function SidebarMessageList({
 
   return (
     <section
-      className="min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-2 [scrollbar-color:rgba(148,163,184,0.35)_transparent] [scrollbar-width:thin]"
+      className="athena-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-2"
       aria-label="Riwayat percakapan dan chat"
     >
       {threads.length > 1 && (
         <div className="mb-3 border-b border-[#E5E7EB] pb-2">
           <button
             type="button"
+            aria-expanded={recentOpen}
             onClick={() => setRecentOpen((prev) => !prev)}
             className="flex w-full items-center justify-between rounded-[6px] px-1.5 py-1 text-left transition-colors hover:bg-[#F3F4F6]"
           >
@@ -103,7 +107,7 @@ export function SidebarMessageList({
                         onDeleteThread(thread.id);
                       }}
                       aria-label={`Hapus percakapan ${thread.title}`}
-                      className="ml-1.5 rounded p-0.5 text-[#9CA3AF] opacity-100 transition md:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-white hover:text-rose-600"
+                      className="ml-1.5 grid min-h-6 min-w-6 place-items-center rounded p-0.5 text-[#5f6874] opacity-100 transition md:opacity-0 group-hover:opacity-100 focus-within:opacity-100 focus-visible:opacity-100 hover:bg-white hover:text-rose-600 max-md:min-h-11 max-md:min-w-11"
                     >
                       <Trash2 className="h-3 w-3" />
                     </button>
@@ -145,7 +149,7 @@ export function SidebarMessageList({
                           <div className="truncate text-[11px] font-medium text-[#17191c]">
                             {att.name}
                           </div>
-                          <div className="text-[10px] text-[#8c95a0]">
+                          <div className="text-[10px] text-[#5f6874]">
                             {att.name.split(".").pop()?.toUpperCase()}
                             {typeof att.rowCount === "number"
                               ? ` · ${att.rowCount} baris`

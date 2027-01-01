@@ -148,19 +148,33 @@ export function InputFieldWidget({
       }
     >
       <div className="space-y-2">
-        <label
-          htmlFor={inputId}
-          className="block text-xs font-medium text-ink-secondary"
-        >
-          {title}
-          {data?.required && (
-            <span className="ml-1 text-danger" aria-hidden="true">*</span>
-          )}
-        </label>
+        {isReadOnly ? (
+          <span
+            id={inputId}
+            className="block text-xs font-medium text-ink-secondary"
+          >
+            {title}
+            {data?.required && (
+              <span className="ml-1 text-danger" aria-hidden="true">*</span>
+            )}
+          </span>
+        ) : inputType === "checkbox" ? null : (
+          <label
+            htmlFor={inputId}
+            className="block text-xs font-medium text-ink-secondary"
+          >
+            {title}
+            {data?.required && (
+              <span className="ml-1 text-danger" aria-hidden="true">*</span>
+            )}
+          </label>
+        )}
 
         {isReadOnly ? (
           <div
-            id={inputId}
+            role="textbox"
+            aria-readonly="true"
+            aria-labelledby={inputId}
             aria-describedby={describedBy}
             className="flex min-h-[44px] items-center justify-between gap-2 rounded-lg border border-line bg-surface-sunken px-3.5 text-sm font-medium text-ink tabular-nums"
           >
@@ -178,7 +192,10 @@ export function InputFieldWidget({
             )}
           </div>
         ) : inputType === "checkbox" ? (
-          <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg border border-line-strong bg-surface px-3.5 text-sm text-ink">
+          <label
+            htmlFor={inputId}
+            className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg border border-line-strong bg-surface px-3.5 text-sm text-ink"
+          >
             <input
               id={inputId}
               type="checkbox"
@@ -197,7 +214,12 @@ export function InputFieldWidget({
               }}
               className="h-4 w-4 rounded border-line-strong accent-accent"
             />
-            <span>{data?.placeholder || title}</span>
+            <span>
+              {data?.placeholder || title}
+              {data?.required && (
+                <span className="ml-1 text-danger" aria-hidden="true">*</span>
+              )}
+            </span>
           </label>
         ) : inputType === "file" ? (
           <div className="space-y-2">
@@ -290,6 +312,7 @@ export function InputFieldWidget({
               onChange={(e) => setDraft(e.target.value)}
               onBlur={() => void commitValue(draft)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === "Enter") {
                   e.preventDefault();
                   void commitValue(draft);

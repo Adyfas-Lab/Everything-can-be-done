@@ -95,7 +95,7 @@ export function CanvasChatSidebar({
       <aside
         inert={!sidebarOpen}
         aria-label="Sidebar percakapan"
-        className={`fixed top-[68px] bottom-4 left-4 z-40 flex w-[min(90vw,336px)] flex-col justify-between overflow-hidden rounded-[10px] border border-[#E5E7EB] bg-white shadow-[0_4px_12px_rgba(0,0,0,0.06)] transition-all duration-200 ease-out md:w-[336px] ${
+        className={`fixed top-[68px] bottom-4 left-4 z-40 flex w-[min(90vw,336px)] flex-col justify-between overflow-hidden rounded-[10px] border border-[#E5E7EB] bg-white shadow-[0_4px_12px_rgba(0,0,0,0.06)] transition-[transform,opacity] duration-200 ease-out md:w-[336px] ${
           sidebarOpen
             ? "translate-x-0 opacity-100"
             : "pointer-events-none -translate-x-[calc(100%+24px)] opacity-0"
@@ -113,10 +113,10 @@ export function CanvasChatSidebar({
             type="button"
             aria-label="Chat baru"
             title="Chat baru"
-            className="rounded-md p-1 text-ink-secondary hover:bg-surface-hover"
+            className="grid min-h-6 min-w-6 place-items-center rounded-md p-1 text-ink-secondary hover:bg-surface-hover max-md:min-h-11 max-md:min-w-11"
             onClick={onNewChat ?? (() => router.push("/workspace"))}
           >
-            <Plus size={16} />
+            <Plus size={16} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -124,7 +124,7 @@ export function CanvasChatSidebar({
             data-collapse-chat
             aria-label="Tutup percakapan"
             title="Tutup percakapan"
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border border-[#E5E7EB] bg-white text-[#6B7280] transition-colors duration-150 ease-out hover:bg-[#F3F4F6] hover:text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF]"
+            className="inline-flex h-7 w-7 min-h-6 min-w-6 shrink-0 items-center justify-center rounded-[6px] border border-[#E5E7EB] bg-white text-[#6B7280] transition-colors duration-150 ease-out hover:bg-[#F3F4F6] hover:text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF] max-md:min-h-11 max-md:min-w-11"
           >
             <PanelLeftClose
               className="h-[15px] w-[15px]"
@@ -161,6 +161,7 @@ export function CanvasChatSidebar({
                 Melanjutkan memakai satu kuota proses.
               </p>
               <button
+                type="button"
                 disabled={isRunning || !accountActive}
                 className="rounded-lg bg-blue-600 px-3 py-2 text-white disabled:opacity-50"
                 onClick={() => void resolveRun(false)}
@@ -168,6 +169,7 @@ export function CanvasChatSidebar({
                 {followup.action === "continue" ? "Lanjutkan" : "Coba lagi"}
               </button>
               <button
+                type="button"
                 disabled={isRunning}
                 className="ml-2 px-2 py-2"
                 onClick={() => void resolveRun(true)}
@@ -209,6 +211,7 @@ export function CanvasChatSidebar({
           <div className="flex max-h-[min(14dvh,112px)] shrink-0 flex-wrap gap-1 overflow-auto px-3 pt-2">
             {targets.map((t) => (
               <button
+                type="button"
                 key={t.id}
                 className="max-w-full truncate rounded-md bg-blue-50 px-2 py-1 text-xs text-blue-700"
                 title={"Lepas " + t.name}

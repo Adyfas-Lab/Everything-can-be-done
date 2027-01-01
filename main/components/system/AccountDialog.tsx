@@ -42,13 +42,19 @@ export function AccountDialog({ close }: { close: () => void }) {
     [confirmation, setConfirmation] = useState<string | null>(null),
     [busy, wait] = useState(false);
   useEffect(() => {
-    ref.current?.showModal();
-    fetch("/api/me/account", { cache: "no-store" })
+    const dialog = ref.current;
+    dialog?.showModal();
+    const controller = new AbortController();
+    fetch("/api/me/account", { cache: "no-store", signal: controller.signal })
       .then(async (r) => {
         if (!r.ok) throw Error();
-        set(await r.json());
+        const data = (await r.json()) as Account;
+        if (!controller.signal.aborted) set(data);
       })
-      .catch(() => fail("Gagal mengambil informasi akun."));
+      .catch(() => {
+        if (!controller.signal.aborted) fail("Gagal mengambil informasi akun.");
+      });
+    return () => controller.abort();
   }, []);
   async function clear() {
     if (!account?.canClear || busy || confirmation !== "HAPUS") return;
@@ -83,6 +89,10 @@ export function AccountDialog({ close }: { close: () => void }) {
     <dialog
       ref={ref}
       onClose={close}
+      onClick={(e) => {
+        if (e.target === ref.current) ref.current.close();
+      }}
+      {...({ closedby: "any" } as Record<string, string>)}
       aria-labelledby="account-settings-title"
       className="m-auto w-[680px] max-w-[calc(100%-1.5rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white text-sm text-slate-800 shadow-2xl backdrop:bg-slate-900/35"
     >
@@ -103,7 +113,7 @@ export function AccountDialog({ close }: { close: () => void }) {
             type="button"
             aria-label="Tutup pengaturan akun"
             onClick={() => ref.current?.close()}
-            className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600"
+            className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 max-md:min-h-11 max-md:min-w-11"
           >
             <X size={18} aria-hidden="true" />
           </button>
@@ -304,13 +314,13 @@ function UsageCharts({ groups }: { groups: [string, [string, number][]][] }) {
         open={title === "Bulanan"}
         className="group rounded-xl border border-slate-200 bg-white"
       >
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 py-2.5 font-medium focus-visible:outline-2 focus-visible:outline-blue-600 [&::-webkit-details-marker]:hidden">
-          {title}
+        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2.5 font-medium focus-visible:outline-2 focus-visible:outline-blue-600 [&::-webkit-details-marker]:hidden">
           <ChevronDown
             size={16}
             className="shrink-0 text-slate-500 transition-transform group-open:rotate-180"
             aria-hidden="true"
           />
+          <span>{title}</span>
         </summary>
         <div className="space-y-3 border-t border-slate-100 px-3 py-3">
           {rows.length === 0 && (

@@ -1,4 +1,4 @@
-import { incrementRun } from "@/lib/db/repositories/usage";
+import { readJsonBodyWithLimit } from "@/app/api/_lib/body";
 import { publicText, safeFailure } from "@/lib/tool-presentation";
 import { missingSchema, schemaNotice } from "@/lib/api-error";
 import { after } from "next/server";
@@ -50,10 +50,12 @@ const ChatAttachmentSchema = z.object({
   sizeBytes: z.number().int().nonnegative().optional(),
 });
 
+const MAX_AGENT_BODY_BYTES = 64 * 1024;
+
 const InvokeSchema = z.object({
   threadId: z.string().uuid().optional(),
   workspaceId: z.string().min(1).optional(),
-  message: z.string().trim().min(1),
+  message: z.string().trim().min(1).max(8000),
   selection: z.array(z.string().uuid()).max(50).optional(),
   attachments: z.array(ChatAttachmentSchema).max(5).optional(),
 });
@@ -124,14 +126,12 @@ export async function POST(request: Request) {
     return apiErrorToResponse(err);
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return jsonError("INVALID_JSON", "Invalid JSON body.", 400);
+  const rawBody = await readJsonBodyWithLimit(request, MAX_AGENT_BODY_BYTES);
+  if (!rawBody.ok) {
+    return rawBody.response;
   }
 
-  const parsed = RequestSchema.safeParse(body);
+  const parsed = RequestSchema.safeParse(rawBody.data);
   if (!parsed.success) {
     return jsonError(
       "VALIDATION_ERROR",
@@ -374,11 +374,7 @@ export async function POST(request: Request) {
                 await preFlightCheckAndIncrementRun({
                   userId,
                   isLlmMode,
-                  manager: {
-                    ...(quotaManager ?? createDbQuotaManager()),
-                    incrementRun: (id, limit, now) =>
-                      incrementRun(id, limit, now, tx),
-                  },
+                  manager: createDbQuotaManager(tx),
                 });
               } else if (!context.limits.isActive) {
                 throw new AppApiError(
@@ -418,11 +414,26 @@ export async function POST(request: Request) {
             run_id: runId,
             thread_id: activeThreadId,
             mode,
-            ...(modelName ? { model: modelName } : {}),
           },
         });
 
         const activeRunId = runId;
+        const runAbort = new AbortController();
+        const onRequestAbort = () => runAbort.abort(request.signal.reason);
+        if (request.signal.aborted) {
+          runAbort.abort(request.signal.reason);
+        } else {
+          request.signal.addEventListener("abort", onRequestAbort, {
+            once: true,
+          });
+        }
+        let runTimeoutTimer: ReturnType<typeof setTimeout> | undefined;
+        const runTimeoutError = new AppApiError(
+          "RUN_TIMEOUT",
+          `Proses menjalankan agen melewati batas waktu ${Math.round(RUN_TIMEOUT_MS / 1000)} detik.`,
+          504,
+        );
+
         const agentRun =
           "followup" in payload ||
           (runMode === "message" && "message" in payload)
@@ -438,6 +449,7 @@ export async function POST(request: Request) {
                   "followup" in payload ? payload.followup.action : undefined,
                 attachments:
                   "message" in payload ? payload.attachments : undefined,
+                signal: runAbort.signal,
                 onEvent: send,
               })
             : resumeAgent({
@@ -447,14 +459,26 @@ export async function POST(request: Request) {
                 threadId: activeThreadId,
                 workspaceId,
                 resume: normalizedResume,
+                signal: runAbort.signal,
                 onEvent: send,
               });
-        const result = await withTimeout(
+        const result = await Promise.race([
           agentRun,
-          RUN_TIMEOUT_MS,
-          "RUN_TIMEOUT",
-          "menjalankan agen",
-        );
+          new Promise<never>((_, reject) => {
+            runTimeoutTimer = setTimeout(() => {
+              log.warn("timeout", {
+                stage: "RUN_TIMEOUT",
+                label: "menjalankan agen",
+                timeout_ms: RUN_TIMEOUT_MS,
+              });
+              runAbort.abort(runTimeoutError);
+              reject(runTimeoutError);
+            }, RUN_TIMEOUT_MS);
+          }),
+        ]).finally(() => {
+          if (runTimeoutTimer) clearTimeout(runTimeoutTimer);
+          request.signal.removeEventListener("abort", onRequestAbort);
+        });
 
         runTotal = result.usage;
         finalMetrics = { ...result.metrics, ...finalMetrics };

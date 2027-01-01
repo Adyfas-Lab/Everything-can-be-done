@@ -89,8 +89,22 @@
     {
       "idx": 12,
       "version": "7",
-      "when": 1798620073738,
+      "when": 1798622671000,
       "tag": "0012_stt_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798822231991,
+      "tag": "0013_stt_settings_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798822232991,
+      "tag": "0014_audit_hardening",
       "breakpoints": true
     }
   ]

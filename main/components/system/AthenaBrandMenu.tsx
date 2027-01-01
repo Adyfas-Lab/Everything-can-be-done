@@ -27,18 +27,33 @@ export function AthenaBrandMenu({
   const [open, setOpen] = useState(false);
   const [settings, show] = useState(false);
   const [name, setName] = useState("");
-  useEffect(() => {
-    if (open)
-      void fetch("/api/me/account")
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => setName(d?.name ?? ""))
-        .catch(() => {});
-  }, [open]);
-
+  const nameLoadedRef = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open || nameLoadedRef.current) return;
+    const controller = new AbortController();
+    fetch("/api/me/account", { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (controller.signal.aborted) return;
+        nameLoadedRef.current = true;
+        setName(d?.name ?? "");
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
+    const items = () =>
+      Array.from(
+        menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+      );
+    items()[0]?.focus();
+
     function handleOutsideClick(event: MouseEvent) {
       if (
         containerRef.current &&
@@ -49,7 +64,26 @@ export function AthenaBrandMenu({
     }
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        event.preventDefault();
         setOpen(false);
+        triggerRef.current?.focus();
+        return;
+      }
+      const list = items();
+      if (list.length === 0) return;
+      const current = list.indexOf(document.activeElement as HTMLElement);
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        list[(current + 1) % list.length]?.focus();
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        list[(current - 1 + list.length) % list.length]?.focus();
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        list[0]?.focus();
+      } else if (event.key === "End") {
+        event.preventDefault();
+        list[list.length - 1]?.focus();
       }
     }
     document.addEventListener("mousedown", handleOutsideClick);
@@ -63,11 +97,12 @@ export function AthenaBrandMenu({
   return (
     <div ref={containerRef} className="relative shrink-0">
       <button
+        ref={triggerRef}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
-        className="flex h-8 items-center gap-2 rounded-[10px] border border-[#E5E7EB] bg-white px-3 py-1 shadow-[0_2px_8px_rgba(0,0,0,0.05)] transition-colors duration-150 ease-out hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF]"
+        className="flex h-8 min-h-8 min-w-8 items-center gap-2 rounded-[10px] border border-[#E5E7EB] bg-white px-3 py-1 shadow-[0_2px_8px_rgba(0,0,0,0.05)] transition-colors duration-150 ease-out hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF] max-md:min-h-11 max-md:min-w-11"
       >
         <span
           className="flex h-6 w-6 shrink-0 items-center justify-center"
@@ -79,7 +114,6 @@ export function AthenaBrandMenu({
             width={24}
             height={24}
             className="h-6 w-6 object-contain"
-            priority
           />
         </span>
         <span className="text-[14px] leading-5 font-semibold tracking-[-0.005em] text-[#111827]">
@@ -93,9 +127,17 @@ export function AthenaBrandMenu({
         />
       </button>
 
-      {settings && <AccountDialog close={() => show(false)} />}
+      {settings && (
+        <AccountDialog
+          close={() => {
+            show(false);
+            triggerRef.current?.focus();
+          }}
+        />
+      )}
       {open && (
         <div
+          ref={menuRef}
           role="menu"
           className="absolute top-full left-0 z-50 mt-2 flex w-48 flex-col gap-1 rounded-[10px] border border-[#E5E7EB] bg-white p-1 shadow-[0_8px_24px_rgba(0,0,0,0.10)]"
         >

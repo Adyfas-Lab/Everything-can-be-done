@@ -8,14 +8,14 @@
   --surface-hover: #eef3fa;
   --ink: #17191c;
   --ink-secondary: #5b6571;
-  --ink-muted: #6b7480;
+  --ink-muted: #5f6874;
   --line: #e5e8ed;
-  --line-strong: #d2dbe8;
+  --line-strong: #8994a3;
   --accent: #4285f4;
   --accent-hover: #2868d7;
   --accent-strong: #1f56b8;
   --accent-soft: #eaf2ff;
-  --positive: #18865b;
+  --positive: #13734d;
   --positive-soft: #ecfdf5;
   --warning: #b45309;
   --warning-soft: #fffbeb;
@@ -61,6 +61,7 @@
 }
 
 html {
+  color-scheme: light;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -97,4 +98,41 @@ button:disabled,
 /* Signature detail: double rule under totals, borrowed from a ledger book. */
 .ledger-rule {
   border-bottom: 3px double var(--line-strong);
+}
+
+.athena-scrollbar {
+  scrollbar-color: #64748b transparent;
+  scrollbar-width: thin;
+}
+
+@supports not (scrollbar-color: auto) {
+  .athena-scrollbar::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .athena-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .athena-scrollbar::-webkit-scrollbar-thumb {
+    background-color: #64748b;
+    border-radius: 999px;
+  }
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  button,
+  [role="button"],
+  input,
+  select,
+  textarea,
+  dialog {
+    border-color: ButtonText;
+  }
 }

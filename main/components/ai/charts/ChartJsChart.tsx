@@ -78,7 +78,31 @@ export function ChartJsChart({
     });
 
     async function applyChart() {
-      const chartMod = await import("chart.js/auto");
+      const {
+        BarController,
+        BarElement,
+        CategoryScale,
+        Chart,
+        Filler,
+        Legend,
+        LinearScale,
+        LineController,
+        LineElement,
+        PointElement,
+        Tooltip,
+      } = await import("chart.js");
+      Chart.register(
+        BarController,
+        LineController,
+        CategoryScale,
+        LinearScale,
+        BarElement,
+        PointElement,
+        LineElement,
+        Tooltip,
+        Legend,
+        Filler,
+      );
       if (
         cancelled ||
         generation !== generationRef.current ||
@@ -86,7 +110,6 @@ export function ChartJsChart({
       ) {
         return;
       }
-      const ChartCtor = chartMod.Chart;
       const existing = chartRef.current;
 
       if (existing) {
@@ -103,7 +126,7 @@ export function ChartJsChart({
       }
 
       if (generation !== generationRef.current || cancelled) return;
-      chartRef.current = new ChartCtor(canvasRef.current, config);
+      chartRef.current = new Chart(canvasRef.current, config);
       setReady(true);
     }
 

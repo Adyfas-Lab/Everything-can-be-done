@@ -38,8 +38,14 @@ export function PivotTableWidget({
       empty={isEmpty}
       emptyMessage="Belum ada data cross-tab untuk pivot table."
     >
-      <div className="overflow-x-auto rounded-lg border border-line">
+      <div
+        role="region"
+        tabIndex={0}
+        aria-label={`Pivot tabel ${title}`}
+        className="overflow-x-auto rounded-lg border border-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-hover"
+      >
         <table className="w-full text-left text-xs">
+          <caption className="sr-only">{title}</caption>
           <thead>
             <tr className="border-b border-line bg-surface-warm">
               <th scope="col" className="px-3 py-2 font-medium text-ink-secondary">

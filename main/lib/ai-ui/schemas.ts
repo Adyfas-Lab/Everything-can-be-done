@@ -500,13 +500,12 @@ export type ComponentConfigPropsValidation =
       issues: ComponentConfigPropsIssue[];
     };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
 function suggestionsForZodIssue(issue: z.core.$ZodIssue): string[] {
-  const rec = issue as unknown as {
-    code?: string;
-    keys?: unknown;
-    values?: unknown;
-    options?: unknown;
-  };
+  const rec: Record<string, unknown> = isRecord(issue) ? issue : {};
   const out: string[] = [];
   if (rec.code === "unrecognized_keys" && Array.isArray(rec.keys)) {
     const keys = rec.keys.filter((k): k is string => typeof k === "string");
@@ -551,7 +550,7 @@ export function validateComponentConfigProps(
     const issues: ComponentConfigPropsIssue[] = parsed.error.issues.map(
       (issue) => {
         const path = issue.path.map(String).join(".");
-        const raw = issue as unknown as { keys?: unknown };
+        const raw: Record<string, unknown> = isRecord(issue) ? issue : {};
         const unknownKey =
           issue.code === "unrecognized_keys" &&
           Array.isArray(raw.keys) &&

@@ -3,14 +3,7 @@
 
 .athena-workspace {
   --sidebar-w: 336px;
-  --paper: #fafafa;
-  --accent: #0066ff;
-  --accent-soft: #eff6ff;
-  --accent-hover: #0052cc;
-  --line: #e5e7eb;
-  --font:
-    var(--font-inter, system-ui), ui-sans-serif, system-ui, -apple-system,
-    "Segoe UI", sans-serif;
+  --font: var(--font-sans);
 
   position: fixed;
   inset: 0;

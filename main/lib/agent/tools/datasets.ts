@@ -473,12 +473,12 @@ export const listRecipesTool = tool(
 );
 
 export const saveRecipeTool = tool(
-  async ({ name, description, spec, output_columns, overwrite }) => {
+  async ({ name, description, spec, output_columns }) => {
     const { workspaceId, threadId, snapshot } = requireContext();
     const existing = Array.from(snapshot.recipes.values()).find(
       (r) => r.name.toLowerCase() === name.trim().toLowerCase(),
     );
-    if (existing && overwrite) {
+    if (existing) {
       const approvalKey = `overwrite_recipe:${existing.name.toLowerCase()}`;
       if (!snapshot.approvedTargets.has(approvalKey)) {
         return JSON.stringify({
@@ -493,7 +493,7 @@ export const saveRecipeTool = tool(
     const saved = await saveThreadRecipe(getDb(), {
       workspaceId,
       threadId,
-      name,
+      name: existing ? existing.name : name.trim(),
       description,
       spec,
       outputColumns: output_columns ?? [],

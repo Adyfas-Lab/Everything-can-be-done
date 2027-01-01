@@ -40,7 +40,7 @@ export function WorkspaceHeader() {
 
   const syncIconColor =
     syncStatus === "tersinkron"
-      ? "text-[#10B981]"
+      ? "text-[#047857]"
       : syncStatus === "gagal"
         ? "text-rose-600"
         : "animate-spin text-blue-600";
@@ -87,7 +87,11 @@ export function WorkspaceHeader() {
               aria-hidden="true"
             />
             {syncStatus === "gagal" ? (
-              <button onClick={() => void refreshWorkspace()} title="Coba lagi">
+              <button
+                type="button"
+                onClick={() => void refreshWorkspace()}
+                title="Coba lagi"
+              >
                 {syncLabel}
               </button>
             ) : (
@@ -104,7 +108,7 @@ export function WorkspaceHeader() {
           onClick={newChat}
           aria-label="New Chat"
           title="New Chat"
-          className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-[#E5E7EB] bg-white px-3 py-1 text-[12px] leading-4 font-medium text-[#111827] shadow-[0_2px_8px_rgba(0,0,0,0.05)] transition-colors duration-150 ease-out hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF]"
+          className="inline-flex h-8 min-h-8 min-w-8 items-center gap-1.5 rounded-[10px] border border-[#E5E7EB] bg-white px-3 py-1 text-[12px] leading-4 font-medium text-[#111827] shadow-[0_2px_8px_rgba(0,0,0,0.05)] transition-colors duration-150 ease-out hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF] max-md:min-h-11 max-md:min-w-11"
         >
           <Plus
             className="h-[15px] w-[15px] text-[#6B7280]"

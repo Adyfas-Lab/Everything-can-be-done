@@ -44,7 +44,7 @@ npm run build
 - [x] `npm run test` lulus 100% test suite Vitest.
 - [x] `npm run db:check` menampilkan `Everything's fine`.
 - [x] `npm run build` lulus tanpa error SSR/prerender.
-- [ ] Verifikasi RLS Supabase: semua tabel `public` memiliki `rowsecurity = true`. *(FAIL: `public.stt_settings` belum aktif RLS — lihat `QA-TEST-RESULTS.md` `[BUG-01]`)*
+- [x] Verifikasi RLS Supabase: semua tabel `public` memiliki `rowsecurity = true`. *(`37/37` tabel aktif via `0013_stt_settings_rls.sql`)*
 
 ---
 

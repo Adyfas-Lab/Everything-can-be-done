@@ -131,19 +131,22 @@ export async function refreshRecords(
     ]),
   ]);
   const failed = new Set(blocked);
+  const maxVersionByKey = new Map<string, number>();
+  for (const item of all) {
+    const key = `${item.threadId ?? ""}:${item.name}`;
+    const prev = maxVersionByKey.get(key) ?? 0;
+    if (item.version > prev) maxVersionByKey.set(key, item.version);
+  }
+
   async function save(
     db: DbTx,
     d: Dataset,
     data: DataRow[],
     provenance: DatasetProvenance,
   ) {
-    const version =
-      1 +
-      Math.max(
-        ...all
-          .filter((x) => x.threadId === d.threadId && x.name === d.name)
-          .map((x) => x.version),
-      );
+    const key = `${d.threadId ?? ""}:${d.name}`;
+    const version = (maxVersionByKey.get(key) ?? 0) + 1;
+    maxVersionByKey.set(key, version);
     const patch = {
       version,
       rowCount: data.length,
@@ -165,6 +168,7 @@ export async function refreshRecords(
     if (d)
       await save(tx, d, rows.get(id) ?? [], d.provenance as DatasetProvenance);
   }
+  const chunkSize = 500;
   for (const id of [...order, ...blocked]) {
     const d = byId.get(id)!;
     const p = d.provenance as DatasetProvenance;
@@ -189,21 +193,17 @@ export async function refreshRecords(
         return { ...ref, version: src.version };
       });
       const data = calculate(p, bundles);
+      const nextRows = data.map((row, rowIndex) => ({
+        workspaceId,
+        datasetId: id,
+        rowIndex,
+        data: row,
+      }));
       await tx.transaction(async (db) => {
         await db.delete(datasetRows).where(eq(datasetRows.datasetId, id));
-        for (let i = 0; i < data.length; i += 300)
-          await db
-            .insert(datasetRows)
-            .values(
-              data
-                .slice(i, i + 300)
-                .map((data, j) => ({
-                  workspaceId,
-                  datasetId: id,
-                  rowIndex: i + j,
-                  data,
-                })),
-            );
+        for (let i = 0; i < nextRows.length; i += chunkSize) {
+          await db.insert(datasetRows).values(nextRows.slice(i, i + chunkSize));
+        }
         await save(db, d, data, { ...p, parents, stale: false });
       });
       report.updated.push(d.name);

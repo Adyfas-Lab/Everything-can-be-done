@@ -1,6 +1,7 @@
 import {
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -63,6 +64,7 @@ export const datasets = pgTable(
       table.kind,
       desc(table.version),
     ),
+    index("datasets_source_file_ids_gin_idx").using("gin", table.sourceFileIds),
     check("datasets_kind_check", sql`${table.kind} in ('raw', 'derived', 'records')`),
     check("datasets_version_check", sql`${table.version} >= 1`),
     check("datasets_row_count_check", sql`${table.rowCount} >= 0`),
@@ -367,6 +369,10 @@ export const canvasForms = pgTable(
       .defaultNow(),
   },
   (table) => [
+    unique("canvas_forms_workspace_id_id_key").on(
+      table.workspaceId,
+      table.id,
+    ),
     index("canvas_forms_workspace_canvas_idx").on(
       table.workspaceId,
       table.canvasId,
@@ -424,18 +430,26 @@ export const canvasFormSubmissions = pgTable(
       .defaultNow(),
   },
   (table) => [
-    unique("canvas_form_submissions_idempotency_key").on(
+    uniqueIndex("canvas_form_submissions_workspace_form_idempotency_idx").on(
+      table.workspaceId,
       table.formId,
       table.idempotencyKey,
     ),
+    foreignKey({
+      columns: [table.workspaceId, table.formId],
+      foreignColumns: [canvasForms.workspaceId, canvasForms.id],
+      name: "canvas_form_submissions_workspace_form_fk",
+    }).onDelete("cascade"),
     index("canvas_form_submissions_workspace_idx").on(table.workspaceId),
+    index("canvas_form_submissions_user_idx").on(table.userId),
   ],
 );
 
 export type DatasetRow = typeof datasets.$inferSelect;
 export type DatasetDataRow = typeof datasetRows.$inferSelect;
 export type RecipeRow = typeof recipes.$inferSelect;
-export type CanvasRow = typeof frameBase.$inferSelect;
+export type CanvasBaseRow = typeof frameBase.$inferSelect;
+export type CanvasRow = typeof canvases.$inferSelect;
 export type CanvasComponentRow = typeof canvasComponents.$inferSelect;
 export type CanvasLinkRow = typeof canvasLinks.$inferSelect;
 export type CanvasRevisionRow = typeof canvasRevisions.$inferSelect;

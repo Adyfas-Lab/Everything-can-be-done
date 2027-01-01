@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useId, useState, type RefObject } from "react";
 import { getCamera, subscribeCamera } from "@/lib/ai-ui/camera-store";
 import type {
   CanvasLinkDto,
@@ -25,6 +25,7 @@ export function ConnectorLayer({
   links,
   components,
 }: ConnectorLayerProps) {
+  const arrowMarkerId = useId();
   const [drawing, setDrawing] = useState<{
     links: CanvasLinkDto[];
     paths: ConnectorPath[];
@@ -157,7 +158,7 @@ export function ConnectorLayer({
       >
         <defs>
           <marker
-            id="athena-link-arrow"
+            id={arrowMarkerId}
             viewBox="0 0 10 10"
             refX="8"
             refY="5"
@@ -176,7 +177,7 @@ export function ConnectorLayer({
               stroke="var(--accent)"
               strokeWidth={1.75}
               strokeOpacity={0.7}
-              markerEnd="url(#athena-link-arrow)"
+              markerEnd={`url(#${arrowMarkerId})`}
             />
             <circle cx={p.x1} cy={p.y1} r={3.5} fill="var(--accent)" />
           </g>

@@ -1,11 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { checkSlidingWindowRateLimit } from "@/app/api/_lib/rate-limit";
 import { getAdminContext } from "@/lib/auth/admin";
 import {
   recordSttTest,
   resolveSttConfig,
   saveSttSettings,
+  validateSttUrlSafety,
   type SttProvider,
 } from "@/lib/db/services/stt-settings";
 import { isValidSettingsSecret } from "@/lib/voice/crypto";
@@ -121,12 +123,36 @@ export async function testSttConnectionAction(
     return { ok: false, error: "Tidak diizinkan." };
   }
 
+  const rate = checkSlidingWindowRateLimit({
+    key: `admin-stt-test:${ctx.admin.id}`,
+    limit: 10,
+    windowMs: 60_000,
+  });
+  if (!rate.ok) {
+    return {
+      ok: false,
+      error: "Terlalu banyak pengujian koneksi. Coba lagi dalam 1 menit.",
+    };
+  }
+
   try {
     const config = await resolveSttConfig();
     const results: SttProbeResult[] = [];
     const providers: SttProvider[] = ["groq", "vps"];
 
     for (const provider of providers) {
+      if (provider === "vps" && config.vps.url) {
+        const safety = await validateSttUrlSafety(config.vps.url);
+        if (!safety.ok) {
+          recordSttTest(ctx.admin.id, provider, false);
+          results.push({
+            provider,
+            ok: false,
+            message: safety.message,
+          });
+          continue;
+        }
+      }
       const probe = await probeSttProvider(provider, { config });
       recordSttTest(ctx.admin.id, provider, probe.ok);
       results.push({

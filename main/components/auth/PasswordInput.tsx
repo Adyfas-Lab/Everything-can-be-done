@@ -41,8 +41,8 @@ export default function PasswordInput({
         required={required}
         aria-invalid={hasError || undefined}
         aria-describedby={describedBy}
-        className={`h-[44px] w-full rounded-[10px] border bg-[#F9FAFB] px-3 pr-11 text-[13px] text-gray-900 outline-none transition-all placeholder:text-gray-400 focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/10 ${
-          hasError ? "border-red-400" : "border-[#E5E7EB]"
+        className={`h-[44px] w-full rounded-[10px] border bg-[#F9FAFB] px-3 pr-11 text-[13px] text-gray-900 transition-colors placeholder:text-[#5f6874] focus:border-[#2868D7] focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#2868D7] ${
+          hasError ? "border-red-700" : "border-[#7d8794]"
         }`}
       />
 
@@ -53,7 +53,7 @@ export default function PasswordInput({
           visible ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"
         }
         aria-pressed={visible}
-        className="absolute top-1/2 right-3 -translate-y-1/2 text-gray-400 transition-colors hover:text-gray-700"
+        className="absolute top-1/2 right-1.5 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-[#5f6874] transition-colors hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#2868D7]"
       >
         {visible ? <EyeOff size={17} /> : <Eye size={17} />}
       </button>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 interface ScrollRevealProps {
   children: ReactNode;
@@ -14,7 +14,6 @@ export function ScrollReveal({
   delayMs = 0,
 }: ScrollRevealProps) {
   const ref = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     const node = ref.current;
@@ -23,15 +22,19 @@ export function ScrollReveal({
     const prefersReducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
-    if (prefersReducedMotion) {
-      const frame = window.requestAnimationFrame(() => setVisible(true));
-      return () => window.cancelAnimationFrame(frame);
-    }
+    if (prefersReducedMotion) return;
+
+    const rect = node.getBoundingClientRect();
+    if (rect.top < window.innerHeight * 0.95) return;
+
+    node.classList.remove("translate-y-0", "opacity-100");
+    node.classList.add("translate-y-5", "opacity-0");
 
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
-          setVisible(true);
+          node.classList.remove("translate-y-5", "opacity-0");
+          node.classList.add("translate-y-0", "opacity-100");
           observer.disconnect();
         }
       },
@@ -39,16 +42,18 @@ export function ScrollReveal({
     );
 
     observer.observe(node);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      node.classList.remove("translate-y-5", "opacity-0");
+      node.classList.add("translate-y-0", "opacity-100");
+    };
   }, []);
 
   return (
     <div
       ref={ref}
       style={{ transitionDelay: `${delayMs}ms` }}
-      className={`transition-all duration-700 ease-out ${
-        visible ? "translate-y-0 opacity-100" : "translate-y-5 opacity-0"
-      } ${className}`}
+      className={`translate-y-0 opacity-100 transition-[opacity,transform] duration-700 ease-out ${className}`}
     >
       {children}
     </div>

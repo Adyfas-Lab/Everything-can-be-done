@@ -64,34 +64,39 @@ export function ApprovalCard({
       )}
 
       {editing && firstEntry && (
-        <div className="mt-3 flex items-center gap-1.5">
+        <form
+          className="mt-3 flex items-center gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (disabled) return;
+            const orig = firstEntry[1];
+            const parsed =
+              typeof orig === "number" ? Number(editVal) : editVal.trim();
+            void onDecide({
+              decision: "ubah",
+              parameter_final: {
+                ...(approval.parameter ?? {}),
+                [firstEntry[0]]: parsed,
+              },
+            });
+            setEditing(false);
+          }}
+        >
           <input
             type="text"
+            aria-label={`Ubah nilai ${firstEntry[0].replaceAll("_", " ")}`}
             value={editVal}
             onChange={(e) => setEditVal(e.target.value)}
-            className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 text-[13px] text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
+            className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 text-[13px] text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-hover"
           />
           <button
-            type="button"
+            type="submit"
             disabled={disabled}
-            onClick={() => {
-              const orig = firstEntry[1];
-              const parsed =
-                typeof orig === "number" ? Number(editVal) : editVal.trim();
-              void onDecide({
-                decision: "ubah",
-                parameter_final: {
-                  ...(approval.parameter ?? {}),
-                  [firstEntry[0]]: parsed,
-                },
-              });
-              setEditing(false);
-            }}
             className="h-8 rounded-lg bg-accent-hover px-3 text-xs font-medium text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
           >
             Simpan
           </button>
-        </div>
+        </form>
       )}
 
       {!editing && (

@@ -316,9 +316,22 @@ async function hydrateWorkspace(
     visibleCanvasIds.has(f.canvasId),
   );
   const visibleFormIds = new Set(visibleFormRows.map((f) => f.id));
-  const visibleFormInputRows = formInputRows.filter((i) =>
-    visibleFormIds.has(i.formId),
-  );
+  const inputsByFormId = new Map<
+    string,
+    Array<{ inputComponentId: string; position: number }>
+  >();
+  for (const input of formInputRows) {
+    if (!visibleFormIds.has(input.formId)) continue;
+    const list = inputsByFormId.get(input.formId) ?? [];
+    list.push({
+      inputComponentId: input.inputComponentId,
+      position: input.position,
+    });
+    inputsByFormId.set(input.formId, list);
+  }
+  for (const list of inputsByFormId.values()) {
+    list.sort((a, b) => a.position - b.position);
+  }
 
   const mappedForms: CanvasFormRecord[] = visibleFormRows.map((f) => ({
     id: f.id,
@@ -326,13 +339,7 @@ async function hydrateWorkspace(
     title: f.title,
     description: f.description ?? null,
     submitLabel: f.submitLabel,
-    inputs: visibleFormInputRows
-      .filter((i) => i.formId === f.id)
-      .sort((a, b) => a.position - b.position)
-      .map((i) => ({
-        inputComponentId: i.inputComponentId,
-        position: i.position,
-      })),
+    inputs: inputsByFormId.get(f.id) ?? [],
     createdAt: toIso(f.createdAt),
     updatedAt: toIso(f.updatedAt),
   }));

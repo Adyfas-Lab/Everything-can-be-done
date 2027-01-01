@@ -136,7 +136,6 @@ export function AboutTeamSection() {
                       src={leader.imageSrc}
                       alt={leader.name}
                       fill
-                      unoptimized
                       sizes="(max-width: 768px) 100vw, 340px"
                       className={`${leader.imageClassName ?? "object-cover object-top"} transition-transform duration-500 ease-out group-hover:scale-[1.03]`}
                     />
@@ -169,7 +168,7 @@ export function AboutTeamSection() {
                 onClick={() => setSlide(index)}
                 aria-label={`Lihat ${leader.name}`}
                 aria-current={active ? "true" : undefined}
-                className={`h-2 rounded-full transition-all duration-300 ${
+                className={`h-2 rounded-full transition-[width,background-color] duration-300 ${
                   active ? "w-7 bg-[#4285F4]" : "w-2 bg-white/25 hover:bg-white/45"
                 }`}
               />

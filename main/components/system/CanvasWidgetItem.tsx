@@ -9,7 +9,7 @@ import {
 } from "@/components/ai/widgets/WidgetState";
 import { isCatalogComponent } from "@/lib/ai-ui/catalog";
 import { getWidgetGridClasses } from "@/lib/ai-ui/layout";
-import { WIDGET_REGISTRY } from "@/lib/ai-ui/registry";
+import { renderRegisteredWidget } from "@/lib/ai-ui/registry";
 import { resolvedComponentToWidgetProps } from "@/lib/ai-ui/resolver";
 import type {
   ActionDecisionHandler,
@@ -79,12 +79,10 @@ export const CanvasWidgetItem = memo(function CanvasWidgetItem({
     : comp.source_key
       ? `Belum ada data untuk sumber ${comp.source_key}.`
       : "Belum ada sumber data atau link terhubung.";
-  const WidgetComponent = isCatalogComponent(comp.component_type)
-    ? WIDGET_REGISTRY[comp.component_type]
-    : null;
+  const isKnownWidget = isCatalogComponent(comp.component_type);
   const widgetProps = useMemo(
     () =>
-      WidgetComponent
+      isKnownWidget
         ? resolvedComponentToWidgetProps(comp, {
             onDecide,
             busyActionId,
@@ -94,7 +92,7 @@ export const CanvasWidgetItem = memo(function CanvasWidgetItem({
           })
         : null,
     [
-      WidgetComponent,
+      isKnownWidget,
       comp,
       onDecide,
       busyActionId,
@@ -176,9 +174,9 @@ export const CanvasWidgetItem = memo(function CanvasWidgetItem({
           >
             {null}
           </WidgetCardShell>
-        ) : WidgetComponent && widgetProps ? (
+        ) : isCatalogComponent(comp.component_type) && widgetProps ? (
           <WidgetAppearanceProvider appearance={comp.appearance}>
-            <WidgetComponent {...widgetProps} />
+            {renderRegisteredWidget(comp.component_type, widgetProps)}
           </WidgetAppearanceProvider>
         ) : (
           <WidgetCardShell

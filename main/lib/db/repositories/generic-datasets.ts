@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lte, sql } from "drizzle-orm";
 import type {
   ColumnMeta,
   DataRow,
@@ -11,6 +11,7 @@ import { log } from "@/lib/observability/log";
 import type { DbOrTx, DbTx } from "./workspaces";
 
 const ROW_INSERT_BATCH_SIZE = 250;
+const DEFAULT_MAX_ROWS_PER_DATASET = 5000;
 
 export function mapDatasetRowToMeta(row: DatasetRow): GenericDatasetMeta {
   return {
@@ -207,6 +208,7 @@ export async function loadDatasetsRowsByIds(
   db: DbOrTx,
   workspaceId: string,
   datasetIds: string[],
+  options?: { maxRowsPerDataset?: number },
 ): Promise<Map<string, DataRow[]>> {
   const result = new Map<string, DataRow[]>();
   const uniqueIds = Array.from(new Set(datasetIds.filter(Boolean)));
@@ -216,8 +218,18 @@ export async function loadDatasetsRowsByIds(
     result.set(id, []);
   }
 
-  const rows = await db
-    .select({ datasetId: datasetRows.datasetId, data: datasetRows.data })
+  const maxRows = Math.max(
+    1,
+    Math.trunc(options?.maxRowsPerDataset ?? DEFAULT_MAX_ROWS_PER_DATASET),
+  );
+  const ranked = db
+    .select({
+      datasetId: datasetRows.datasetId,
+      data: datasetRows.data,
+      rn: sql<number>`row_number() over (partition by ${datasetRows.datasetId} order by ${datasetRows.rowIndex})`.as(
+        "rn",
+      ),
+    })
     .from(datasetRows)
     .where(
       and(
@@ -225,7 +237,13 @@ export async function loadDatasetsRowsByIds(
         inArray(datasetRows.datasetId, uniqueIds),
       ),
     )
-    .orderBy(asc(datasetRows.datasetId), asc(datasetRows.rowIndex));
+    .as("ranked");
+
+  const rows = await db
+    .select({ datasetId: ranked.datasetId, data: ranked.data })
+    .from(ranked)
+    .where(lte(ranked.rn, maxRows))
+    .orderBy(asc(ranked.datasetId), asc(ranked.rn));
 
   for (const row of rows) {
     const bucket = result.get(row.datasetId);

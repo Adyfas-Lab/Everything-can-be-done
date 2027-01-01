@@ -636,24 +636,6 @@ export async function submitFormService(params: {
   return db.transaction(async (tx) => {
     await lockWorkspace(tx, params.workspaceId, params.actorId);
 
-    const [existingSub] = await tx
-      .select()
-      .from(canvasFormSubmissions)
-      .where(
-        and(
-          eq(canvasFormSubmissions.formId, params.formId),
-          eq(canvasFormSubmissions.idempotencyKey, params.idempotencyKey),
-        ),
-      )
-      .limit(1);
-
-    if (existingSub) {
-      return {
-        replayed: true,
-        result: existingSub.result as Record<string, unknown>,
-      };
-    }
-
     const [form] = await tx
       .select()
       .from(canvasForms)
@@ -672,6 +654,32 @@ export async function submitFormService(params: {
         `Form "${params.formId}" not found.`,
         404,
       );
+    }
+
+    const [existingSub] = await tx
+      .select()
+      .from(canvasFormSubmissions)
+      .where(
+        and(
+          eq(canvasFormSubmissions.workspaceId, params.workspaceId),
+          eq(canvasFormSubmissions.formId, params.formId),
+          eq(canvasFormSubmissions.idempotencyKey, params.idempotencyKey),
+        ),
+      )
+      .limit(1);
+
+    if (existingSub) {
+      if (existingSub.payloadHash !== payloadHash) {
+        throw new AppApiError(
+          "IDEMPOTENCY_CONFLICT",
+          "Idempotency key sudah digunakan dengan payload berbeda.",
+          409,
+        );
+      }
+      return {
+        replayed: true,
+        result: existingSub.result as Record<string, unknown>,
+      };
     }
 
     const formInputs = await tx
@@ -797,6 +805,7 @@ export async function submitFormService(params: {
 
     const insertedTargets: Array<{ dataset_id: string; row_index: number }> =
       [];
+    const rowsToInsert: Array<typeof datasetRows.$inferInsert> = [];
     for (const [datasetId, rowData] of rowsByDataset.entries()) {
       const [ds] = await tx
         .select()
@@ -841,19 +850,30 @@ export async function submitFormService(params: {
       }
 
       const nextRowIndex = Number(maxRow?.maxIdx ?? -1) + 1;
-      await tx.insert(datasetRows).values({
+      rowsToInsert.push({
         workspaceId: params.workspaceId,
         datasetId,
         rowIndex: nextRowIndex,
         data: rowData,
       });
 
+      insertedTargets.push({ dataset_id: datasetId, row_index: nextRowIndex });
+    }
+
+    if (rowsToInsert.length > 0) {
+      await tx.insert(datasetRows).values(rowsToInsert);
       await tx
         .update(datasets)
         .set({ rowCount: sql`${datasets.rowCount} + 1` })
-        .where(eq(datasets.id, datasetId));
-
-      insertedTargets.push({ dataset_id: datasetId, row_index: nextRowIndex });
+        .where(
+          and(
+            eq(datasets.workspaceId, params.workspaceId),
+            inArray(
+              datasets.id,
+              insertedTargets.map((t) => t.dataset_id),
+            ),
+          ),
+        );
     }
 
     const summaryResult = {
@@ -994,11 +1014,31 @@ export async function importRecordsService(params: {
   return db.transaction(async (tx) => {
     await lockWorkspace(tx, params.workspaceId, params.actorId);
 
+    const [form] = await tx
+      .select({ id: canvasForms.id })
+      .from(canvasForms)
+      .where(
+        and(
+          eq(canvasForms.id, params.formId),
+          eq(canvasForms.workspaceId, params.workspaceId),
+        ),
+      )
+      .limit(1);
+
+    if (!form) {
+      throw new AppApiError(
+        "FORM_NOT_FOUND",
+        `Form "${params.formId}" not found.`,
+        404,
+      );
+    }
+
     const [existingSub] = await tx
       .select()
       .from(canvasFormSubmissions)
       .where(
         and(
+          eq(canvasFormSubmissions.workspaceId, params.workspaceId),
           eq(canvasFormSubmissions.formId, params.formId),
           eq(canvasFormSubmissions.idempotencyKey, params.idempotencyKey!),
         ),
@@ -1006,6 +1046,13 @@ export async function importRecordsService(params: {
       .limit(1);
 
     if (existingSub) {
+      if (existingSub.payloadHash !== payloadHash) {
+        throw new AppApiError(
+          "IDEMPOTENCY_CONFLICT",
+          "Idempotency key sudah digunakan dengan payload berbeda.",
+          409,
+        );
+      }
       return {
         replayed: true,
         ...(existingSub.result as Record<string, unknown>),

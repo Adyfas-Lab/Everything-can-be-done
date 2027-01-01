@@ -57,6 +57,7 @@ export const files = pgTable(
   (table) => [
     unique("files_workspace_id_sha256_key").on(table.workspaceId, table.sha256),
     index("files_workspace_idx").on(table.workspaceId, desc(table.uploadedAt)),
+    index("files_thread_idx").on(table.threadId),
     check(
       "files_kind_check",
       sql`${table.kind} in ('generic', 'penjualan', 'income')`,
@@ -138,6 +139,7 @@ export const salesRows = pgTable(
       table.sourceRowIndex,
     ),
     index("sales_rows_workspace_idx").on(table.workspaceId, table.excluded),
+    index("sales_rows_file_idx").on(table.fileId),
     index("sales_rows_order_idx").on(table.workspaceId, table.orderId),
     index("sales_rows_product_idx").on(table.workspaceId, table.product),
     check("sales_rows_source_row_index_check", sql`${table.sourceRowIndex} >= 1`),
@@ -178,6 +180,7 @@ export const incomeRows = pgTable(
       table.sourceRowIndex,
     ),
     index("income_rows_workspace_idx").on(table.workspaceId, table.orderId),
+    index("income_rows_file_idx").on(table.fileId),
     check("income_rows_source_row_index_check", sql`${table.sourceRowIndex} >= 1`),
     check(
       "income_rows_total_deduction_check",

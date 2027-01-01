@@ -61,21 +61,26 @@ export function FaqSection() {
           <div className="divide-y divide-neutral-200 border-t border-b border-neutral-200 lg:col-span-7">
             {FAQ_ITEMS.map((item, index) => {
               const isOpen = openIndex === index;
+              const triggerId = `faq-trigger-${index}`;
+              const panelId = `faq-panel-${index}`;
               return (
                 <div key={item.question} className="py-5">
                   <button
+                    id={triggerId}
                     type="button"
                     onClick={() => toggleItem(index)}
                     aria-expanded={isOpen}
+                    aria-controls={panelId}
                     className="group flex w-full items-start justify-between gap-4 text-left"
                   >
-                    <span className="text-sm font-semibold text-[#111111] transition-colors group-hover:text-[#4285F4] sm:text-[15px]">
+                    <span className="text-sm font-semibold text-[#111111] transition-colors group-hover:text-[#2868D7] sm:text-[15px]">
                       {item.question}
                     </span>
                     <span
-                      className={`mt-0.5 shrink-0 transition-all duration-300 ${
+                      aria-hidden="true"
+                      className={`mt-0.5 shrink-0 transition-[transform,color] duration-300 ${
                         isOpen
-                          ? "rotate-45 text-[#4285F4]"
+                          ? "rotate-45 text-[#2868D7]"
                           : "rotate-0 text-neutral-500 group-hover:text-[#111111]"
                       }`}
                     >
@@ -84,6 +89,10 @@ export function FaqSection() {
                   </button>
 
                   <div
+                    id={panelId}
+                    role="region"
+                    aria-labelledby={triggerId}
+                    inert={!isOpen}
                     className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
                       isOpen
                         ? "grid-rows-[1fr] opacity-100"
@@ -91,7 +100,7 @@ export function FaqSection() {
                     }`}
                   >
                     <div className="overflow-hidden">
-                      <p className="pt-3 pr-8 text-xs leading-relaxed text-neutral-500 sm:text-sm">
+                      <p className="pt-3 pr-8 text-xs leading-relaxed text-neutral-600 sm:text-sm">
                         {item.answer}
                       </p>
                     </div>

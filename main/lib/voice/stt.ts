@@ -1,5 +1,6 @@
 import {
   resolveSttConfig,
+  validateSttUrlSafety,
   type SttConfig,
   type SttProvider,
 } from "@/lib/db/services/stt-settings";
@@ -97,6 +98,7 @@ async function callProvider(
   config: SttConfig,
   fetchImpl: typeof fetch,
   timeoutMs: number,
+  isCustomFetch = false,
 ): Promise<ProviderCallResult> {
   const apiKey = provider === "groq" ? config.groq.apiKey : config.vps.apiKey;
   if (!apiKey) return { ok: false, reason: "not_configured" };
@@ -112,6 +114,22 @@ async function callProvider(
     model = config.vps.model;
   }
 
+  const allowPrivate = process.env.STT_ALLOW_PRIVATE_HOSTS?.trim() === "true";
+  if (
+    process.env.NODE_ENV === "production" &&
+    !allowPrivate &&
+    endpoint.toLowerCase().startsWith("http://")
+  ) {
+    return { ok: false, reason: "network" };
+  }
+
+  const safety = await validateSttUrlSafety(endpoint, {
+    resolveDns: !isCustomFetch,
+  });
+  if (!safety.ok) {
+    return { ok: false, reason: "network" };
+  }
+
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -120,10 +138,11 @@ async function callProvider(
   }, timeoutMs);
 
   try {
-    const response = await fetchImpl(endpoint, {
+    const response = await fetchImpl(safety.url, {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}` },
       body: buildFormData(input, model),
+      redirect: "error",
       signal: controller.signal,
     });
 
@@ -206,6 +225,7 @@ export async function transcribeWithFallback(
       config,
       fetchImpl,
       timeoutMs,
+      options.fetchImpl !== undefined && options.fetchImpl !== fetch,
     );
     const latencyMs = Date.now() - startedAt;
 
@@ -289,6 +309,7 @@ export async function probeSttProvider(
     config,
     fetchImpl,
     timeoutMs,
+    options.fetchImpl !== undefined && options.fetchImpl !== fetch,
   );
   const latencyMs = Date.now() - startedAt;
   if (result.ok) return { ok: true, latencyMs };

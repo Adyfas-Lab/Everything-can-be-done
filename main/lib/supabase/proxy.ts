@@ -36,9 +36,12 @@ export async function updateSession(request: NextRequest) {
   const { data } = await supabase.auth.getUser();
 
   const pathname = request.nextUrl.pathname;
-  const isWorkspacePath =
-    pathname === "/workspace" || pathname.startsWith("/workspace/");
-  if (isWorkspacePath && !data.user) {
+  const isProtectedPath =
+    pathname === "/workspace" ||
+    pathname.startsWith("/workspace/") ||
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/");
+  if (isProtectedPath && !data.user) {
     const nextPath = `${pathname}${request.nextUrl.search}`;
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/auth/login";

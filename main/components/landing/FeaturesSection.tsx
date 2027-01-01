@@ -147,7 +147,7 @@ export function FeaturesSection() {
         </div>
 
         <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
-          <article className="group flex flex-col rounded-2xl border border-neutral-200/80 bg-white p-4 shadow-[0_2px_12px_rgba(15,23,42,0.03)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_12px_32px_rgba(15,23,42,0.08)] sm:p-5">
+          <article className="group flex flex-col rounded-2xl border border-neutral-200/80 bg-white p-4 shadow-[0_2px_12px_rgba(15,23,42,0.03)] transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_12px_32px_rgba(15,23,42,0.08)] sm:p-5">
             <ChatAndFilePreview />
             <div className="mt-5 px-1">
               <h3 className="text-base font-semibold text-[#111111]">
@@ -161,7 +161,7 @@ export function FeaturesSection() {
             </div>
           </article>
 
-          <article className="group flex flex-col rounded-2xl border border-neutral-200/80 bg-white p-4 shadow-[0_2px_12px_rgba(15,23,42,0.03)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_12px_32px_rgba(15,23,42,0.08)] sm:p-5">
+          <article className="group flex flex-col rounded-2xl border border-neutral-200/80 bg-white p-4 shadow-[0_2px_12px_rgba(15,23,42,0.03)] transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_12px_32px_rgba(15,23,42,0.08)] sm:p-5">
             <CanvasInsightPreview />
             <div className="mt-5 px-1">
               <h3 className="text-base font-semibold text-[#111111]">
@@ -174,7 +174,7 @@ export function FeaturesSection() {
             </div>
           </article>
 
-          <article className="group flex flex-col rounded-2xl border border-neutral-200/80 bg-white p-4 shadow-[0_2px_12px_rgba(15,23,42,0.03)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_12px_32px_rgba(15,23,42,0.08)] sm:p-5">
+          <article className="group flex flex-col rounded-2xl border border-neutral-200/80 bg-white p-4 shadow-[0_2px_12px_rgba(15,23,42,0.03)] transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_12px_32px_rgba(15,23,42,0.08)] sm:p-5">
             <ConnectedControlPreview />
             <div className="mt-5 px-1">
               <h3 className="text-base font-semibold text-[#111111]">

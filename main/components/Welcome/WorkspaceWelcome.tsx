@@ -295,8 +295,8 @@ export function WorkspaceWelcome({
           ref={dialogRef}
           onCancel={() => setAllChatsOpen(false)}
           id="all-chats-modal"
-          aria-modal="true"
           aria-labelledby="all-chats-modal-title"
+          {...({ closedby: "any" } as Record<string, string>)}
           onClick={(event) => {
             if (event.target === event.currentTarget) {
               setAllChatsOpen(false);
@@ -316,23 +316,17 @@ export function WorkspaceWelcome({
               </h2>
               <input
                 type="search"
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    event.preventDefault();
-                    setAllChatsOpen(false);
-                  }
-                }}
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
                 placeholder="Cari percakapan..."
                 aria-label="Cari percakapan"
-                className="w-full border-0 bg-transparent p-0 text-[14px] text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-0"
+                className="w-full rounded-[6px] border-0 bg-transparent px-1 py-1 text-[14px] text-[#111827] placeholder:text-[#5f6874] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2868D7]"
               />
               <button
                 type="button"
                 aria-label="Tutup pencarian"
                 onClick={() => setAllChatsOpen(false)}
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[#6B7280] transition-colors duration-150 hover:bg-[#F3F4F6] hover:text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF]"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[6px] text-[#5f6874] transition-colors duration-150 hover:bg-[#F3F4F6] hover:text-[#111827] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2868D7] sm:h-9 sm:w-9"
               >
                 <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               </button>

@@ -99,7 +99,14 @@ export function UploadDropzone({ files, onUpload }: UploadDropzoneProps) {
       </div>
 
       {uploading && (
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-sunken">
+        <div
+          role="progressbar"
+          aria-label="Progres unggah file"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progress}
+          className="h-1.5 w-full overflow-hidden rounded-full bg-surface-sunken"
+        >
           <div
             className="h-full bg-accent transition-[width] duration-300"
             style={{ width: `${progress}%` }}
@@ -108,7 +115,10 @@ export function UploadDropzone({ files, onUpload }: UploadDropzoneProps) {
       )}
 
       {error && (
-        <p className="rounded-lg border border-danger/20 bg-danger-soft px-2.5 py-1.5 text-xs text-danger">
+        <p
+          role="alert"
+          className="rounded-lg border border-danger/20 bg-danger-soft px-2.5 py-1.5 text-xs text-danger"
+        >
           {error}
         </p>
       )}

@@ -228,9 +228,12 @@ export async function getAdminOverview(
 
 export async function listAdminUsers(
   now = new Date(),
+  options?: { limit?: number; offset?: number },
 ): Promise<{ users: AdminUserListItem[]; day: string; monthStart: string }> {
   const today = jakartaDay(now);
   const monthStart = jakartaMonthStart(today);
+  const limit = Math.max(1, Math.min(500, Math.trunc(options?.limit ?? 100)));
+  const offset = Math.max(0, Math.trunc(options?.offset ?? 0));
   const sqlClient = getSqlClient();
 
   const rows = await sqlClient`
@@ -253,17 +256,21 @@ export async function listAdminUsers(
       coalesce(u_month.runs, 0) as month_runs
     from profiles p
     left join user_limits l on l.user_id = p.id
-    left join lateral (
-      select sum(d.tokens_in) as tokens_in, sum(d.tokens_out) as tokens_out, sum(d.runs) as runs
-      from usage_daily d
-      where d.user_id = p.id and d.day = ${today}::date
-    ) u_day on true
-    left join lateral (
-      select sum(d.tokens_in) as tokens_in, sum(d.tokens_out) as tokens_out, sum(d.runs) as runs
-      from usage_daily d
-      where d.user_id = p.id and d.day >= ${monthStart}::date and d.day <= ${today}::date
-    ) u_month on true
+    left join (
+      select user_id, sum(tokens_in) as tokens_in, sum(tokens_out) as tokens_out, sum(runs) as runs
+      from usage_daily
+      where day = ${today}::date
+      group by user_id
+    ) u_day on u_day.user_id = p.id
+    left join (
+      select user_id, sum(tokens_in) as tokens_in, sum(tokens_out) as tokens_out, sum(runs) as runs
+      from usage_daily
+      where day >= ${monthStart}::date and day <= ${today}::date
+      group by user_id
+    ) u_month on u_month.user_id = p.id
     order by p.created_at desc, p.email asc
+    limit ${limit}
+    offset ${offset}
   `;
 
   const users: AdminUserListItem[] = rows.map((r) => {

@@ -1,5 +1,5 @@
 import { publicText } from "@/lib/tool-presentation";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { toIso } from "@/lib/db/mappers";
 import { messages, type MessageRow } from "@/lib/db/schema";
 import type { DbOrTx } from "./workspaces";
@@ -59,23 +59,14 @@ export async function listThreadMessages(
   db: DbOrTx,
   workspaceId: string,
   threadId: string,
-  limit?: number,
+  limit = 500,
 ): Promise<ThreadMessageDto[]> {
-  if (limit !== undefined) {
-    const recent = await db
-      .select()
-      .from(messages)
-      .where(and(eq(messages.workspaceId, workspaceId), eq(messages.threadId, threadId)))
-      .orderBy(desc(messages.createdAt))
-      .limit(limit);
-    return recent.reverse().map(mapMessage);
-  }
-
-  const all = await db
+  const safeLimit = Math.max(1, Math.min(2000, Math.trunc(limit)));
+  const recent = await db
     .select()
     .from(messages)
     .where(and(eq(messages.workspaceId, workspaceId), eq(messages.threadId, threadId)))
-    .orderBy(asc(messages.createdAt));
-
-  return all.map(mapMessage);
+    .orderBy(desc(messages.createdAt))
+    .limit(safeLimit);
+  return recent.reverse().map(mapMessage);
 }

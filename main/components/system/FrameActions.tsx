@@ -69,7 +69,7 @@ export function FrameActions({
 
   const expandLabel = "Perluas";
   const button =
-    "group relative grid size-8 place-items-center rounded-full transition-colors enabled:hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-300";
+    "group relative grid size-8 place-items-center rounded-full transition-colors enabled:hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-accent-hover";
   const tooltip =
     "pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-lg border border-white/15 bg-[#1c1d21] px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-md transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 in-data-[tip=right]:left-[calc(100%+12px)] in-data-[tip=left]:right-[calc(100%+12px)]";
 

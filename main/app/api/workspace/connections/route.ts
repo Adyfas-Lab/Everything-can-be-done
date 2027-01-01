@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readJsonBodyWithLimit } from "@/app/api/_lib/body";
 import { checkSameOrigin, requireUser } from "@/lib/auth/server";
 import { apiErrorToResponse, jsonError } from "@/lib/api-error";
 import { getDb } from "@/lib/db/client";
@@ -28,7 +29,9 @@ export async function POST(request: Request) {
     const user = await requireUser(),
       { workspaceId, limits } = await resolveAccountContext(user),
       db = getDb();
-    const parsed = schema.safeParse(await request.json());
+    const rawBody = await readJsonBodyWithLimit(request, 64 * 1024);
+    if (!rawBody.ok) return rawBody.response;
+    const parsed = schema.safeParse(rawBody.data);
     if (!parsed.success || !limits.isActive)
       return jsonError("VALIDATION_ERROR", "Periksa pilihan.", 400);
     const { threadId, inputs, target, save } = parsed.data;

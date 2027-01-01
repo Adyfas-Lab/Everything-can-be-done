@@ -41,16 +41,9 @@ import type { ApprovalInterruptData } from "@/components/system/ApprovalCard";
 import type { QuestionInterruptData } from "@/components/system/QuestionCard";
 import {
   sampleApproval,
-  sampleAuditLogs,
-  sampleCanvases,
-  sampleComponents,
   sampleEmptySnapshot,
-  sampleFiles,
-  sampleLinks,
-  samplePendingActions,
   samplePlanSteps,
   sampleQuestion,
-  sampleSelfCheck,
   sampleSnapshot,
   sampleThreads,
   sampleTraces,

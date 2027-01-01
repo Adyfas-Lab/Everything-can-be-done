@@ -169,15 +169,23 @@ async function UserDetailContent({
             Belum ada pemakaian tercatat dalam 30 hari terakhir.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-md border border-[#e4e2dc] bg-white">
+          <div
+            role="region"
+            tabIndex={0}
+            aria-label="Tabel pemakaian 30 hari terakhir"
+            className="overflow-x-auto rounded-md border border-[#e4e2dc] bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e]"
+          >
             <table className="w-full min-w-[540px] border-collapse text-left text-sm">
+              <caption className="sr-only">
+                Rincian pemakaian token dan run selama 30 hari terakhir
+              </caption>
               <thead className="border-b border-[#e4e2dc] bg-[#f7f6f2] text-xs font-semibold text-[#52525b]">
                 <tr>
-                  <th className="px-4 py-2.5">Tanggal</th>
-                  <th className="px-4 py-2.5 text-right">Token masuk</th>
-                  <th className="px-4 py-2.5 text-right">Token keluar</th>
-                  <th className="px-4 py-2.5 text-right">Total token</th>
-                  <th className="px-4 py-2.5 text-right">Run</th>
+                  <th scope="col" className="px-4 py-2.5">Tanggal</th>
+                  <th scope="col" className="px-4 py-2.5 text-right">Token masuk</th>
+                  <th scope="col" className="px-4 py-2.5 text-right">Token keluar</th>
+                  <th scope="col" className="px-4 py-2.5 text-right">Total token</th>
+                  <th scope="col" className="px-4 py-2.5 text-right">Run</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#e4e2dc] tabular-nums">
@@ -213,14 +221,22 @@ async function UserDetailContent({
             Belum ada riwayat perubahan limit untuk akun ini.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-md border border-[#e4e2dc] bg-white">
+          <div
+            role="region"
+            tabIndex={0}
+            aria-label="Tabel riwayat perubahan limit"
+            className="overflow-x-auto rounded-md border border-[#e4e2dc] bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e]"
+          >
             <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+              <caption className="sr-only">
+                Riwayat immutable perubahan limit untuk akun ini
+              </caption>
               <thead className="border-b border-[#e4e2dc] bg-[#f7f6f2] text-xs font-semibold text-[#52525b]">
                 <tr>
-                  <th className="px-4 py-2.5">Waktu (WIB)</th>
-                  <th className="px-4 py-2.5">Admin</th>
-                  <th className="px-4 py-2.5">Perubahan</th>
-                  <th className="px-4 py-2.5">Alasan</th>
+                  <th scope="col" className="px-4 py-2.5">Waktu (WIB)</th>
+                  <th scope="col" className="px-4 py-2.5">Admin</th>
+                  <th scope="col" className="px-4 py-2.5">Perubahan</th>
+                  <th scope="col" className="px-4 py-2.5">Alasan</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#e4e2dc]">

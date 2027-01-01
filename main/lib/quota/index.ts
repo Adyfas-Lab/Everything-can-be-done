@@ -12,6 +12,7 @@ import {
   type UsageSummary,
 } from "@/lib/db/repositories/usage";
 import { getLimits } from "@/lib/db/repositories/limits";
+import type { DbOrTx } from "@/lib/db/repositories/workspaces";
 import { AppApiError, isDbConnectionError } from "@/lib/api-error";
 
 export {
@@ -73,10 +74,10 @@ export type QuotaManager = {
   }) => Promise<void>;
 };
 
-export function createDbQuotaManager(): QuotaManager {
+export function createDbQuotaManager(db?: DbOrTx): QuotaManager {
   return {
     getLimits: async (userId) => {
-      const row = await getLimits(userId);
+      const row = await getLimits(userId, db);
       if (!row) return null;
       return {
         daily_tokens: row.dailyTokens,
@@ -86,8 +87,9 @@ export function createDbQuotaManager(): QuotaManager {
         is_active: row.isActive,
       };
     },
-    getUsageSummary,
-    incrementRun,
+    getUsageSummary: (userId, now) => getUsageSummary(userId, now, db),
+    incrementRun: (userId, dailyRuns, now) =>
+      incrementRun(userId, dailyRuns, now, db),
     reserveLlmCall,
     reconcileLlmUsage,
     releaseReservation,

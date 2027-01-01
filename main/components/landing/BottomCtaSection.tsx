@@ -4,7 +4,7 @@ import { PromptBox } from "./PromptBox";
 
 export function BottomCtaSection() {
   return (
-    <section className="relative overflow-hidden bg-[#4285F4] py-20 sm:py-24">
+    <section className="relative overflow-hidden bg-[#2868D7] py-20 sm:py-24">
       <AsciiBackdrop variant="cta" />
 
       <div className="relative z-10 mx-auto max-w-5xl px-5 text-left sm:px-8 sm:text-center">
@@ -13,7 +13,7 @@ export function BottomCtaSection() {
           <br />
           Coba Sekarang
         </h2>
-        <p className="mt-4 max-w-lg text-sm leading-relaxed text-white/85 sm:mx-auto sm:text-base">
+        <p className="mt-4 max-w-lg text-sm leading-relaxed text-white/95 sm:mx-auto sm:text-base">
           Mulai catat penjualan, hitung laba, dan pahami bisnis Anda bersama{" "}
           {APP_NAME}.
         </p>
