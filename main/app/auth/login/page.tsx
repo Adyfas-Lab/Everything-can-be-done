@@ -1,3 +1,4 @@
+import { mapOAuthError } from "@/lib/auth/oauth";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
@@ -6,7 +7,7 @@ import { getSessionUser } from "@/lib/auth/server";
 import { sanitizeNextPath } from "@/lib/auth/safe-next";
 import { APP_NAME } from "@/lib/brand";
 
-type SearchParams = Promise<{ next?: string | string[] }>;
+type SearchParams = Promise<{ next?: string | string[]; error?: string }>;
 
 export const metadata: Metadata = {
   title: `Masuk — ${APP_NAME}`,
@@ -22,10 +23,16 @@ async function LoginContent({ searchParams }: { searchParams: SearchParams }) {
     redirect(nextPath);
   }
 
-  return <LoginForm nextPath={nextPath} />;
+  return (
+    <LoginForm oauthError={mapOAuthError(params.error)} nextPath={nextPath} />
+  );
 }
 
-export default function LoginPage({ searchParams }: { searchParams: SearchParams }) {
+export default function LoginPage({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
   return (
     <Suspense
       fallback={

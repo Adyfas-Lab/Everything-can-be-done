@@ -1,5 +1,14 @@
 "use server";
 
+import { cookies, headers } from "next/headers";
+import {
+  buildOAuthCallbackUrl,
+  resolveSiteOrigin,
+  oauthNext,
+  cookieOptions,
+  OAUTH_NEXT_COOKIE,
+} from "@/lib/auth/oauth";
+import { isSupabaseConfigured, getSupabaseEnv } from "@/lib/supabase/env";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { sanitizeNextPath } from "@/lib/auth/safe-next";
@@ -93,6 +102,17 @@ export async function registerAction(
     password: parsed.data.password,
   });
 
+  if (
+    error?.code === "user_already_exists" ||
+    error?.code === "email_exists" ||
+    (!error && !data.session && data.user?.identities?.length === 0)
+  ) {
+    return {
+      error:
+        "Email ini sudah terdaftar. Masuk dengan Google atau kata sandi yang Anda gunakan sebelumnya.",
+    };
+  }
+
   if (error) {
     return {
       error:
@@ -100,13 +120,14 @@ export async function registerAction(
     };
   }
 
-  if (data.session && data.user) {
+  if (data.session && data.user && data.session.user.id === data.user.id) {
     try {
       await resolveAccountContext({
         id: data.user.id,
         email: data.user.email ?? parsed.data.email,
       });
     } catch {
+      await supabase.auth.signOut({ scope: "local" });
       return {
         error:
           "Akun berhasil dibuat, namun layanan database sedang tidak tersedia. Coba masuk beberapa saat lagi.",
@@ -115,7 +136,7 @@ export async function registerAction(
     redirect(sanitizeNextPath(parsed.data.next));
   }
 
-  if (data.user) {
+  if (!data.session && data.user) {
     return {
       message:
         "Pendaftaran berhasil. Cek email untuk verifikasi akun sebelum masuk.",
@@ -131,4 +152,43 @@ export async function logoutAction(): Promise<never> {
   const supabase = await createClient();
   await supabase.auth.signOut();
   redirect("/auth/login");
+}
+
+export async function googleAuthAction(
+  _prev: AuthActionState,
+  formData: FormData,
+): Promise<AuthActionState> {
+  const unavailable = {
+    error: "Login Google belum dikonfigurasi. Gunakan email dan kata sandi.",
+  };
+  if (!isSupabaseConfigured()) return unavailable;
+  let destination: string;
+  try {
+    const redirectTo = buildOAuthCallbackUrl(
+      resolveSiteOrigin(await headers()),
+    );
+    const { url, publishableKey } = getSupabaseEnv();
+    const settings = await fetch(url + "/auth/v1/settings", {
+      headers: { apikey: publishableKey },
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!settings.ok || !(await settings.json()).external?.google)
+      return unavailable;
+    const client = await createClient();
+    const { data, error } = await client.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo },
+    });
+    if (error || !data.url) throw Error();
+    (await cookies()).set(
+      OAUTH_NEXT_COOKIE,
+      oauthNext(String(formData.get("next") ?? "")),
+      cookieOptions,
+    );
+    destination = data.url;
+  } catch {
+    return { error: "Masuk dengan Google gagal dimulai. Silakan coba lagi." };
+  }
+  redirect(destination);
 }

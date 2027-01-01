@@ -6,14 +6,14 @@ import { loginAction } from "@/app/auth/actions";
 import { APP_NAME } from "@/lib/brand";
 import AuthLayout from "@/components/auth/AuthLayout";
 import PasswordInput from "@/components/auth/PasswordInput";
-// Login Google disembunyikan sementara sampai integrasi OAuth siap.
-// import GoogleAuthButton from "@/components/auth/GoogleAuthButton";
+import GoogleAuthButton from "@/components/auth/GoogleAuthButton";
 
 type LoginFormProps = {
   nextPath: string;
+  oauthError?: string;
 };
 
-export function LoginForm({ nextPath }: LoginFormProps) {
+export function LoginForm({ nextPath, oauthError }: LoginFormProps) {
   const [state, formAction, isPending] = useActionState(loginAction, null);
   const [password, setPassword] = useState("");
 
@@ -34,30 +34,26 @@ export function LoginForm({ nextPath }: LoginFormProps) {
           </h1>
 
           <p className="mt-2 text-sm leading-relaxed text-gray-500">
-            Gunakan email dan kata sandi akun Anda untuk membuka ruang kerja
-            analisis bisnis.
+            Gunakan Google atau email dan kata sandi untuk membuka workspace Anda.
           </p>
         </div>
 
-        {state?.error && (
+        {(state?.error || oauthError) && (
           <div
             role="alert"
             className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-600"
           >
-            {state.error}
+            {state?.error || oauthError}
           </div>
         )}
 
-        {/* Login Google disembunyikan dulu; komponen tetap disimpan. */}
-        {/*
-        <GoogleAuthButton />
+        <GoogleAuthButton nextPath={nextPath} ariaLabel="Masuk dengan Google" />
 
         <div className="my-6 flex items-center gap-4">
           <div className="h-px flex-1 bg-[#E5E7EB]" />
-          <span className="text-xs font-medium text-gray-400">OR</span>
+          <span className="text-xs font-medium text-gray-400">atau</span>
           <div className="h-px flex-1 bg-[#E5E7EB]" />
         </div>
-        */}
 
         <form action={formAction} noValidate className="space-y-5">
           <input type="hidden" name="next" value={nextPath} />

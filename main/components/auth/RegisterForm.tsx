@@ -6,8 +6,7 @@ import { registerAction } from "@/app/auth/actions";
 import { APP_NAME } from "@/lib/brand";
 import AuthLayout from "@/components/auth/AuthLayout";
 import PasswordInput from "@/components/auth/PasswordInput";
-// Login Google disembunyikan sementara sampai integrasi OAuth siap.
-// import GoogleAuthButton from "@/components/auth/GoogleAuthButton";
+import GoogleAuthButton from "@/components/auth/GoogleAuthButton";
 
 type RegisterFormProps = {
   nextPath: string;
@@ -59,16 +58,13 @@ export function RegisterForm({ nextPath }: RegisterFormProps) {
           </div>
         )}
 
-        {/* Login Google disembunyikan dulu; komponen tetap disimpan. */}
-        {/*
-        <GoogleAuthButton nextPath={nextPath} />
+        <GoogleAuthButton nextPath={nextPath} ariaLabel="Daftar dengan Google" />
 
         <div className="my-6 flex items-center gap-4">
           <div className="h-px flex-1 bg-[#E5E7EB]" />
-          <span className="text-xs font-medium text-gray-400">OR</span>
+          <span className="text-xs font-medium text-gray-400">atau</span>
           <div className="h-px flex-1 bg-[#E5E7EB]" />
         </div>
-        */}
 
         <form action={formAction} noValidate className="space-y-5">
           <input type="hidden" name="next" value={nextPath} />
