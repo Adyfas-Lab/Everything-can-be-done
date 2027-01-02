@@ -184,6 +184,8 @@ npx tsx scripts/seed-accounts.ts
 
 ## 6. Next.js 16 di Vercel (`cacheComponents: true`)
 
+- **Root Directory project Vercel wajib `main`** (Settings → General → Root Directory), karena aplikasi Next.js dan `package.json` berada di subfolder `main/`, bukan di root repo. Ini pengaturan project Vercel dan **tidak bisa** diatur lewat key `rootDirectory` di `vercel.json`. Pastikan Repository = `Adyfas-Lab/Everything-can-be-done`, Production Branch = `main`, dan Framework Preset = Next.js. Dengan ini push ke `main` yang mengubah `main/**` selalu di-build dari folder `main/`.
+- Untuk deploy lewat CLI dari lokal, jalankan `vercel` dari root repo (bukan dari dalam `main/`); menjalankan `vercel deploy` di dalam `main/` akan mencari `main/main` karena Root Directory sudah menunjuk ke `main`.
 - **Jangan** mengekspor `runtime`/`dynamic` dari route handler (aturan repo `main/AGENTS.md`; Next 16 + `cacheComponents: true`). `GET /api/health` dan route API lain dinamis karena membaca cookie/headers atau query DB; pastikan tidak di-prerender.
 - **Jangan** membuka koneksi DB di module scope komponen/route yang dapat dievaluasi saat build. Gunakan singleton lazy (`getDb()`), panggil hanya di dalam handler/server component/action.
 - **Halaman ber-sesi** (`/admin/*`, halaman workspace/usage yang membaca cookie) otomatis dinamis; jangan memakai `Date.now()`/ID acak di render awal Server Component.
