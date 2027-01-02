@@ -155,7 +155,6 @@ describe("Issue 23", () => {
       const url = new URL(process.env.DATABASE_URL!);
       expect(url.host).toBe("127.0.0.1:55422");
       vi.stubEnv("CHECKPOINTER_DATABASE_URL", url.href);
-      vi.stubEnv("ENABLE_TOKEN_LIMITER", "false");
       const q = getSqlClient(),
         db = getDb();
       const [
@@ -172,6 +171,7 @@ describe("Issue 23", () => {
       Object.assign(context, { id: actorId, workspaceId });
       await q`insert into auth.users(id) values (${actorId})`;
       await q`insert into profiles(id,email) values (${actorId},${actorId + "@example.test"})`;
+      await q`insert into user_limits(user_id) values (${actorId})`;
       await q`insert into workspaces(id,owner_id) values (${workspaceId},${actorId})`;
       await q`insert into threads(id,workspace_id) values (${threadId},${workspaceId})`;
       await q`insert into canvases(id,workspace_id,thread_id,name,position) values (${canvasId},${workspaceId},${threadId},'Menu',0),(${other},${workspaceId},${threadId},'Input',1)`;

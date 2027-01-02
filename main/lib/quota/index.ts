@@ -30,6 +30,7 @@ export type UsageTokens = {
 };
 
 export type QuotaSnapshot = {
+  unlimited?: boolean;
   daily_tokens_used: number;
   daily_tokens_limit: number;
   monthly_tokens_used: number;
@@ -44,6 +45,7 @@ export type QuotaManager = {
     monthly_tokens: number;
     daily_runs: number;
     max_output_tokens: number;
+    unlimited?: boolean;
     is_active: boolean;
   } | null>;
   getUsageSummary: (userId: string, now?: Date) => Promise<UsageSummary>;
@@ -73,29 +75,28 @@ export type QuotaManager = {
   }) => Promise<void>;
 };
 
-export function createDbQuotaManager(): QuotaManager {
+export function createDbQuotaManager(
+  db?: import("@/lib/db/repositories/workspaces").DbOrTx,
+): QuotaManager {
   return {
     getLimits: async (userId) => {
-      const row = await getLimits(userId);
+      const row = await getLimits(userId, db);
       if (!row) return null;
       return {
         daily_tokens: row.dailyTokens,
         monthly_tokens: row.monthlyTokens,
         daily_runs: row.dailyRuns,
         max_output_tokens: row.maxOutputTokens,
+        unlimited: row.unlimited,
         is_active: row.isActive,
       };
     },
-    getUsageSummary,
-    incrementRun,
+    getUsageSummary: (id, now) => getUsageSummary(id, now, db),
+    incrementRun: (id, limit, now) => incrementRun(id, limit, now, db),
     reserveLlmCall,
     reconcileLlmUsage,
     releaseReservation,
   };
-}
-
-export function isTokenLimiterEnabled(): boolean {
-  return process.env.ENABLE_TOKEN_LIMITER?.trim().toLowerCase() === "true";
 }
 
 export async function preFlightCheckAndIncrementRun(params: {
@@ -123,7 +124,7 @@ export async function preFlightCheckAndIncrementRun(params: {
       );
     }
 
-    if (params.isLlmMode) {
+    if (params.isLlmMode && !limits.unlimited) {
       const summary = await manager.getUsageSummary(params.userId, params.now);
       const remainingToday = limits.daily_tokens - summary.daily.total_tokens;
       const remainingMonth =
@@ -147,7 +148,7 @@ export async function preFlightCheckAndIncrementRun(params: {
 
     const inc = await manager.incrementRun(
       params.userId,
-      limits.daily_runs,
+      limits.unlimited ? 2147483647 : limits.daily_runs,
       params.now,
     );
     if (!inc.ok) {
@@ -175,11 +176,12 @@ export async function preFlightCheckAndIncrementRun(params: {
 }
 
 export function buildQuotaSnapshot(params: {
-  limits: { daily_tokens: number; monthly_tokens: number };
+  limits: { daily_tokens: number; monthly_tokens: number; unlimited?: boolean };
   dailyTokensUsed: number;
   monthlyTokensUsed: number;
 }): QuotaSnapshot {
   return {
+    ...(params.limits.unlimited ? { unlimited: true } : {}),
     daily_tokens_used: params.dailyTokensUsed,
     daily_tokens_limit: params.limits.daily_tokens,
     monthly_tokens_used: params.monthlyTokensUsed,
@@ -203,6 +205,7 @@ export function buildUsageResponsePayload(params: {
     monthly_tokens: number;
     daily_runs: number;
     max_output_tokens: number;
+    unlimited?: boolean;
     is_active: boolean;
   };
   usage: UsageSummary;
@@ -221,7 +224,10 @@ export function buildUsageResponsePayload(params: {
         0,
         params.limits.monthly_tokens - params.usage.monthly.total_tokens,
       ),
-      daily_runs: Math.max(0, params.limits.daily_runs - params.usage.daily.runs),
+      daily_runs: Math.max(
+        0,
+        params.limits.daily_runs - params.usage.daily.runs,
+      ),
     },
   };
 }

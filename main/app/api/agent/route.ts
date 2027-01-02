@@ -14,7 +14,7 @@ import { AppApiError, apiErrorToResponse, jsonError } from "@/lib/api-error";
 import { checkSameOrigin, requireUser } from "@/lib/auth/server";
 import { getDb } from "@/lib/db/client";
 import { findActionById } from "@/lib/db/repositories/actions";
-import { finishAgentRun, startAgentRun } from "@/lib/db/repositories/runs";
+import { finishAgentRun, keepRunAlive, startAgentRun } from "@/lib/db/repositories/runs";
 import {
   createThread,
   getOwnedThread,
@@ -24,7 +24,6 @@ import { resolveAccountContext } from "@/lib/db/services/account";
 import {
   QuotaError,
   createDbQuotaManager,
-  isTokenLimiterEnabled,
   preFlightCheckAndIncrementRun,
 } from "@/lib/quota";
 
@@ -78,6 +77,7 @@ export async function POST(request: Request) {
   }
 
   const db = getDb();
+  let stopHeartbeat: (() => void) | undefined;
   let runId: string | null = null;
   let threadId: string | null = null;
   let finished = false;
@@ -87,8 +87,7 @@ export async function POST(request: Request) {
     const context = await resolveAccountContext(user, parsed.data.workspaceId);
     const isLlmMode = hasLlmCredentials();
     const modelName = isLlmMode ? getAgentModelName() : null;
-    const limiterEnabled = isTokenLimiterEnabled();
-    const quotaManager = limiterEnabled ? createDbQuotaManager() : undefined;
+    const quotaManager = createDbQuotaManager();
     let mode: "message" | "resume" =
       "message" in parsed.data ? "message" : "resume";
 
@@ -178,15 +177,11 @@ export async function POST(request: Request) {
       );
     }
 
-    if (quotaManager) {
-      await preFlightCheckAndIncrementRun({
-        userId: user.id,
-        isLlmMode,
-        manager: quotaManager,
-      });
-    } else if (!context.limits.isActive) {
-      throw new AppApiError("ACCOUNT_INACTIVE", "Account is inactive.", 403);
-    }
+    await preFlightCheckAndIncrementRun({
+      userId: user.id,
+      isLlmMode,
+      manager: quotaManager,
+    });
 
     const runRow = await startAgentRun(db, {
       workspaceId: context.workspaceId,
@@ -196,6 +191,7 @@ export async function POST(request: Request) {
       model: modelName,
     });
     runId = runRow.id;
+    stopHeartbeat = keepRunAlive(db, runId);
 
     const result =
       mode === "message" && "message" in parsed.data
@@ -266,5 +262,7 @@ export async function POST(request: Request) {
       }
     }
     return apiErrorToResponse(err);
+  } finally {
+    stopHeartbeat?.();
   }
 }

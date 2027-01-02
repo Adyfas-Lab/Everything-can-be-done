@@ -1,34 +1,16 @@
-import { eq } from "drizzle-orm";
+import { ownerSession } from "./owner";
+import type { SessionUser } from "./server";
 import { AppApiError } from "@/lib/api-error";
-import { getDb } from "@/lib/db/client";
-import { profiles } from "@/lib/db/schema";
-import { getSessionUser, type SessionUser } from "./server";
-
 export type AdminMode = "page" | "action";
 
 export type AdminContextResult =
   | { ok: true; admin: SessionUser }
-  | { ok: false; reason: "unauthenticated" | "not_admin" };
+  | { ok: false; reason: "unauthenticated" | "not_admin" | "mfa" | "expired" };
 
 export async function getAdminContext(): Promise<AdminContextResult> {
-  const user = await getSessionUser();
-  if (!user) {
-    return { ok: false, reason: "unauthenticated" };
-  }
-
-  // Role source of truth is profiles.role in DB, never JWT user_metadata.
-  const db = getDb();
-  const [profile] = await db
-    .select({ id: profiles.id, email: profiles.email, role: profiles.role })
-    .from(profiles)
-    .where(eq(profiles.id, user.id))
-    .limit(1);
-
-  if (!profile || profile.role !== "admin") {
-    return { ok: false, reason: "not_admin" };
-  }
-
-  return { ok: true, admin: { id: profile.id, email: profile.email } };
+  const session = await ownerSession();
+  if (session.status === "ready") return { ok: true, admin: session.admin };
+  return { ok: false, reason: session.status };
 }
 
 export async function getAdminUser(): Promise<SessionUser | null> {

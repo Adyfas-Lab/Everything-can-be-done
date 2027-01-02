@@ -161,3 +161,14 @@ export async function resolveFollowup(
     })
     .where(eq(agentRuns.id, current.runId));
 }
+
+export function keepRunAlive(db: DbOrTx, id: string) {
+  const timer = setInterval(() => {
+    void db
+      .execute(
+        sql`update agent_runs set heartbeat_at=now() where id=${id} and status='running'`,
+      )
+      .catch(() => console.warn("Gagal memperbarui waktu aktivitas analisis"));
+  }, 60_000);
+  return () => clearInterval(timer);
+}

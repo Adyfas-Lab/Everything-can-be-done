@@ -16,11 +16,12 @@ function readRequiredEnv(name: string): string {
 async function ensureAuthUser(params: {
   email: string;
   password: string;
-  role: "admin" | "user";
+  role: "user";
 }) {
   const supabase = createAdminClient();
-  const { data: listed, error: listErr } =
-    await supabase.auth.admin.listUsers({ perPage: 200 });
+  const { data: listed, error: listErr } = await supabase.auth.admin.listUsers({
+    perPage: 200,
+  });
   if (listErr) {
     throw new Error(`Gagal memeriksa daftar user Auth: ${listErr.message}`);
   }
@@ -48,7 +49,6 @@ async function ensureAuthUser(params: {
     userId: existing.id,
     email: existing.email ?? params.email,
     role: params.role,
-    forceRole: params.role === "admin",
   });
 
   console.log(
@@ -57,16 +57,9 @@ async function ensureAuthUser(params: {
 }
 
 async function main() {
-  const adminEmail = readRequiredEnv("SEED_ADMIN_EMAIL");
-  const adminPassword = readRequiredEnv("SEED_ADMIN_PASSWORD");
   const demoEmail = readRequiredEnv("SEED_DEMO_EMAIL");
   const demoPassword = readRequiredEnv("SEED_DEMO_PASSWORD");
 
-  await ensureAuthUser({
-    email: adminEmail,
-    password: adminPassword,
-    role: "admin",
-  });
   await ensureAuthUser({
     email: demoEmail,
     password: demoPassword,

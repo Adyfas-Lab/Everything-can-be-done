@@ -28,7 +28,7 @@ export type LimitSnapshot = {
   is_active: boolean;
 };
 
-export function toLimitSnapshot(row: UserLimit): LimitSnapshot {
+export function toLimitSnapshot(row: Omit<UserLimit, "unlimited" | "sessionsRevokedAt">): LimitSnapshot {
   return {
     daily_tokens: row.dailyTokens,
     monthly_tokens: row.monthlyTokens,
@@ -67,8 +67,7 @@ export function validateAdminLimitUpdate(params: {
   return parsed.data;
 }
 
-export async function getLimits(userId: string): Promise<UserLimit | null> {
-  const db = getDb();
+export async function getLimits(userId: string, db: import("./workspaces").DbOrTx = getDb()): Promise<UserLimit | null> {
   const [row] = await db
     .select()
     .from(userLimits)

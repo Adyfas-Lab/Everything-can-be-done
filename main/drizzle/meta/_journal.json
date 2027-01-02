@@ -99,6 +99,41 @@
       "when": 1798622670293,
       "tag": "0013_secure_stt",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798905600000,
+      "tag": "0014_owner_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798905600001,
+      "tag": "0015_account_controls",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798905600002,
+      "tag": "0016_user_cleanup",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798905600004,
+      "tag": "0017_database_reset",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798905600005,
+      "tag": "0018_admin_events",
+      "breakpoints": true
     }
   ]
 }

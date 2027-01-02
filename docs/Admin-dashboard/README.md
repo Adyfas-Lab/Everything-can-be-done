@@ -1,6 +1,13 @@
 # Rencana dashboard admin Athena
 
-Status rencana, belum diimplementasikan. Branch `dashboard/athena` dibuat dari `main` setelah integrasi Google. Gunakan data terisolasi untuk seluruh uji destruktif.
+Dashboard tersedia di `/admin`. Terapkan migrasi sampai 0018 dan ikuti [panduan akses pemilik](AKSES-PEMILIK.md). Gunakan data terisolasi untuk seluruh uji destruktif.
+
+### Pemeriksaan operasional
+
+- Buka `/admin/audit` untuk memfilter aktivitas pengguna, pembersihan, keamanan dan sistem. Waktu ditampilkan dalam WIB. Riwayat konfirmasi MFA dan perubahan pengaturan suara mulai dicatat sejak migrasi 0018 dan pembaruan aplikasi. Kode MFA, QR, URL layanan dan kunci API tidak disalin ke tabel kejadian.
+- Buka `/admin/security` untuk memeriksa sesi pemilik, jumlah percobaan dalam jendela lima menit dan kegagalan verifikasi MFA yang tercatat dalam 24 jam terakhir.
+- Di `/admin/database`, perbarui pratinjau sebelum mengonfirmasi. Analisis tanpa tanda aktivitas selama satu jam dianggap terhenti. Jika penyimpanan atau memori AI gagal dibersihkan, lanjutkan antrean yang sama dengan kode baru. Pembersihan pengguna yang sudah selesai menampilkan target anonim.
+- Jalankan `npm test`, `npx tsc --noEmit`, `npm run lint` dan `npm run build` dari `main`. Gunakan `ATHENA_LOCAL_DB_TEST=1` hanya dengan database uji lokal terisolasi.
 
 ## 1. Akses pemilik
 

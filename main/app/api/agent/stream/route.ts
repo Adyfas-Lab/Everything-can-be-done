@@ -1,4 +1,3 @@
-import { incrementRun } from "@/lib/db/repositories/usage";
 import { publicText, safeFailure } from "@/lib/tool-presentation";
 import { missingSchema, schemaNotice } from "@/lib/api-error";
 import { after } from "next/server";
@@ -26,7 +25,7 @@ import { getDb } from "@/lib/db/client";
 import { findActionById } from "@/lib/db/repositories/actions";
 import {
   finishAgentRun,
-  startAgentRun,
+  startAgentRun, keepRunAlive,
   resolveFollowup,
 } from "@/lib/db/repositories/runs";
 import {
@@ -39,7 +38,6 @@ import { log } from "@/lib/observability/log";
 import {
   QuotaError,
   createDbQuotaManager,
-  isTokenLimiterEnabled,
   preFlightCheckAndIncrementRun,
 } from "@/lib/quota";
 
@@ -144,8 +142,7 @@ export async function POST(request: Request) {
   const payload = parsed.data;
   const isLlmMode = hasLlmCredentials();
   const modelName = isLlmMode ? getAgentModelName() : null;
-  const limiterEnabled = isTokenLimiterEnabled();
-  const quotaManager = limiterEnabled ? createDbQuotaManager() : undefined;
+  const quotaManager = createDbQuotaManager();
   const db = getDb();
   const mode = isLlmMode ? "llm" : "mock";
 
@@ -173,6 +170,7 @@ export async function POST(request: Request) {
       let userId = "";
       let workspaceId = "";
       let threadId: string | null = null;
+      let stopHeartbeat: (() => void) | undefined;
       let runId: string | null = null;
       let runMode: "message" | "resume" =
         "message" in payload ? "message" : "resume";
@@ -370,23 +368,11 @@ export async function POST(request: Request) {
                   userId,
                   payload.followup,
                 );
-              if (quotaManager || "followup" in payload) {
-                await preFlightCheckAndIncrementRun({
-                  userId,
-                  isLlmMode,
-                  manager: {
-                    ...(quotaManager ?? createDbQuotaManager()),
-                    incrementRun: (id, limit, now) =>
-                      incrementRun(id, limit, now, tx),
-                  },
-                });
-              } else if (!context.limits.isActive) {
-                throw new AppApiError(
-                  "ACCOUNT_INACTIVE",
-                  "Account is inactive.",
-                  403,
-                );
-              }
+              await preFlightCheckAndIncrementRun({
+                userId,
+                isLlmMode,
+                manager: createDbQuotaManager(tx),
+              });
 
               threadId = nextThreadId;
               const row = await startAgentRun(tx, {
@@ -407,6 +393,7 @@ export async function POST(request: Request) {
           "menyiapkan sesi",
         );
         runId = runRow.id;
+        stopHeartbeat = keepRunAlive(db, runId);
         log.debug("route.setup", {
           duration_ms: Math.round(performance.now() - setupStartMs),
           run_mode: runMode,
@@ -562,6 +549,7 @@ export async function POST(request: Request) {
           },
         };
       } finally {
+        stopHeartbeat?.();
         clearInterval(heartbeat);
         const finalRunId = runId;
         const finalThreadId = threadId;

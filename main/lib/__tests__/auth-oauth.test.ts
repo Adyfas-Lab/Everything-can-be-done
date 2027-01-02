@@ -62,7 +62,10 @@ describe("Google OAuth", () => {
   const callback = () =>
     GET(new NextRequest("https://app.example.org/auth/callback?code=mock"));
   it("provisions and returns to workspace", async () => {
-    mocks.resolve.mockResolvedValue({ profile: { role: "user" } });
+    mocks.resolve.mockResolvedValue({
+      limits: { isActive: true },
+      profile: { role: "user" },
+    });
     await expect(callback()).rejects.toThrow(
       "https://app.example.org/workspace?prompt=test",
     );
@@ -78,11 +81,23 @@ describe("Google OAuth", () => {
     async (reason) => {
       if (reason === "provisioning_failed")
         mocks.resolve.mockRejectedValue(Error("database"));
-      else mocks.resolve.mockResolvedValue({ profile: { role: "admin" } });
+      else
+        mocks.resolve.mockResolvedValue({
+          limits: { isActive: true },
+          profile: { role: "admin" },
+        });
       await expect(callback()).rejects.toThrow("error=" + reason);
       expect(mocks.signOut).toHaveBeenCalledWith({ scope: "local" });
     },
   );
+  it("signs inactive accounts out", async () => {
+    mocks.resolve.mockResolvedValue({
+      limits: { isActive: false },
+      profile: { role: "user" },
+    });
+    await expect(callback()).rejects.toThrow("error=account_inactive");
+    expect(mocks.signOut).toHaveBeenCalledWith({ scope: "local" });
+  });
   it("rejects invalid codes", async () => {
     mocks.exchange.mockResolvedValue({ error: Error("invalid") });
     await expect(callback()).rejects.toThrow("error=oauth_failed");

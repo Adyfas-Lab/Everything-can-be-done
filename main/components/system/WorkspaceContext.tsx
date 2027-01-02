@@ -49,6 +49,7 @@ export type CanvasNoteItem = {
 };
 
 export type UsageSummaryState = {
+  unlimited?: boolean;
   dailyTokensRemaining: number;
   dailyTokensLimit: number;
   dailyRunsUsed: number;
@@ -368,12 +369,13 @@ export function WorkspaceProvider({
       if (!res.ok) return;
       const body = (await res.json()) as {
         limits?: {
+          unlimited?: boolean;
           daily_tokens?: number;
           daily_runs?: number;
           is_active?: boolean;
         };
         usage?: {
-          today?: { runs?: number };
+          daily?: { runs?: number };
         };
         remaining?: {
           daily_tokens?: number;
@@ -382,9 +384,10 @@ export function WorkspaceProvider({
       if (body.limits) {
         setResolvedActive(Boolean(body.limits.is_active));
         setUsageSummary({
+          unlimited: body.limits.unlimited,
           dailyTokensRemaining: Number(body.remaining?.daily_tokens ?? 0),
           dailyTokensLimit: Number(body.limits.daily_tokens ?? 0),
-          dailyRunsUsed: Number(body.usage?.today?.runs ?? 0),
+          dailyRunsUsed: Number(body.usage?.daily?.runs ?? 0),
           dailyRunsLimit: Number(body.limits.daily_runs ?? 0),
           isActive: Boolean(body.limits.is_active),
         });
@@ -871,6 +874,7 @@ export function WorkspaceProvider({
             if (!ev.data.quota) return;
             const q = ev.data.quota;
             setUsageSummary((prev) => ({
+              unlimited: q.unlimited,
               dailyTokensRemaining: q.remaining_daily_tokens,
               dailyTokensLimit: q.daily_tokens_limit,
               dailyRunsUsed: prev?.dailyRunsUsed ?? 0,

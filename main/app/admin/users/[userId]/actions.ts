@@ -1,7 +1,12 @@
 "use server";
+import { validAdminOrigin } from "@/lib/auth/admin-origin";
 
 import { revalidatePath } from "next/cache";
-import { getAdminContext } from "@/lib/auth/admin";
+import {
+  recordAdminEvent,
+  ownerSession,
+  confirmOwnerAction,
+} from "@/lib/auth/owner";
 import {
   applyAdminLimitUpdate,
   parseAdminLimitsFormData,
@@ -26,9 +31,15 @@ export async function updateUserLimitsAction(
   _prevState: UpdateLimitsState | null,
   formData: FormData,
 ): Promise<UpdateLimitsState> {
-  const ctx = await getAdminContext();
-  if (!ctx.ok) {
-    if (ctx.reason === "unauthenticated") {
+  if (!(await validAdminOrigin()))
+    return {
+      ok: false,
+      code: "FORBIDDEN",
+      message: "Asal permintaan tidak valid.",
+    };
+  const ctx = await ownerSession();
+  if (ctx.status !== "ready") {
+    if (ctx.status === "unauthenticated") {
       return {
         ok: false,
         code: "UNAUTHENTICATED",
@@ -53,6 +64,11 @@ export async function updateUserLimitsAction(
   }
 
   try {
+    const failure = await confirmOwnerAction(
+      ctx,
+      String(formData.get("code") ?? ""),
+    );
+    if (failure) return { ok: false, code: "FORBIDDEN", message: failure };
     const result = await applyAdminLimitUpdate({
       adminId: ctx.admin.id,
       input: parsed.data,
@@ -65,10 +81,12 @@ export async function updateUserLimitsAction(
       };
     }
 
+    revalidatePath("/admin");
     revalidatePath("/admin/users");
     revalidatePath(`/admin/users/${parsed.data.userId}`);
     return { ok: true, message: result.message };
   } catch (err) {
+    await recordAdminEvent(ctx.admin.id, "limits", false);
     console.error("[ADMIN_UPDATE_LIMITS_ERROR]", {
       request_id: crypto.randomUUID(),
       adminId: ctx.admin.id,

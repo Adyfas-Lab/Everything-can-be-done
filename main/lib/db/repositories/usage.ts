@@ -38,6 +38,7 @@ export type QuotaReservation = {
     monthly_tokens: number;
     daily_runs: number;
     max_output_tokens: number;
+    unlimited?: boolean;
     is_active: boolean;
   };
 };
@@ -67,12 +68,14 @@ export function evaluateReserve(params: {
     daily_tokens: number;
     monthly_tokens: number;
     max_output_tokens: number;
+    unlimited?: boolean;
     is_active: boolean;
   };
   usedToday: number;
   usedMonth: number;
   inputChars: number;
-  exhaustedCode?: "QUOTA_EXCEEDED" | "DAILY_TOKEN_LIMIT" | "MONTHLY_TOKEN_LIMIT";
+  exhaustedCode?:
+    "QUOTA_EXCEEDED" | "DAILY_TOKEN_LIMIT" | "MONTHLY_TOKEN_LIMIT";
 }): ReserveEvaluation {
   if (!params.limits.is_active) {
     throw new QuotaError(
@@ -82,6 +85,17 @@ export function evaluateReserve(params: {
     );
   }
 
+  if (params.limits.unlimited) {
+    const inputEstimate = computeInputEstimate(params.inputChars);
+    const reserveOutput = params.limits.max_output_tokens;
+    return {
+      inputEstimate,
+      reserveOutput,
+      reserveTotal: inputEstimate + reserveOutput,
+      remainingToday: Infinity,
+      remainingMonth: Infinity,
+    };
+  }
   const remainingToday = params.limits.daily_tokens - params.usedToday;
   const remainingMonth = params.limits.monthly_tokens - params.usedMonth;
 
@@ -131,6 +145,7 @@ function toLimitDto(row: UserLimit) {
     monthly_tokens: row.monthlyTokens,
     daily_runs: row.dailyRuns,
     max_output_tokens: row.maxOutputTokens,
+    unlimited: row.unlimited,
     is_active: row.isActive,
   };
 }
@@ -138,19 +153,18 @@ function toLimitDto(row: UserLimit) {
 export async function getUsageSummary(
   userId: string,
   now = new Date(),
+  db: import("./workspaces").DbOrTx = getDb(),
 ): Promise<UsageSummary> {
   const day = jakartaDay(now);
   const monthStart = jakartaMonthStart(day);
-  const db = getDb();
-
   const [row] = await db
     .select({
-      tokensInMonth: sql<string>`coalesce(sum(${usageDaily.tokensIn}), 0)`,
-      tokensOutMonth: sql<string>`coalesce(sum(${usageDaily.tokensOut}), 0)`,
-      runsMonth: sql<string>`coalesce(sum(${usageDaily.runs}), 0)`,
-      tokensInToday: sql<string>`coalesce(sum(${usageDaily.tokensIn}) filter (where ${usageDaily.day} = ${day}::date), 0)`,
-      tokensOutToday: sql<string>`coalesce(sum(${usageDaily.tokensOut}) filter (where ${usageDaily.day} = ${day}::date), 0)`,
-      runsToday: sql<string>`coalesce(sum(${usageDaily.runs}) filter (where ${usageDaily.day} = ${day}::date), 0)`,
+      tokensInMonth: sql<string>`coalesce(sum(${usageDaily.tokensIn} - ${usageDaily.exemptIn}), 0)`,
+      tokensOutMonth: sql<string>`coalesce(sum(${usageDaily.tokensOut} - ${usageDaily.exemptOut}), 0)`,
+      runsMonth: sql<string>`coalesce(sum(${usageDaily.runs} - ${usageDaily.exemptRuns}), 0)`,
+      tokensInToday: sql<string>`coalesce(sum(${usageDaily.tokensIn} - ${usageDaily.exemptIn}) filter (where ${usageDaily.day} = ${day}::date), 0)`,
+      tokensOutToday: sql<string>`coalesce(sum(${usageDaily.tokensOut} - ${usageDaily.exemptOut}) filter (where ${usageDaily.day} = ${day}::date), 0)`,
+      runsToday: sql<string>`coalesce(sum(${usageDaily.runs} - ${usageDaily.exemptRuns}) filter (where ${usageDaily.day} = ${day}::date), 0)`,
     })
     .from(usageDaily)
     .where(
@@ -213,9 +227,11 @@ export async function incrementRun(
         runs: sql`${usageDaily.runs} + 1`,
         updatedAt: new Date(),
       },
-      setWhere: sql`${usageDaily.runs} < ${dailyRuns}`,
+      setWhere: sql`${usageDaily.runs} - ${usageDaily.exemptRuns} < ${dailyRuns}`,
     })
-    .returning({ runs: usageDaily.runs });
+    .returning({
+      runs: sql<number>`${usageDaily.runs} - ${usageDaily.exemptRuns}`,
+    });
 
   if (!row) {
     return { ok: false, runs: dailyRuns, day };
@@ -257,8 +273,8 @@ export async function reserveLlmCall(params: {
 
     const [usageRow] = await tx
       .select({
-        usedToday: sql<string>`coalesce(sum(case when ${usageDaily.day} = ${day}::date then ${usageDaily.tokensIn} + ${usageDaily.tokensOut} else 0 end), 0)`,
-        usedMonth: sql<string>`coalesce(sum(case when ${usageDaily.day} >= ${monthStart}::date and ${usageDaily.day} <= ${day}::date then ${usageDaily.tokensIn} + ${usageDaily.tokensOut} else 0 end), 0)`,
+        usedToday: sql<string>`coalesce(sum(case when ${usageDaily.day} = ${day}::date then ${usageDaily.tokensIn} + ${usageDaily.tokensOut} - ${usageDaily.exemptIn} - ${usageDaily.exemptOut} else 0 end), 0)`,
+        usedMonth: sql<string>`coalesce(sum(case when ${usageDaily.day} >= ${monthStart}::date and ${usageDaily.day} <= ${day}::date then ${usageDaily.tokensIn} + ${usageDaily.tokensOut} - ${usageDaily.exemptIn} - ${usageDaily.exemptOut} else 0 end), 0)`,
       })
       .from(usageDaily)
       .where(
@@ -284,6 +300,8 @@ export async function reserveLlmCall(params: {
       .values({
         userId: params.userId,
         day,
+        pendingIn: evaluated.inputEstimate,
+        pendingOut: evaluated.reserveOutput,
         tokensIn: evaluated.inputEstimate,
         tokensOut: evaluated.reserveOutput,
         runs: 0,
@@ -292,6 +310,8 @@ export async function reserveLlmCall(params: {
       .onConflictDoUpdate({
         target: [usageDaily.userId, usageDaily.day],
         set: {
+          pendingIn: sql`${usageDaily.pendingIn} + ${evaluated.inputEstimate}`,
+          pendingOut: sql`${usageDaily.pendingOut} + ${evaluated.reserveOutput}`,
           tokensIn: sql`${usageDaily.tokensIn} + ${evaluated.inputEstimate}`,
           tokensOut: sql`${usageDaily.tokensOut} + ${evaluated.reserveOutput}`,
           updatedAt: new Date(),
@@ -336,6 +356,8 @@ export async function reconcileLlmUsage(params: {
     .onConflictDoUpdate({
       target: [usageDaily.userId, usageDaily.day],
       set: {
+        pendingIn: sql`greatest(0, ${usageDaily.pendingIn} - ${params.inputEstimate})`,
+        pendingOut: sql`greatest(0, ${usageDaily.pendingOut} - ${params.reserveOutput})`,
         tokensIn: sql`greatest(0, ${usageDaily.tokensIn} + ${deltaIn})`,
         tokensOut: sql`greatest(0, ${usageDaily.tokensOut} + ${deltaOut})`,
         updatedAt: new Date(),
@@ -344,8 +366,8 @@ export async function reconcileLlmUsage(params: {
 
   const [row] = await db
     .select({
-      dailyUsed: sql<string>`coalesce(sum(case when ${usageDaily.day} = ${params.day}::date then ${usageDaily.tokensIn} + ${usageDaily.tokensOut} else 0 end), 0)`,
-      monthlyUsed: sql<string>`coalesce(sum(case when ${usageDaily.day} >= ${monthStart}::date and ${usageDaily.day} <= ${params.day}::date then ${usageDaily.tokensIn} + ${usageDaily.tokensOut} else 0 end), 0)`,
+      dailyUsed: sql<string>`coalesce(sum(case when ${usageDaily.day} = ${params.day}::date then ${usageDaily.tokensIn} + ${usageDaily.tokensOut} - ${usageDaily.exemptIn} - ${usageDaily.exemptOut} else 0 end), 0)`,
+      monthlyUsed: sql<string>`coalesce(sum(case when ${usageDaily.day} >= ${monthStart}::date and ${usageDaily.day} <= ${params.day}::date then ${usageDaily.tokensIn} + ${usageDaily.tokensOut} - ${usageDaily.exemptIn} - ${usageDaily.exemptOut} else 0 end), 0)`,
     })
     .from(usageDaily)
     .where(
@@ -372,14 +394,13 @@ export async function releaseReservation(params: {
   await db
     .update(usageDaily)
     .set({
+      pendingIn: sql`greatest(0, ${usageDaily.pendingIn} - ${params.inputEstimate})`,
+      pendingOut: sql`greatest(0, ${usageDaily.pendingOut} - ${params.reserveOutput})`,
       tokensIn: sql`greatest(0, ${usageDaily.tokensIn} - ${Math.max(0, params.inputEstimate)})`,
       tokensOut: sql`greatest(0, ${usageDaily.tokensOut} - ${Math.max(0, params.reserveOutput)})`,
       updatedAt: new Date(),
     })
     .where(
-      and(
-        eq(usageDaily.userId, params.userId),
-        eq(usageDaily.day, params.day),
-      ),
+      and(eq(usageDaily.userId, params.userId), eq(usageDaily.day, params.day)),
     );
 }

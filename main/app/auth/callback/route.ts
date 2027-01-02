@@ -1,3 +1,4 @@
+import { reserved } from "@/lib/auth/owner";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { NextRequest } from "next/server";
@@ -16,11 +17,14 @@ async function exchange(code: string) {
   if (error || !data.user) return "oauth_failed";
   let reason = "oauth_failed";
   const { id, email } = data.user;
-  if (email) {
+  if (email && (reserved(email) || data.user.app_metadata?.athena_owner)) {
+    reason = "admin_google_not_allowed";
+  } else if (email) {
     try {
       const context = await resolveAccountContext({ id, email });
-      if (context.profile.role !== "admin") return null;
-      reason = "admin_google_not_allowed";
+      if (!context.limits.isActive) reason = "account_inactive";
+      else if (context.profile.role !== "admin") return null;
+      else reason = "admin_google_not_allowed";
     } catch {
       reason = "provisioning_failed";
     }

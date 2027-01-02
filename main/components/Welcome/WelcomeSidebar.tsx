@@ -18,6 +18,7 @@ type WelcomeSidebarProps = {
 };
 
 type UsageState = {
+  unlimited: boolean;
   remainingTokens: number;
   dailyRunsUsed: number;
   dailyRunsLimit: number;
@@ -41,8 +42,9 @@ export function WelcomeSidebar({
       .then((body) => {
         if (!active || !body?.limits) return;
         setUsage({
+          unlimited: body.limits?.unlimited === true,
           remainingTokens: Number(body.remaining?.daily_tokens ?? 0),
-          dailyRunsUsed: Number(body.usage?.today?.runs ?? 0),
+          dailyRunsUsed: Number(body.usage?.daily?.runs ?? 0),
           dailyRunsLimit: Number(body.limits.daily_runs ?? 0),
         });
       })
@@ -120,9 +122,9 @@ export function WelcomeSidebar({
           )}
           {usage && (
             <div className="flex items-center justify-between text-ink-secondary tabular-nums">
-              <span>Sisa {usage.remainingTokens.toLocaleString("id-ID")} token</span>
+              <span>{usage.unlimited ? "Token tanpa batas" : `Sisa ${usage.remainingTokens.toLocaleString("id-ID")} token`}</span>
               <span>
-                {usage.dailyRunsUsed}/{usage.dailyRunsLimit} run
+                {usage.dailyRunsUsed}{!usage.unlimited && "/"+usage.dailyRunsLimit} run
               </span>
             </div>
           )}

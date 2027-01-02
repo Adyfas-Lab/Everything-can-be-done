@@ -1,5 +1,7 @@
 "use server";
 
+import { getLimits } from "@/lib/db/repositories/limits";
+import { allowAttempt, reserved } from "@/lib/auth/owner";
 import { cookies, headers } from "next/headers";
 import {
   buildOAuthCallbackUrl,
@@ -66,7 +68,9 @@ export async function loginAction(
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({
+  if (reserved(parsed.data.email) && !(await allowAttempt("login")))
+    return { error: "Terlalu banyak percobaan. Coba lagi dalam lima menit." };
+  const { data, error } = await supabase.auth.signInWithPassword({
     email: parsed.data.email,
     password: parsed.data.password,
   });
@@ -75,6 +79,11 @@ export async function loginAction(
     return { error: "Email atau kata sandi tidak valid." };
   }
 
+  if (data.user.app_metadata.athena_owner === true) redirect("/auth/admin-mfa");
+  if ((await getLimits(data.user.id))?.isActive === false) {
+    await supabase.auth.signOut({scope:"local"});
+    return {error:"Akun dinonaktifkan. Hubungi administrator."};
+  }
   redirect(sanitizeNextPath(parsed.data.next));
 }
 
@@ -97,6 +106,8 @@ export async function registerAction(
   }
 
   const supabase = await createClient();
+  if (reserved(parsed.data.email))
+    return { error: "Email ini tidak tersedia." };
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,

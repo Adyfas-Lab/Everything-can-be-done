@@ -37,6 +37,7 @@ export function oauthNext(raw?: string) {
   return sanitizeNextPath(url.pathname + url.search + url.hash);
 }
 const messages = {
+  account_inactive: "Akun dinonaktifkan. Hubungi administrator.",
   access_denied: "Masuk dengan Google dibatalkan.",
   admin_google_not_allowed:
     "Akun admin harus masuk lewat email dan kata sandi.",

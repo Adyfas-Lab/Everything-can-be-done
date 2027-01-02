@@ -1,3 +1,4 @@
+import { io } from "next/cache";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { getAdminContext } from "@/lib/auth/admin";
@@ -17,8 +18,10 @@ function formatDateTimeWib(iso: string): string {
 }
 
 async function SttSettingsContent() {
+  await io();
   const ctx = await getAdminContext();
   if (!ctx.ok) {
+    if (ctx.reason === "mfa" || ctx.reason === "expired") redirect("/auth/admin-mfa");
     if (ctx.reason === "unauthenticated") {
       redirect("/auth/login?next=/admin/stt");
     }
@@ -30,7 +33,7 @@ async function SttSettingsContent() {
 
   return (
     <div className="space-y-8">
-      <div className="space-y-2 border-b border-[#e4e2dc] pb-5">
+      <div className="space-y-2 border-b border-[#e2e8f0] pb-5">
         <h1 className="text-2xl font-semibold tracking-tight text-[#18181b]">
           Pengaturan Suara (STT)
         </h1>
@@ -55,7 +58,7 @@ export default function AdminSttPage() {
   return (
     <Suspense
       fallback={
-        <div className="rounded-md border border-[#e4e2dc] bg-white p-6 text-sm text-[#52525b]">
+        <div className="rounded-md border border-[#e2e8f0] bg-white p-6 text-sm text-[#52525b]">
           Memuat pengaturan suara...
         </div>
       }

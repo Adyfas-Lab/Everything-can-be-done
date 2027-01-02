@@ -1,6 +1,12 @@
 "use server";
+import { validAdminOrigin } from "@/lib/auth/admin-origin";
 
 import { revalidatePath } from "next/cache";
+import {
+  ownerSession,
+  confirmOwnerAction,
+  recordAdminEvent,
+} from "@/lib/auth/owner";
 import { getAdminContext } from "@/lib/auth/admin";
 import {
   recordSttTest,
@@ -9,10 +15,7 @@ import {
   type SttProvider,
 } from "@/lib/db/services/stt-settings";
 import { isValidSettingsSecret } from "@/lib/voice/crypto";
-import {
-  probeSttProvider,
-  type SttFailureReason,
-} from "@/lib/voice/stt";
+import { probeSttProvider, type SttFailureReason } from "@/lib/voice/stt";
 
 export type SaveSttSettingsState =
   | { ok: true; message: string }
@@ -29,8 +32,7 @@ export type SttProbeResult = {
 };
 
 export type TestSttConnectionState =
-  | { ok: true; results: SttProbeResult[] }
-  | { ok: false; error: string };
+  { ok: true; results: SttProbeResult[] } | { ok: false; error: string };
 
 function formValue(formData: FormData, name: string): string {
   const value = formData.get(name);
@@ -41,8 +43,10 @@ export async function saveSttSettingsAction(
   _prevState: SaveSttSettingsState | null,
   formData: FormData,
 ): Promise<SaveSttSettingsState> {
-  const ctx = await getAdminContext();
-  if (!ctx.ok) {
+  if (!(await validAdminOrigin()))
+    return { ok: false, error: "Asal permintaan tidak valid." };
+  const ctx = await ownerSession();
+  if (ctx.status !== "ready") {
     return { ok: false, error: "Tidak diizinkan." };
   }
 
@@ -53,6 +57,8 @@ export async function saveSttSettingsAction(
     };
   }
 
+  const failure = await confirmOwnerAction(ctx, formValue(formData, "code"));
+  if (failure) return { ok: false, error: failure };
   const groqApiKey = formValue(formData, "groqApiKey");
   const vpsApiKey = formValue(formData, "vpsApiKey");
   const vpsUrl = formValue(formData, "vpsUrl");
@@ -78,6 +84,7 @@ export async function saveSttSettingsAction(
     revalidatePath("/admin/stt");
     return { ok: true, message: "Pengaturan tersimpan." };
   } catch (err) {
+    await recordAdminEvent(ctx.admin.id, "stt", false);
     console.error("[ADMIN_STT_SAVE_ERROR]", {
       adminId: ctx.admin.id,
       reason: err instanceof Error ? err.message : "unknown",
@@ -116,6 +123,8 @@ export async function testSttConnectionAction(
 ): Promise<TestSttConnectionState> {
   void _prevState;
   void _formData;
+  if (!(await validAdminOrigin()))
+    return { ok: false, error: "Asal permintaan tidak valid." };
   const ctx = await getAdminContext();
   if (!ctx.ok) {
     return { ok: false, error: "Tidak diizinkan." };

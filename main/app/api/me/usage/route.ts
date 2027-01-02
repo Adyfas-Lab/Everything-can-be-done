@@ -22,6 +22,7 @@ export async function GET() {
         monthly_tokens: context.limits.monthlyTokens,
         daily_runs: context.limits.dailyRuns,
         max_output_tokens: context.limits.maxOutputTokens,
+        unlimited: context.limits.unlimited,
         is_active: context.limits.isActive,
       },
       usage,

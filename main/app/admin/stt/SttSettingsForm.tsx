@@ -26,12 +26,12 @@ function sourceLabel(source: SttSettingsSource): string {
 
 function badgeClass(source: SttSettingsSource): string {
   if (source === "db") {
-    return "border-[#99f6e4] bg-[#f0fdfa] text-[#115e59]";
+    return "border-[#99f6e4] bg-[#f0fdfa] text-[#1d4ed8]";
   }
   if (source === "env") {
     return "border-[#bfdbfe] bg-[#eff6ff] text-[#1e40af]";
   }
-  return "border-[#e4e2dc] bg-[#f7f6f2] text-[#52525b]";
+  return "border-[#e2e8f0] bg-[#f8fafc] text-[#52525b]";
 }
 
 function SaveButton({ disabled }: { disabled: boolean }) {
@@ -40,7 +40,7 @@ function SaveButton({ disabled }: { disabled: boolean }) {
     <button
       type="submit"
       disabled={pending || disabled}
-      className="inline-flex min-h-[44px] items-center justify-center rounded-md bg-[#0f766e] px-5 text-sm font-medium text-white transition-colors hover:bg-[#115e59] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e] disabled:cursor-not-allowed disabled:opacity-60"
+      className="inline-flex min-h-[44px] items-center justify-center rounded-md bg-[#2563eb] px-5 text-sm font-medium text-white transition-colors hover:bg-[#1d4ed8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563eb] disabled:cursor-not-allowed disabled:opacity-60"
     >
       {pending ? "Menyimpan..." : "Simpan"}
     </button>
@@ -53,7 +53,7 @@ function TestButton() {
     <button
       type="submit"
       disabled={pending}
-      className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-[#d4d1c9] bg-white px-4 text-sm font-medium text-[#18181b] transition-colors hover:bg-[#f7f6f2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e] disabled:cursor-not-allowed disabled:opacity-60"
+      className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-[#cbd5e1] bg-white px-4 text-sm font-medium text-[#18181b] transition-colors hover:bg-[#f8fafc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563eb] disabled:cursor-not-allowed disabled:opacity-60"
     >
       {pending ? "Menguji koneksi..." : "Tes koneksi"}
     </button>
@@ -61,7 +61,7 @@ function TestButton() {
 }
 
 const inputClass =
-  "mt-1.5 min-h-[44px] w-full rounded-md border border-[#d4d1c9] bg-white px-3 text-sm text-[#18181b] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0f766e]";
+  "mt-1.5 min-h-[44px] w-full rounded-md border border-[#cbd5e1] bg-white px-3 text-sm text-[#18181b] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#2563eb]";
 
 export function SttSettingsForm({
   settings,
@@ -79,7 +79,8 @@ export function SttSettingsForm({
     FormData
   >(testSttConnectionAction, null);
 
-  const fieldErrors = saveState && !saveState.ok ? saveState.fieldErrors ?? {} : {};
+  const fieldErrors =
+    saveState && !saveState.ok ? (saveState.fieldErrors ?? {}) : {};
 
   const groqPreview = settings.groq.preview;
   const vpsPreview = settings.vps.preview;
@@ -91,7 +92,9 @@ export function SttSettingsForm({
           role="status"
           className="rounded-md border border-[#fde68a] bg-[#fffbeb] px-4 py-3 text-sm leading-relaxed text-[#92400e]"
         >
-          <span className="font-medium">STT_SETTINGS_SECRET belum valid di server.</span>{" "}
+          <span className="font-medium">
+            STT_SETTINGS_SECRET belum valid di server.
+          </span>{" "}
           Penyimpanan dari halaman ini dinonaktifkan. Variabel env{" "}
           <code>API_STT_GROQ</code>, <code>API_STT_VPS</code>, dan{" "}
           <code>API_STT_VPS_URL</code> tetap dipakai untuk transkripsi.
@@ -100,7 +103,7 @@ export function SttSettingsForm({
 
       <form
         action={saveAction}
-        className="space-y-5 rounded-md border border-[#e4e2dc] bg-white p-5 sm:p-6"
+        className="space-y-5 rounded-md border border-[#e2e8f0] bg-white p-5 sm:p-6"
         noValidate
       >
         <div>
@@ -117,7 +120,7 @@ export function SttSettingsForm({
         {saveState && saveState.ok && (
           <div
             role="status"
-            className="rounded-md border border-[#99f6e4] bg-[#f0fdfa] px-4 py-3 text-sm font-medium text-[#115e59]"
+            className="rounded-md border border-[#99f6e4] bg-[#f0fdfa] px-4 py-3 text-sm font-medium text-[#1d4ed8]"
           >
             {saveState.message}
           </div>
@@ -189,7 +192,9 @@ export function SttSettingsForm({
               type="password"
               autoComplete="off"
               spellCheck={false}
-              placeholder={settings.vps.configured ? "••••••••" : "Token VPS Whisper"}
+              placeholder={
+                settings.vps.configured ? "••••••••" : "Token VPS Whisper"
+              }
               aria-invalid={Boolean(fieldErrors.vpsApiKey)}
               aria-describedby={
                 fieldErrors.vpsApiKey ? "err-vpsApiKey" : undefined
@@ -244,6 +249,18 @@ export function SttSettingsForm({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <label className="text-sm">
+            Kode autentikator admin
+            <input
+              required
+              className={inputClass}
+              name="code"
+              inputMode="numeric"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              autoComplete="one-time-code"
+            />
+          </label>
           <SaveButton disabled={!secretReady} />
           <p className="text-xs leading-relaxed text-[#52525b]">
             Perubahan dari UI menimpa nilai env untuk provider yang diisi.
@@ -253,7 +270,7 @@ export function SttSettingsForm({
 
       <form
         action={testAction}
-        className="space-y-4 rounded-md border border-[#e4e2dc] bg-white p-5 sm:p-6"
+        className="space-y-4 rounded-md border border-[#e2e8f0] bg-white p-5 sm:p-6"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -282,14 +299,14 @@ export function SttSettingsForm({
             {testState.results.map((result) => (
               <li
                 key={result.provider}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#e4e2dc] bg-[#f7f6f2] px-3.5 py-2.5 text-sm"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#e2e8f0] bg-[#f8fafc] px-3.5 py-2.5 text-sm"
               >
                 <span className="font-medium text-[#18181b]">
                   {PROVIDER_LABELS[result.provider]}
                 </span>
                 <span
                   className={`inline-flex items-center gap-1.5 text-xs font-medium ${
-                    result.ok ? "text-[#115e59]" : "text-[#991b1b]"
+                    result.ok ? "text-[#1d4ed8]" : "text-[#991b1b]"
                   }`}
                 >
                   <span

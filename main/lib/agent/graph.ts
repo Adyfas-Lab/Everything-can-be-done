@@ -193,10 +193,6 @@ async function streamModelTurn(params: {
     prompt_chars: inputChars,
   });
 
-  const model = createAgentModel({
-    maxOutputTokens: reservation?.reserveOutput ?? params.maxOutputTokens,
-  });
-
   const mergedState: { chunk: AIMessageChunk | null } = { chunk: null };
   let sawToolCalls = false;
 
@@ -209,6 +205,9 @@ async function streamModelTurn(params: {
   let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
 
   try {
+    const model = createAgentModel({
+      maxOutputTokens: reservation?.reserveOutput ?? params.maxOutputTokens,
+    });
     const consume = (async () => {
       const stream = await model.stream(params.promptMessages, {
         signal: controller.signal,

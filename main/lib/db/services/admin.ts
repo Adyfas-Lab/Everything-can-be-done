@@ -14,6 +14,7 @@ const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type AdminLimitValues = {
+  unlimited?: boolean;
   daily_tokens: number;
   monthly_tokens: number;
   daily_runs: number;
@@ -22,6 +23,8 @@ export type AdminLimitValues = {
 };
 
 export type AdminUserListItem = {
+  cleanupPending: boolean;
+  banned: boolean;
   id: string;
   email: string;
   role: "user" | "admin";
@@ -68,6 +71,8 @@ function subtractDaysIso(day: string, days: number): string {
 }
 
 export type AdminOverview = {
+  daily: Array<{ day: string; tokens: number; runs: number }>;
+  recentUsage: Array<{ id: string; email: string; updatedAt: string; tokens: number; runs: number }>;
   totalUsers: number;
   activeUsers: number;
   inactiveUsers: number;
@@ -121,12 +126,14 @@ export async function getAdminOverview(
     left join user_limits l on l.user_id = p.id
   `;
 
+  const totals=sqlClient`(select user_id,day,tokens_in,tokens_out,runs from usage_daily
+    union all select null::uuid,day,tokens_in,tokens_out,runs from deleted_usage)`;
   const [todayUsage] = await sqlClient`
     select
       coalesce(sum(tokens_in), 0) as tokens_in,
       coalesce(sum(tokens_out), 0) as tokens_out,
       coalesce(sum(runs), 0) as runs
-    from usage_daily
+    from ${totals} usage
     where day = ${today}::date
   `;
 
@@ -136,7 +143,7 @@ export async function getAdminOverview(
       coalesce(sum(tokens_out), 0) as tokens_out,
       coalesce(sum(runs), 0) as runs,
       count(distinct user_id) as active_users
-    from usage_daily
+    from ${totals} usage
     where day >= ${monthStart}::date and day <= ${today}::date
   `;
 
@@ -149,9 +156,9 @@ export async function getAdminOverview(
       coalesce(u.tokens_in, 0) + coalesce(u.tokens_out, 0) as used_tokens,
       coalesce(u.runs, 0) as used_runs
     from profiles p
-    inner join user_limits l on l.user_id = p.id and l.is_active is true
+    inner join user_limits l on l.user_id = p.id and l.is_active is true and not l.unlimited
     left join (
-      select user_id, sum(tokens_in) as tokens_in, sum(tokens_out) as tokens_out, sum(runs) as runs
+      select user_id, sum(tokens_in-exempt_in) as tokens_in, sum(tokens_out-exempt_out) as tokens_out, sum(runs-exempt_runs) as runs
       from usage_daily
       where day = ${today}::date
       group by user_id
@@ -175,12 +182,34 @@ export async function getAdminOverview(
     limit 10
   `;
 
+  const [daily, recentUsage] = await Promise.all([
+    sqlClient`
+      select to_char(d.day, 'YYYY-MM-DD') as day,
+        coalesce(sum(u.tokens_in + u.tokens_out), 0) as tokens,
+        coalesce(sum(u.runs), 0) as runs
+      from (select ${today}::date - i as day from generate_series(0,29) i) d
+      left join ${totals} u on u.day = d.day
+      group by d.day order by d.day
+    `,
+    sqlClient`
+      select p.id, p.email, u.updated_at, u.tokens_in + u.tokens_out as tokens, u.runs
+      from usage_daily u join profiles p on p.id = u.user_id
+      where u.runs > 0 or u.tokens_in + u.tokens_out > 0
+      order by u.updated_at desc limit 5
+    `,
+  ]);
+
   const todayIn = Number(todayUsage?.tokens_in ?? 0);
   const todayOut = Number(todayUsage?.tokens_out ?? 0);
   const monthIn = Number(monthUsage?.tokens_in ?? 0);
   const monthOut = Number(monthUsage?.tokens_out ?? 0);
 
   return {
+    daily: daily.map(r => ({ day: String(r.day), tokens: Number(r.tokens), runs: Number(r.runs) })),
+    recentUsage: recentUsage.map(r => ({
+      id: String(r.id), email: String(r.email), updatedAt: toIso(r.updated_at as Date | string),
+      tokens: Number(r.tokens), runs: Number(r.runs),
+    })),
     totalUsers: Number(counts?.total_users ?? 0),
     activeUsers: Number(counts?.active_users ?? 0),
     inactiveUsers: Number(counts?.inactive_users ?? 0),
@@ -243,7 +272,8 @@ export async function listAdminUsers(
       l.monthly_tokens,
       l.daily_runs,
       l.max_output_tokens,
-      l.is_active,
+      l.is_active, l.unlimited, coalesce(a.banned_until > now(),false) as banned,
+      exists(select 1 from user_cleanup j where j.target_id=p.id) as cleanup_pending,
       l.updated_at as limits_updated_at,
       coalesce(u_day.tokens_in, 0) as today_tokens_in,
       coalesce(u_day.tokens_out, 0) as today_tokens_out,
@@ -254,15 +284,16 @@ export async function listAdminUsers(
     from profiles p
     left join user_limits l on l.user_id = p.id
     left join lateral (
-      select sum(d.tokens_in) as tokens_in, sum(d.tokens_out) as tokens_out, sum(d.runs) as runs
+      select sum(d.tokens_in-d.exempt_in) as tokens_in, sum(d.tokens_out-d.exempt_out) as tokens_out, sum(d.runs-d.exempt_runs) as runs
       from usage_daily d
       where d.user_id = p.id and d.day = ${today}::date
     ) u_day on true
     left join lateral (
-      select sum(d.tokens_in) as tokens_in, sum(d.tokens_out) as tokens_out, sum(d.runs) as runs
+      select sum(d.tokens_in-d.exempt_in) as tokens_in, sum(d.tokens_out-d.exempt_out) as tokens_out, sum(d.runs-d.exempt_runs) as runs
       from usage_daily d
       where d.user_id = p.id and d.day >= ${monthStart}::date and d.day <= ${today}::date
     ) u_month on true
+    left join auth.users a on a.id=p.id
     order by p.created_at desc, p.email asc
   `;
 
@@ -276,6 +307,8 @@ export async function listAdminUsers(
     return {
       id: String(r.id),
       email: String(r.email),
+      cleanupPending: Boolean(r.cleanup_pending),
+      banned: Boolean(r.banned),
       role: r.role === "admin" ? "admin" : "user",
       createdAt: toIso(r.created_at as Date | string),
       limits: hasLimits
@@ -284,6 +317,7 @@ export async function listAdminUsers(
             monthly_tokens: Number(r.monthly_tokens),
             daily_runs: Number(r.daily_runs),
             max_output_tokens: Number(r.max_output_tokens),
+            unlimited: Boolean(r.unlimited),
             is_active: Boolean(r.is_active),
             updatedAt: toIso(r.limits_updated_at as Date | string),
           }
@@ -337,6 +371,7 @@ export async function getAdminUserDetail(
       monthlyTokens: userLimits.monthlyTokens,
       dailyRuns: userLimits.dailyRuns,
       maxOutputTokens: userLimits.maxOutputTokens,
+      unlimited: userLimits.unlimited,
       isActive: userLimits.isActive,
       updatedBy: userLimits.updatedBy,
       updatedAt: userLimits.updatedAt,
@@ -428,6 +463,7 @@ export async function getAdminUserDetail(
           monthly_tokens: limitRow.monthlyTokens,
           daily_runs: limitRow.dailyRuns,
           max_output_tokens: limitRow.maxOutputTokens,
+          unlimited: limitRow.unlimited,
           is_active: limitRow.isActive,
           updatedAt: toIso(limitRow.updatedAt),
           updatedByEmail,
@@ -486,6 +522,7 @@ const AdminLimitsFormSchema = z.object({
   monthly_tokens: strictIntSchema(0, 1_000_000_000, "Limit token bulanan"),
   daily_runs: strictIntSchema(0, 1_000_000, "Limit run harian"),
   max_output_tokens: strictIntSchema(16, 4096, "Maks token output"),
+  unlimited: z.enum(["true", "false"]).transform(v => v === "true"),
   is_active: z.enum(["true", "false"]).transform((v) => v === "true"),
   reason: z
     .string()
@@ -504,7 +541,8 @@ export function parseAdminLimitsFormData(formData: FormData):
     monthly_tokens: String(formData.get("monthly_tokens") ?? ""),
     daily_runs: String(formData.get("daily_runs") ?? ""),
     max_output_tokens: String(formData.get("max_output_tokens") ?? ""),
-    is_active: String(formData.get("is_active") ?? "false"),
+    unlimited: String(formData.get("unlimited") ?? "false"),
+    is_active: String(formData.get("is_active") ?? ""),
     reason: String(formData.get("reason") ?? ""),
   };
 
@@ -536,6 +574,7 @@ export function isLimitValuesEqual(
     a.monthly_tokens === b.monthly_tokens &&
     a.daily_runs === b.daily_runs &&
     a.max_output_tokens === b.max_output_tokens &&
+    !!a.unlimited === !!b.unlimited &&
     a.is_active === b.is_active
   );
 }
@@ -547,7 +586,7 @@ export async function applyAdminLimitUpdate(params: {
   | { ok: true; noOp: boolean; message: string }
   | { ok: false; code: "NOT_FOUND" | "SELF_DEACTIVATE"; message: string }
 > {
-  if (params.input.userId === params.adminId && !params.input.is_active) {
+  if (params.input.userId.toLowerCase() === params.adminId.toLowerCase() && !params.input.is_active) {
     return {
       ok: false,
       code: "SELF_DEACTIVATE",
@@ -577,6 +616,7 @@ export async function applyAdminLimitUpdate(params: {
       monthly_tokens: existing.monthlyTokens,
       daily_runs: existing.dailyRuns,
       max_output_tokens: existing.maxOutputTokens,
+      unlimited: existing.unlimited,
       is_active: existing.isActive,
     };
 
@@ -585,6 +625,7 @@ export async function applyAdminLimitUpdate(params: {
       monthly_tokens: params.input.monthly_tokens,
       daily_runs: params.input.daily_runs,
       max_output_tokens: params.input.max_output_tokens,
+      unlimited: params.input.unlimited,
       is_active: params.input.is_active,
     };
 
@@ -603,6 +644,7 @@ export async function applyAdminLimitUpdate(params: {
         monthlyTokens: after.monthly_tokens,
         dailyRuns: after.daily_runs,
         maxOutputTokens: after.max_output_tokens,
+        unlimited: after.unlimited,
         isActive: after.is_active,
         updatedBy: params.adminId,
         updatedAt: new Date(),

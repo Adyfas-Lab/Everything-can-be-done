@@ -21,6 +21,8 @@ export const userLimits = pgTable(
     userId: uuid("user_id")
       .primaryKey()
       .references(() => profiles.id, { onDelete: "cascade" }),
+    unlimited: boolean("unlimited").notNull().default(false),
+    sessionsRevokedAt: timestamp("sessions_revoked_at", {withTimezone:true}),
     dailyTokens: integer("daily_tokens").notNull().default(20000),
     monthlyTokens: integer("monthly_tokens").notNull().default(200000),
     dailyRuns: integer("daily_runs").notNull().default(50),
@@ -54,6 +56,11 @@ export const usageDaily = pgTable(
       .notNull()
       .references(() => profiles.id, { onDelete: "cascade" }),
     day: date("day").notNull(),
+    exemptIn: bigint("exempt_in", {mode:"number"}).notNull().default(0),
+    exemptOut: bigint("exempt_out", {mode:"number"}).notNull().default(0),
+    exemptRuns: integer("exempt_runs").notNull().default(0),
+    pendingIn: bigint("pending_in", {mode:"number"}).notNull().default(0),
+    pendingOut: bigint("pending_out", {mode:"number"}).notNull().default(0),
     tokensIn: bigint("tokens_in", { mode: "number" }).notNull().default(0),
     tokensOut: bigint("tokens_out", { mode: "number" }).notNull().default(0),
     runs: integer("runs").notNull().default(0),
