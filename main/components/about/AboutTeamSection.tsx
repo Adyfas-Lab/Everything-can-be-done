@@ -18,8 +18,8 @@ interface LeaderItem {
 const TEAM_MEMBERS: LeaderItem[] = [
   {
     name: "Ferdi Iskandar",
-    role: "Backend & Product Manager",
-    bio: `Mengelola arah produk serta membangun arsitektur backend dan integrasi sistem di balik ${APP_NAME}.`,
+    role: "Backend & Project Manager",
+    bio: `Mengoordinasikan pelaksanaan proyek serta membangun arsitektur backend dan integrasi sistem di balik ${APP_NAME}.`,
     imageSrc: "/images/team/team-1.jpg",
   },
   {
